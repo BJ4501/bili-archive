@@ -195,7 +195,7 @@ class CommentService:
         logged_in = self.logged_in()
         pages, partial = await self._pages(aid, logged_in and not snapshot, priority)
         partial = partial or not logged_in
-        report = CommentReport(aid, len(pages), partial=partial, total=_total(pages))
+        report = CommentReport(aid, len(pages), partial=partial, total=snapshot_total(pages))
         await self._archive(video.bvid, aid, fetched_at, pages, logged_in, partial)
         items = collect_replies(pages, self.limit)
         async with self.db.write() as session:
@@ -255,7 +255,7 @@ class CommentService:
         await self.storage.append_zst(self.storage.comments_path(bvid, fetched_at), body)
 
 
-def _total(pages: list[dict[str, Any]]) -> int | None:
+def snapshot_total(pages: list[dict[str, Any]]) -> int | None:
     if not pages:
         return None
     total = (pages[0].get("cursor") or {}).get("all_count")

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from datetime import datetime, timedelta
+from typing import Any
 
-from sqlalchemy import ColumnElement, func, select, update
+from sqlalchemy import ColumnElement, Select, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import Database
@@ -230,23 +231,46 @@ class JobQueue:
             job = await session.get(Job, job_id)
             return None if job is None else view(job)
 
+    @staticmethod
+    def _filtered(
+        query: Select[Any],
+        statuses: Sequence[JobStatus] | None,
+        priority: int | None,
+        job_type: str | None,
+    ) -> Select[Any]:
+        if statuses:
+            query = query.where(Job.status.in_(list(statuses)))
+        if priority is not None:
+            query = query.where(Job.priority == priority)
+        if job_type:
+            query = query.where(Job.type == job_type)
+        return query
+
     async def list(
         self,
         *,
         statuses: Sequence[JobStatus] | None = None,
         priority: int | None = None,
+        job_type: str | None = None,
         limit: int = 100,
         offset: int = 0,
     ) -> list[JobView]:
-        query = select(Job)
-        if statuses:
-            query = query.where(Job.status.in_(list(statuses)))
-        if priority is not None:
-            query = query.where(Job.priority == priority)
+        query = self._filtered(select(Job), statuses, priority, job_type)
         query = query.order_by(Job.priority, Job.sort_key, Job.next_run_at, Job.id)
         async with self.db.read() as session:
             jobs = await session.scalars(query.limit(limit).offset(offset))
             return [view(job) for job in jobs]
+
+    async def count(
+        self,
+        *,
+        statuses: Sequence[JobStatus] | None = None,
+        priority: int | None = None,
+        job_type: str | None = None,
+    ) -> int:
+        query = self._filtered(select(func.count(Job.id)), statuses, priority, job_type)
+        async with self.db.read() as session:
+            return int(await session.scalar(query) or 0)
 
     async def counts(self) -> dict[int, dict[str, int]]:
         query = select(Job.priority, Job.status, func.count()).group_by(Job.priority, Job.status)

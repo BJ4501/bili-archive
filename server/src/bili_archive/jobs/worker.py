@@ -22,6 +22,7 @@ from ..db.enums import Priority
 from ..settings_store import get_value, put_value
 from .clock import Clock
 from .gates import Gates, PauseState
+from .outcomes import JobOutcome, JobOutcomes
 from .queue import JobQueue
 from .registry import JobContext, JobRegistry, JobResult, JobSpec, UnknownJobTypeError
 from .types import DeferJob, JobView, PermanentJobError
@@ -64,6 +65,7 @@ class Worker:
         services: Any = None,
         owner: str | None = None,
         general_slots: int = 2,
+        outcomes: JobOutcomes | None = None,
     ) -> None:
         self.queue = queue
         self.registry = registry
@@ -74,6 +76,7 @@ class Worker:
         self.services = services
         self.owner = owner or default_owner()
         self.general_slots = general_slots
+        self.outcomes = outcomes or JobOutcomes()
         self.pause = PauseState()
         self.last_download_start: datetime | None = None
         self._running: dict[int, Running] = {}
@@ -203,12 +206,17 @@ class Worker:
             await self._defer(job, self.clock.now() + LOGIN_RETRY, str(exc))
         except PermanentJobError as exc:
             log.warning("job %s %s failed permanently: %s", job.id, job.type, exc)
-            await self.queue.fail(job.id, self.owner, str(exc), retryable=False)
+            await self._fail(job, str(exc), retryable=False)
         except Exception as exc:
             log.warning("job %s %s failed: %r", job.id, job.type, exc)
-            await self.queue.fail(job.id, self.owner, f"{type(exc).__name__}: {exc}")
+            await self._fail(job, f"{type(exc).__name__}: {exc}", retryable=True)
         else:
             await self.queue.complete(job.id, self.owner, result.follow_ups)
+            self.outcomes.record(job.type, JobOutcome.SUCCEEDED)
+
+    async def _fail(self, job: JobView, error: str, *, retryable: bool) -> None:
+        await self.queue.fail(job.id, self.owner, error, retryable=retryable)
+        self.outcomes.record(job.type, JobOutcome.FAILED, error)
 
     def _risk_resume(self) -> datetime:
         paused = self.gates.breaker.paused_for() if self.gates.breaker else 0.0
@@ -219,6 +227,7 @@ class Worker:
     async def _defer(self, job: JobView, until: datetime, reason: str) -> None:
         log.info("job %s deferred until %s: %s", job.id, until.isoformat(), reason)
         await self.queue.defer(job.id, self.owner, until, reason)
+        self.outcomes.record(job.type, JobOutcome.DEFERRED)
 
     async def cancel(self, job_id: int) -> bool:
         cancelled = await self.queue.cancel(job_id)

@@ -27,6 +27,7 @@ ENV_KEYS = (
     "RATE_LIMIT_RPS",
     "PUBLIC_BASE_URL",
     "WEBHOOK_URL",
+    "CORS_ORIGINS",
     "CONFIG_DIR",
     "DATA_DIR",
 )

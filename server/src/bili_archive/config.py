@@ -117,6 +117,15 @@ CodecPreference = Annotated[
     BeforeValidator(parse_codecs),
     PlainSerializer(lambda cs: ",".join(cs), return_type=str),
 ]
+
+
+def parse_origins(value: Any) -> list[str]:
+    items = value if isinstance(value, list) else str(value or "").split(",")
+    return [str(o).strip().rstrip("/") for o in items if str(o).strip()]
+
+
+CorsOrigins = Annotated[list[str], NoDecode, BeforeValidator(parse_origins)]
+DEFAULT_CORS_ORIGINS = ["https://www.bilibili.com"]
 QuietHours = Annotated[
     list[QuietWindow],
     NoDecode,
@@ -185,6 +194,8 @@ class Settings(BaseSettings):
     codec_preference: CodecPreference = ["avc", "hevc", "av1"]
     hdr: bool = False
     extra_audio: bool = False
+
+    cors_origins: CorsOrigins = DEFAULT_CORS_ORIGINS
 
     config_dir: Path = Path("/config")
     data_dir: Path = Path("/data")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -43,13 +44,15 @@ def backup_database(db_path: Path, backup_dir: Path, label: str) -> Path:
     backup_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     target = backup_dir / f"app-{label}-{stamp}.db"
+    partial = target.with_name(target.name + ".partial")
     src = sqlite3.connect(db_path)
-    dst = sqlite3.connect(target)
+    dst = sqlite3.connect(partial)
     try:
         src.backup(dst)
     finally:
         dst.close()
         src.close()
+    os.replace(partial, target)
     return target
 
 

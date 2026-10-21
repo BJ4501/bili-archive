@@ -19,6 +19,8 @@ SENSITIVE_KEYS = (
     "_uuid",
     "access_key",
     "password",
+    "token",
+    "sig",
 )
 MASK = "***"
 _KEYS = "|".join(re.escape(k) for k in sorted(SENSITIVE_KEYS, key=len, reverse=True))

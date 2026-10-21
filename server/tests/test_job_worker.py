@@ -287,3 +287,23 @@ async def test_start_recovers_interrupted_jobs(env: Env) -> None:
     fresh = env.make_worker("w2")
     await fresh.start()
     assert await status_of(env, job_id) is JobStatus.QUEUED
+
+
+async def test_outcomes_track_failure_streak(env: Env) -> None:
+    outcomes = env.worker.outcomes
+    env.handler.error = RuntimeError("cdn reset")
+    for target in ("a", "b"):
+        await env.add(target, Priority.REFRESH)
+    await env.run()
+    assert outcomes.failure_streak() == (2, "RuntimeError: cdn reset")
+    env.handler.error = DeferJob(env.clock.now() + timedelta(hours=1), "later")
+    await env.add("c", Priority.REFRESH)
+    await env.run()
+    assert outcomes.streak == 2
+    env.handler.error = None
+    await env.add("d", Priority.REFRESH)
+    await env.run()
+    assert outcomes.streak == 0
+    assert outcomes.snapshot()["by_type"] == {
+        "meta_refresh": {"deferred": 1, "failed": 2, "succeeded": 1}
+    }

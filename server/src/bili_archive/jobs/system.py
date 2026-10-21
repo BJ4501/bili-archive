@@ -7,8 +7,11 @@ import contextlib
 import logging
 import time
 from datetime import timedelta
+from typing import Any
 
+from ..alerts import Alerter, Watchdog
 from ..archive.storage import Storage
+from ..backup import daily_backup
 from ..config import RuntimeSettings
 from ..download.export import cleanup_exports
 from ..services import AppServices
@@ -43,13 +46,44 @@ def maintenance_tasks(services: AppServices) -> list[Periodic]:
         storage = Storage(services.settings.data_dir)
         await asyncio.to_thread(cleanup_exports, storage, time.time())
 
-    return [
+    async def backup() -> None:
+        settings = services.settings
+        await asyncio.to_thread(daily_backup, settings.db_path, settings.backup_dir)
+
+    tasks = [
         Periodic("fingerprint", timedelta(hours=1), client.ensure_ready),
         Periodic("wbi_keys", timedelta(hours=1), wbi_keys),
         Periodic("login_check", timedelta(hours=6), check_login),
         Periodic("cookie_refresh", timedelta(hours=12), refresh_cookie),
         Periodic("export_cleanup", timedelta(hours=1), exports, uses_api=False),
+        Periodic("db_backup", timedelta(hours=1), backup, uses_api=False, jitter=0.0),
     ]
+    if services.alerter is not None:
+        watchdog = build_watchdog(services, services.alerter)
+        tasks.append(Periodic("watchdog", timedelta(minutes=1), watchdog.check, uses_api=False))
+    return tasks
+
+
+def build_watchdog(services: AppServices, alerter: Alerter) -> Watchdog:
+    accounts = services.accounts
+
+    async def account_state() -> dict[str, Any]:
+        account = await accounts.current()
+        return {
+            "status": account.status.value,
+            "mode": account.mode.value,
+            "mid": account.mid,
+            "refresh_error": accounts.runtime.refresh_error,
+        }
+
+    return Watchdog(
+        alerter,
+        account_status=account_state,
+        breaker=services.client.breaker,
+        endpoint_stats=services.client.stats.snapshot,
+        failure_streak=services.outcomes.failure_streak,
+        disk=DiskGuard(services.settings.data_dir),
+    )
 
 
 class JobSystem:
@@ -79,6 +113,7 @@ class JobSystem:
             gates=gates,
             runtime=self.runtime,
             services=services,
+            outcomes=services.outcomes,
         )
         self.scheduler = JobScheduler(
             services.db,
@@ -93,6 +128,9 @@ class JobSystem:
 
     def wake(self) -> None:
         self.worker.wake()
+
+    async def cancel(self, job_id: int) -> bool:
+        return await self.worker.cancel(job_id)
 
     async def runtime(self) -> RuntimeSettings:
         return await effective_runtime(self.services.db, self.services.settings)

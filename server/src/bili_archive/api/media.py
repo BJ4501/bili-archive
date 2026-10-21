@@ -10,28 +10,23 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 
-from ..admin import SESSION_COOKIE
 from ..archive.storage import Storage
 from ..db import Database
 from ..db.enums import TrackKind
 from ..db.models import MediaTrack, Page, Video
 from ..download.export import export_mp4, pick_audio, pick_video
 from ..settings_store import effective_runtime
-from ..tokens import SCOPE_READ, UrlSigner, active_token, bearer_token
-from .deps import admin_auth
+from ..tokens import SCOPE_READ, UrlSigner, active_token
+from .deps import database, is_admin, scoped_token
 
 router = APIRouter(prefix="/media")
-
-
-def _db(request: Request) -> Database:
-    return request.app.state.db
 
 
 def _storage(request: Request) -> Storage:
     return Storage(request.app.state.settings.data_dir)
 
 
-Db = Annotated[Database, Depends(_db)]
+Db = Annotated[Database, Depends(database)]
 
 
 def _signed_params(request: Request) -> tuple[int, int, str] | None:
@@ -43,19 +38,14 @@ def _signed_params(request: Request) -> tuple[int, int, str] | None:
 
 
 async def require_media_access(request: Request, db: Db) -> None:
-    if admin_auth(request).validate(request.cookies.get(SESSION_COOKIE)):
+    if is_admin(request) or await scoped_token(request, SCOPE_READ):
         return
-    scheme, _, credential = request.headers.get("authorization", "").partition(" ")
-    if scheme.lower() == "bearer" and credential:
-        async with db.read() as session:
-            if await bearer_token(session, credential.strip(), SCOPE_READ):
-                return
     if signed := _signed_params(request):
         exp, tid, sig = signed
         signer: UrlSigner = request.app.state.url_signer
         if signer.verify(request.url.path, exp, tid, sig, datetime.now(UTC)):
             async with db.read() as session:
-                if await active_token(session, tid):
+                if await active_token(session, tid, SCOPE_READ):
                     return
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "media access denied")
 

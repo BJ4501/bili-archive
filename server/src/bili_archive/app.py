@@ -6,17 +6,21 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from . import __version__
 from .accounts import AccountService
 from .admin import AdminAuth
-from .api import auth, bili, folders, health, media, pages, videos
+from .alerts import Alerter
+from .api import auth, bili, folders, health, jobs, media, ops, pages, tokens, videos
+from .api import settings as settings_api
 from .bili import BiliClient
 from .config import Settings, get_settings
 from .crypto import CredentialCipher
 from .db import Database
 from .jobs.clock import SystemClock
 from .jobs.queue import JobQueue
+from .logs import install_file_logging, remove_handler
 from .migrate import migrate
 from .scheduler import NullScheduler, Scheduler
 from .services import AppServices
@@ -24,6 +28,8 @@ from .settings_store import effective_runtime
 from .tokens import UrlSigner
 
 SchedulerFactory = Callable[[AppServices], Scheduler]
+CORS_HEADERS = ["Range", "Authorization", "Content-Type"]
+CORS_EXPOSED = ["Content-Range", "Accept-Ranges", "Content-Length"]
 
 
 def _prepare_dirs(settings: Settings) -> None:
@@ -35,12 +41,14 @@ def create_app(
     settings: Settings | None = None,
     scheduler_factory: SchedulerFactory = NullScheduler,
     bili_transport: httpx.AsyncBaseTransport | None = None,
+    webhook_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         _prepare_dirs(settings)
+        log_handler = install_file_logging(settings.log_dir)
         await asyncio.to_thread(migrate, settings.db_path, settings.backup_dir)
         db = Database(settings.db_path)
         runtime = await effective_runtime(db, settings)
@@ -48,7 +56,12 @@ def create_app(
         accounts = AccountService(db, app.state.cipher, client)
         await accounts.start()
         await app.state.admin.initialize(db)
-        services = AppServices(db, settings, client, accounts)
+
+        async def webhook_url() -> str:
+            return (await effective_runtime(db, settings)).webhook_url
+
+        alerter = Alerter(webhook_url, transport=webhook_transport)
+        services = AppServices(db, settings, client, accounts, alerter=alerter)
         scheduler = scheduler_factory(services)
         app.state.services = services
         app.state.db = db
@@ -61,19 +74,37 @@ def create_app(
             yield
         finally:
             await scheduler.stop()
+            await alerter.aclose()
             await client.aclose()
             await db.dispose()
+            remove_handler(log_handler)
 
     app = FastAPI(title="Bili-Archive", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.cipher = CredentialCipher(settings.app_secret_key)
     app.state.admin = AdminAuth(settings)
     app.state.url_signer = UrlSigner(settings.app_secret_key)
-    app.include_router(health.router)
-    app.include_router(auth.router)
-    app.include_router(bili.router)
-    app.include_router(folders.router)
-    app.include_router(videos.router)
-    app.include_router(pages.router)
-    app.include_router(media.router)
+    if settings.cors_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origins,
+            allow_methods=["GET", "HEAD", "POST", "OPTIONS"],
+            allow_headers=CORS_HEADERS,
+            expose_headers=CORS_EXPOSED,
+            max_age=600,
+        )
+    for module in (
+        health,
+        auth,
+        tokens,
+        bili,
+        folders,
+        videos,
+        pages,
+        media,
+        jobs,
+        settings_api,
+        ops,
+    ):
+        app.include_router(module.router)
     return app

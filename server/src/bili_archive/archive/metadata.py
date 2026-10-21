@@ -223,7 +223,7 @@ class MetadataService:
                 await session.flush()
                 if fetched:
                     result.cids = await self._sync_pages(session, aid, snapshot.pages, now)
-                    await session.merge(_stat(aid, snapshot.raw, now))
+                    await session.merge(stat_row(aid, snapshot.raw, now))
                 await self._upsert_user(session, snapshot)
                 await self._maybe_revise(session, video, snapshot, now, result)
             await self._update_archive_status(session, video, obs)
@@ -306,7 +306,7 @@ class MetadataService:
             aid=video.aid,
             title=snapshot.title,
             desc=snapshot.desc,
-            cover_path=latest.cover_path if latest and _cover_url(latest) == snapshot.pic else None,
+            cover_path=latest.cover_path if latest and cover_url(latest) == snapshot.pic else None,
             tags_json=snapshot.tags,
             raw_json=snapshot.raw_json(),
             captured_at=now,
@@ -383,7 +383,7 @@ class MetadataService:
         return response.content
 
     async def _fetch_cover(self, bvid: str, revision: VideoRevision) -> None:
-        url = _cover_url(revision)
+        url = cover_url(revision)
         if not url:
             return
         path = self.storage.cover_path(bvid, revision.captured_at)
@@ -403,13 +403,13 @@ class MetadataService:
                 row.face_path = self.storage.relative(path)
 
 
-def _cover_url(revision: VideoRevision) -> str:
+def cover_url(revision: VideoRevision) -> str:
     raw = revision.raw_json or {}
     data = raw.get("data") or {}
     return str(data.get("cover" if raw.get("source") == SOURCE_FAV_LIST else "pic") or "")
 
 
-def _stat(aid: int, data: dict[str, Any], now: datetime) -> StatSnapshot:
+def stat_row(aid: int, data: dict[str, Any], now: datetime) -> StatSnapshot:
     stat = data.get("stat") or {}
     return StatSnapshot(
         aid=aid,
