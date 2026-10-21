@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from . import __version__
 from .accounts import AccountService
 from .admin import AdminAuth
-from .api import auth, bili, folders, health, videos
+from .api import auth, bili, folders, health, media, pages, videos
 from .bili import BiliClient
 from .config import Settings, get_settings
 from .crypto import CredentialCipher
@@ -21,6 +21,7 @@ from .migrate import migrate
 from .scheduler import NullScheduler, Scheduler
 from .services import AppServices
 from .settings_store import effective_runtime
+from .tokens import UrlSigner
 
 SchedulerFactory = Callable[[AppServices], Scheduler]
 
@@ -47,7 +48,9 @@ def create_app(
         accounts = AccountService(db, app.state.cipher, client)
         await accounts.start()
         await app.state.admin.initialize(db)
-        scheduler = scheduler_factory(AppServices(db, settings, client, accounts))
+        services = AppServices(db, settings, client, accounts)
+        scheduler = scheduler_factory(services)
+        app.state.services = services
         app.state.db = db
         app.state.bili = client
         app.state.accounts = accounts
@@ -65,9 +68,12 @@ def create_app(
     app.state.settings = settings
     app.state.cipher = CredentialCipher(settings.app_secret_key)
     app.state.admin = AdminAuth(settings)
+    app.state.url_signer = UrlSigner(settings.app_secret_key)
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(bili.router)
     app.include_router(folders.router)
     app.include_router(videos.router)
+    app.include_router(pages.router)
+    app.include_router(media.router)
     return app

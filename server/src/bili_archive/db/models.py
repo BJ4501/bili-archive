@@ -124,6 +124,7 @@ class Video(Base):
     archive_status: Mapped[ArchiveStatus] = mapped_column(
         str_enum(ArchiveStatus, "archive_status"), default=ArchiveStatus.PENDING, index=True
     )
+    incomplete_reason: Mapped[str | None] = mapped_column(String(32))
     first_seen_at: Mapped[datetime] = mapped_column(default=utcnow)
     last_checked_at: Mapped[datetime | None]
 

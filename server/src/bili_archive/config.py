@@ -14,6 +14,8 @@ _DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 _SIZE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([kmg]?)i?b?(?:/s)?", re.IGNORECASE)
 _SIZE_UNITS = {"": 1, "k": 1024, "m": 1024**2, "g": 1024**3}
 _QUIET_RE = re.compile(r"(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})")
+QUALITY_POLICY_RE = re.compile(r"best|max:[0-9a-z+]+")
+CODECS = ("avc", "hevc", "av1")
 
 PLACEHOLDER_SECRETS = frozenset(
     {
@@ -91,6 +93,30 @@ Duration = Annotated[
     timedelta, BeforeValidator(parse_duration), PlainSerializer(format_duration, return_type=str)
 ]
 ByteRate = Annotated[int, BeforeValidator(parse_size), Field(ge=0)]
+
+
+def parse_codecs(value: Any) -> list[str]:
+    items = value if isinstance(value, list) else str(value or "").split(",")
+    codecs = [str(c).strip().lower() for c in items if str(c).strip()]
+    if not codecs or any(c not in CODECS for c in codecs):
+        raise ValueError(f"codec preference must be a list of {', '.join(CODECS)}")
+    return codecs
+
+
+def check_quality_policy(value: str) -> str:
+    value = value.strip().lower()
+    if not QUALITY_POLICY_RE.fullmatch(value):
+        raise ValueError(f"invalid quality policy: {value!r}")
+    return value
+
+
+QualityPolicy = Annotated[str, BeforeValidator(lambda v: check_quality_policy(str(v)))]
+CodecPreference = Annotated[
+    list[str],
+    NoDecode,
+    BeforeValidator(parse_codecs),
+    PlainSerializer(lambda cs: ",".join(cs), return_type=str),
+]
 QuietHours = Annotated[
     list[QuietWindow],
     NoDecode,
@@ -110,6 +136,10 @@ class RuntimeSettings(BaseModel):
     rate_limit_rps: float = Field(default=0.5, gt=0)
     public_base_url: str = ""
     webhook_url: str = ""
+    quality_policy: QualityPolicy = "max:1080p"
+    codec_preference: CodecPreference = ["avc", "hevc", "av1"]
+    hdr: bool = False
+    extra_audio: bool = False
 
     @field_validator("poll_interval")
     @classmethod
@@ -151,6 +181,10 @@ class Settings(BaseSettings):
     rate_limit_rps: float = 0.5
     public_base_url: str = ""
     webhook_url: str = ""
+    quality_policy: QualityPolicy = "max:1080p"
+    codec_preference: CodecPreference = ["avc", "hevc", "av1"]
+    hdr: bool = False
+    extra_audio: bool = False
 
     config_dir: Path = Path("/config")
     data_dir: Path = Path("/data")

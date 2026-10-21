@@ -274,9 +274,9 @@ class FakeClient:
 
 
 @pytest.mark.parametrize("logged_in", [True, False])
-async def test_maintenance_tasks(logged_in: bool) -> None:
+async def test_maintenance_tasks(logged_in: bool, settings: Settings) -> None:
     accounts, client = FakeAccounts(logged_in), FakeClient()
-    services = AppServices(None, None, client, accounts)  # type: ignore[arg-type]
+    services = AppServices(None, settings, client, accounts)  # type: ignore[arg-type]
     for task in maintenance_tasks(services):
         await task.action()
     assert client.calls == ["ensure_ready", "wbi"]
@@ -289,7 +289,7 @@ async def test_job_system_start_stop(
     accounts = AccountService(db, CredentialCipher(settings.app_secret_key), client)
     await accounts.start()
     system = JobSystem(AppServices(db, settings, client, accounts))
-    await system.queue.enqueue(JobRequest(JobType.QUALITY_PROBE, "1", Priority.REFRESH))
+    await system.queue.enqueue(JobRequest(JobType.DANMAKU, "1", Priority.REFRESH))
     await system.start()
     for _ in range(50):
         jobs = await system.queue.list(statuses=[JobStatus.SUCCEEDED])

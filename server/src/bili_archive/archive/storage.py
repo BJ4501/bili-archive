@@ -32,6 +32,27 @@ class Storage:
     def cover_path(self, bvid: str, captured_at: datetime) -> Path:
         return self.video_dir(bvid) / f"cover_{stamp(captured_at)}.jpg"
 
+    def media_dir(self, bvid: str, page_no: int, cid: int) -> Path:
+        return self.video_dir(bvid) / "media" / f"p{page_no:04d}_{cid}"
+
+    def track_path(
+        self, bvid: str, page_no: int, cid: int, kind: str, bili_id: int, codecid: int
+    ) -> Path:
+        return self.media_dir(bvid, page_no, cid) / f"{kind}_{bili_id}_{codecid}.m4s"
+
+    def tracks_json_path(self, bvid: str, page_no: int, cid: int) -> Path:
+        return self.media_dir(bvid, page_no, cid) / "tracks.json"
+
+    def subtitle_path(self, bvid: str, cid: int, lang: str, ext: str) -> Path:
+        return self.video_dir(bvid) / "subtitles" / f"{cid}.{lang}.{ext}"
+
+    def download_dir(self, cid: int) -> Path:
+        return self.tmp_dir / "download" / str(cid)
+
+    @property
+    def export_dir(self) -> Path:
+        return self.tmp_dir / "export"
+
     def avatar_path(self, mid: int) -> Path:
         return self.root / "avatars" / f"{mid}.jpg"
 
@@ -40,6 +61,15 @@ class Storage:
 
     def resolve(self, relative: str) -> Path:
         return self.root / relative
+
+    async def move_into_place(self, src: Path, dest: Path) -> None:
+        """tmp and media share the /data volume, so this is an atomic rename."""
+        await asyncio.to_thread(self._move, src, dest)
+
+    @staticmethod
+    def _move(src: Path, dest: Path) -> None:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(src, dest)
 
     async def write_bytes(self, path: Path, content: bytes) -> None:
         await asyncio.to_thread(self._write_atomic, path, content)

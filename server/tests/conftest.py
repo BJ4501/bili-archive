@@ -10,6 +10,7 @@ from bili_archive.db import Database
 from bili_archive.migrate import migrate
 
 from .bili_fixtures import install_defaults
+from .media_fixtures import MediaSet, build_media
 
 TEST_SECRET = "test-secret-key-0123456789abcdef"
 ENV_KEYS = (
@@ -67,3 +68,8 @@ async def client() -> AsyncIterator[BiliClient]:
     bili = BiliClient(rate=1000)
     yield bili
     await bili.aclose()
+
+
+@pytest.fixture(scope="session")
+def media(tmp_path_factory: pytest.TempPathFactory) -> MediaSet:
+    return build_media(tmp_path_factory.mktemp("media"))

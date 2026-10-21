@@ -1,4 +1,4 @@
-"""Job handlers. Download/danmaku/comment/quality are placeholders until their modules land."""
+"""Job handlers. Danmaku/comment are placeholders until their modules land."""
 
 from __future__ import annotations
 
@@ -6,11 +6,17 @@ import logging
 from datetime import timedelta
 from typing import Any
 
+from sqlalchemy import func, select
+
 from ..archive.folders import FolderNotFoundError, FolderSync
 from ..archive.metadata import MetadataService, MetaResult
 from ..archive.storage import Storage
 from ..bili.bvid import av2bv
-from ..db.enums import Priority
+from ..db.enums import Priority, RemoteStatus
+from ..db.models import MediaTrack, Page, Video
+from ..download.fetcher import RangeFetcher
+from ..download.service import DownloadService
+from ..settings_store import effective_runtime
 from .queue import JobQueue
 from .registry import JobContext, JobRegistry, JobResult, JobSpec
 from .types import JobRequest, JobType, PermanentJobError
@@ -79,10 +85,84 @@ async def rescue(ctx: JobContext) -> JobResult:
     return JobResult(follow_ups=follow_ups)
 
 
-async def meta_refresh(ctx: JobContext) -> None:
-    """Periodic metadata/status re-check (F-FAV-5, F-DL-1, F-DL-12)."""
+async def meta_refresh(ctx: JobContext) -> JobResult:
+    """Periodic metadata/status re-check (F-FAV-5, F-DL-1); new cids of an already downloaded
+    video are downloaded as a new version (F-DL-12)."""
     aid, bvid = _video_ref(ctx)
-    await metadata_service(ctx).refresh(aid, bvid, priority=ctx.job.priority)
+    result = await metadata_service(ctx).refresh(aid, bvid, priority=ctx.job.priority)
+    if result.downloadable and await _has_new_pages(ctx, result.aid):
+        payload = {"aid": result.aid, "bvid": result.bvid}
+        request = JobRequest(JobType.DOWNLOAD, str(result.aid), Priority.DOWNLOAD, payload)
+        return JobResult([request])
+    return JobResult()
+
+
+async def _has_new_pages(ctx: JobContext, aid: int) -> bool:
+    """Some tracks exist (the video was downloaded) but an active page has none."""
+    tracked = select(MediaTrack.cid).distinct().scalar_subquery()
+    async with ctx.services.db.read() as session:
+        downloaded = await session.scalar(
+            select(func.count(MediaTrack.id)).join(Page).where(Page.aid == aid)
+        )
+        missing = await session.scalar(
+            select(func.count(Page.cid)).where(
+                Page.aid == aid, Page.removed_at.is_(None), Page.cid.not_in(tracked)
+            )
+        )
+    return bool(downloaded) and bool(missing)
+
+
+async def download_service(ctx: JobContext) -> DownloadService:
+    services = ctx.services
+    runtime = await effective_runtime(services.db, services.settings)
+    services.bandwidth.rate = runtime.bandwidth_limit
+    accounts = services.accounts
+    return DownloadService(
+        services.db,
+        services.client,
+        Storage(services.settings.data_dir),
+        ctx.clock,
+        runtime=runtime,
+        fetcher=RangeFetcher(services.client.cdn, services.bandwidth),
+        tools=services.media,
+        logged_in=lambda: accounts.logged_in,
+        on_logged_out=accounts.check_login,
+        priority=ctx.job.priority,
+    )
+
+
+async def _downloadable(ctx: JobContext, aid: int, bvid: str) -> bool:
+    async with ctx.services.db.read() as session:
+        video = await session.get(Video, aid)
+        pages = await session.scalar(
+            select(func.count(Page.cid)).where(Page.aid == aid, Page.removed_at.is_(None))
+        )
+    if video is not None and pages:
+        return video.remote_status is RemoteStatus.NORMAL
+    result = await metadata_service(ctx).refresh(aid, bvid, priority=ctx.job.priority)
+    return result.downloadable and bool(result.cids)
+
+
+async def download(ctx: JobContext) -> None:
+    """P1 video download (F-DL-2~8); `upgrade` comes from a quality probe (F-DL-11)."""
+    aid, bvid = _video_ref(ctx)
+    if not await _downloadable(ctx, aid, bvid):
+        log.info("download %s skipped: not downloadable", bvid)
+        return
+    service = await download_service(ctx)
+    report = await service.download(aid, upgrade=bool(ctx.job.payload.get("upgrade")))
+    log.info("downloaded %s: %d new tracks, qn %s", bvid, report.new_tracks, report.min_qn)
+
+
+async def quality_probe(ctx: JobContext) -> JobResult:
+    """F-DL-11: if a better quality is offered now, download it at P1 as a new version."""
+    aid, bvid = _video_ref(ctx)
+    if not await _downloadable(ctx, aid, bvid):
+        return JobResult()
+    if not await (await download_service(ctx)).better_available(aid):
+        return JobResult()
+    payload = {"aid": aid, "bvid": bvid, "upgrade": True}
+    return JobResult([JobRequest(JobType.DOWNLOAD, str(aid), Priority.DOWNLOAD, payload)])
 
 
 async def folder_sync(ctx: JobContext) -> None:
@@ -111,10 +191,10 @@ def default_registry() -> JobRegistry:
         [
             JobSpec(JobType.RESCUE, rescue, Priority.RESCUE),
             JobSpec(JobType.FOLDER_SYNC, folder_sync, Priority.RESCUE),
-            JobSpec(JobType.DOWNLOAD, placeholder, Priority.DOWNLOAD, lease=timedelta(minutes=10)),
+            JobSpec(JobType.DOWNLOAD, download, Priority.DOWNLOAD, lease=timedelta(minutes=10)),
             JobSpec(JobType.DANMAKU, placeholder, Priority.REFRESH),
             JobSpec(JobType.COMMENT, placeholder, Priority.REFRESH),
             JobSpec(JobType.META_REFRESH, meta_refresh, Priority.REFRESH),
-            JobSpec(JobType.QUALITY_PROBE, placeholder, Priority.REFRESH),
+            JobSpec(JobType.QUALITY_PROBE, quality_probe, Priority.REFRESH),
         ]
     )

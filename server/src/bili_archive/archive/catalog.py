@@ -279,6 +279,7 @@ async def video_detail(session: AsyncSession, bvid: str) -> dict[str, Any] | Non
             video.remote_status_candidate.value if video.remote_status_candidate else None
         ),
         "archive_status": video.archive_status.value,
+        "incomplete_reason": video.incomplete_reason,
         "first_seen_at": video.first_seen_at,
         "last_checked_at": video.last_checked_at,
         "stat": None

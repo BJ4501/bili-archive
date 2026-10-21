@@ -5,9 +5,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 from datetime import timedelta
 
+from ..archive.storage import Storage
 from ..config import RuntimeSettings
+from ..download.export import cleanup_exports
 from ..services import AppServices
 from ..settings_store import effective_runtime
 from .clock import Clock, SystemClock
@@ -36,11 +39,16 @@ def maintenance_tasks(services: AppServices) -> list[Periodic]:
     async def wbi_keys() -> None:
         await client.refresh_wbi_keys()
 
+    async def exports() -> None:
+        storage = Storage(services.settings.data_dir)
+        await asyncio.to_thread(cleanup_exports, storage, time.time())
+
     return [
         Periodic("fingerprint", timedelta(hours=1), client.ensure_ready),
         Periodic("wbi_keys", timedelta(hours=1), wbi_keys),
         Periodic("login_check", timedelta(hours=6), check_login),
         Periodic("cookie_refresh", timedelta(hours=12), refresh_cookie),
+        Periodic("export_cleanup", timedelta(hours=1), exports, uses_api=False),
     ]
 
 
