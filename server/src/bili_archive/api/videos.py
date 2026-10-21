@@ -17,6 +17,7 @@ from ..archive.catalog import (
     video_detail,
 )
 from ..bili.bvid import bv2av, is_bvid
+from ..comments.query import CommentSort, list_comments, parse_cursor
 from ..db import Database
 from ..db.enums import ArchiveStatus, Priority, RemoteStatus
 from ..db.models import Video
@@ -153,3 +154,20 @@ async def rescue(bvid: str, db: Db, queue: Queue, request: Request) -> dict[str,
     )
     wake_worker(request)
     return {"id": job.id, "status": job.status.value, "created": created, "aid": str(aid)}
+
+
+@router.get("/{bvid}/comments")
+async def comments(
+    bvid: str, db: Db, sort: CommentSort = CommentSort.HOT, cursor: str | None = None
+) -> dict[str, Any]:
+    """Stored top-level comments (F-WEB-4); `cursor` is the opaque `next_cursor`."""
+    bvid = _bvid(bvid)
+    try:
+        offset = parse_cursor(cursor)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    async with db.read() as session:
+        video = await session.scalar(select(Video).where(Video.bvid == bvid))
+        if video is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown video")
+        return await list_comments(session, video, sort, offset)

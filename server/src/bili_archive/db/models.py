@@ -125,6 +125,9 @@ class Video(Base):
         str_enum(ArchiveStatus, "archive_status"), default=ArchiveStatus.PENDING, index=True
     )
     incomplete_reason: Mapped[str | None] = mapped_column(String(32))
+    comment_fetched_at: Mapped[datetime | None]
+    comment_partial: Mapped[bool | None] = mapped_column(Boolean)
+    comment_total: Mapped[int | None] = mapped_column(Integer)
     first_seen_at: Mapped[datetime] = mapped_column(default=utcnow)
     last_checked_at: Mapped[datetime | None]
 

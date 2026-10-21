@@ -1,4 +1,4 @@
-"""Job handlers. Danmaku/comment are placeholders until their modules land."""
+"""Job handlers."""
 
 from __future__ import annotations
 
@@ -12,13 +12,16 @@ from ..archive.folders import FolderNotFoundError, FolderSync
 from ..archive.metadata import MetadataService, MetaResult
 from ..archive.storage import Storage
 from ..bili.bvid import av2bv
-from ..db.enums import Priority, RemoteStatus
+from ..comments.service import CommentService
+from ..danmaku.service import DanmakuService
+from ..db.enums import Priority, RefreshTarget, RemoteStatus
 from ..db.models import MediaTrack, Page, Video
 from ..download.fetcher import RangeFetcher
 from ..download.service import DownloadService
 from ..settings_store import effective_runtime
 from .queue import JobQueue
 from .registry import JobContext, JobRegistry, JobResult, JobSpec
+from .schedules import mark_refreshed
 from .types import JobRequest, JobType, PermanentJobError
 
 log = logging.getLogger(__name__)
@@ -182,8 +185,47 @@ async def folder_sync(ctx: JobContext) -> None:
     log.info("folder %s synced: %s", media_id, report.summary())
 
 
-async def placeholder(ctx: JobContext) -> None:
-    log.info("%s %s (placeholder)", ctx.job.type, ctx.job.target)
+async def _mark_refreshed(ctx: JobContext, target: RefreshTarget, aid: int) -> None:
+    """Only full fetches count; a P0 snapshot leaves the P2 first fetch due."""
+    if ctx.job.payload.get("snapshot"):
+        return
+    async with ctx.services.db.write() as session:
+        await mark_refreshed(session, target, aid, ctx.clock.now())
+
+
+async def danmaku(ctx: JobContext) -> None:
+    """F-DM-1~3: snapshot (P0), first full fetch (P2) and periodic refresh (P3)."""
+    aid, bvid = _video_ref(ctx)
+    services = ctx.services
+    service = DanmakuService(
+        services.db, services.client, Storage(services.settings.data_dir), ctx.clock
+    )
+    cids = [int(c) for c in ctx.job.payload.get("cids") or []]
+    report = await service.fetch(aid, cids=cids or None, priority=ctx.job.priority)
+    log.info("danmaku %s: %s", bvid, report.summary() or "no pages")
+    await _mark_refreshed(ctx, RefreshTarget.DANMAKU, aid)
+
+
+async def comment(ctx: JobContext) -> None:
+    """F-CM-1~3: top-level hot comment snapshot; partial without login."""
+    aid, bvid = _video_ref(ctx)
+    services = ctx.services
+    accounts = services.accounts
+    service = CommentService(
+        services.db,
+        services.client,
+        Storage(services.settings.data_dir),
+        ctx.clock,
+        logged_in=lambda: accounts.logged_in,
+        on_logged_out=accounts.check_login,
+    )
+    snapshot = bool(ctx.job.payload.get("snapshot"))
+    report = await service.fetch(aid, snapshot=snapshot, priority=ctx.job.priority)
+    if report is None:
+        log.info("comments %s skipped: unknown video", bvid)
+        return
+    log.info("comments %s: %s", bvid, report.summary())
+    await _mark_refreshed(ctx, RefreshTarget.COMMENT, aid)
 
 
 def default_registry() -> JobRegistry:
@@ -192,8 +234,8 @@ def default_registry() -> JobRegistry:
             JobSpec(JobType.RESCUE, rescue, Priority.RESCUE),
             JobSpec(JobType.FOLDER_SYNC, folder_sync, Priority.RESCUE),
             JobSpec(JobType.DOWNLOAD, download, Priority.DOWNLOAD, lease=timedelta(minutes=10)),
-            JobSpec(JobType.DANMAKU, placeholder, Priority.REFRESH),
-            JobSpec(JobType.COMMENT, placeholder, Priority.REFRESH),
+            JobSpec(JobType.DANMAKU, danmaku, Priority.REFRESH),
+            JobSpec(JobType.COMMENT, comment, Priority.REFRESH),
             JobSpec(JobType.META_REFRESH, meta_refresh, Priority.REFRESH),
             JobSpec(JobType.QUALITY_PROBE, quality_probe, Priority.REFRESH),
         ]

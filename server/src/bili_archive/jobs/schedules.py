@@ -32,6 +32,15 @@ async def ensure_refresh_schedules(session: AsyncSession, aid: int, now: datetim
             session.add(RefreshSchedule(target_type=target, target_id=str(aid), next_run_at=now))
 
 
+async def mark_refreshed(
+    session: AsyncSession, target: RefreshTarget, aid: int, now: datetime
+) -> None:
+    """A successful full fetch: later runs of this schedule are P3 refreshes."""
+    row = await session.get(RefreshSchedule, (target, str(aid)))
+    if row is not None:
+        row.last_ok_at = now
+
+
 async def schedule_quality_probe(
     session: AsyncSession, aid: int, pubdate: datetime | None, now: datetime
 ) -> bool:
