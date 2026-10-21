@@ -1,0 +1,24 @@
+# media & spike data (local verification only, never commit)
+spikes/**/data/
+*.m4s
+*.mp4
+*.flv
+*.mkv
+*.webm
+*.m4a
+# python / node
+spikes/.venv/
+venv/
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+# browser profiles / caches
+spikes/**/profile/
+spikes/**/.cache/
+# sqlite scratch
+*.db-wal
+*.db-shm
+# orchestration logs (session transcripts, not deliverables)
+spikes/_orchestration/
+spikes/sim-page/static/dash.all.min.js
