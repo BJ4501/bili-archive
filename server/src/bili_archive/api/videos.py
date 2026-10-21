@@ -1,0 +1,132 @@
+"""Video list, detail and manual rescue (F-WEB-1, F-WEB-4, F-FAV-6)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import select
+
+from ..archive.catalog import (
+    MAX_PAGE_SIZE,
+    SortField,
+    SortOrder,
+    VideoFilter,
+    list_videos,
+    video_detail,
+)
+from ..bili.bvid import bv2av, is_bvid
+from ..db import Database
+from ..db.enums import ArchiveStatus, Priority, RemoteStatus
+from ..db.models import Video
+from ..jobs.ordering import MANUAL
+from ..jobs.queue import JobQueue
+from ..jobs.types import JobRequest, JobType
+from .deps import job_queue, require_admin, wake_worker
+
+router = APIRouter(prefix="/api/videos", dependencies=[Depends(require_admin)])
+Queue = Annotated[JobQueue, Depends(job_queue)]
+
+
+def _db(request: Request) -> Database:
+    return request.app.state.db
+
+
+Db = Annotated[Database, Depends(_db)]
+
+
+def _moment(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        if value.isdigit():
+            return datetime.fromtimestamp(int(value), UTC)
+        moment = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"bad time {value!r}") from exc
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+def _enums[E: (RemoteStatus, ArchiveStatus)](cls: type[E], value: str | None) -> list[E] | None:
+    if not value:
+        return None
+    try:
+        return [cls(v.strip()) for v in value.split(",") if v.strip()]
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+
+
+def _bvid(bvid: str) -> str:
+    if not is_bvid(bvid):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid bvid")
+    return bvid
+
+
+@router.get("")
+async def videos(
+    db: Db,
+    q: str | None = None,
+    folder: int | None = None,
+    up: int | None = None,
+    remote_status: str | None = None,
+    archive_status: str | None = None,
+    qn: int | None = None,
+    codec: str | None = None,
+    dur_min: int | None = Query(default=None, ge=0),
+    dur_max: int | None = Query(default=None, ge=0),
+    fav_from: str | None = None,
+    fav_to: str | None = None,
+    sort: SortField = SortField.FAV_TIME,
+    order: SortOrder = SortOrder.DESC,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=30, ge=1, le=MAX_PAGE_SIZE),
+) -> dict[str, Any]:
+    flt = VideoFilter(
+        q=q,
+        folder=folder,
+        up=up,
+        remote_status=_enums(RemoteStatus, remote_status),
+        archive_status=_enums(ArchiveStatus, archive_status),
+        qn=qn,
+        codec=codec,
+        dur_min=dur_min,
+        dur_max=dur_max,
+        fav_from=_moment(fav_from),
+        fav_to=_moment(fav_to),
+        sort=sort,
+        order=order,
+        page=page,
+        page_size=page_size,
+    )
+    async with db.read() as session:
+        return await list_videos(session, flt)
+
+
+@router.get("/{bvid}")
+async def video(bvid: str, db: Db) -> dict[str, Any]:
+    async with db.read() as session:
+        detail = await video_detail(session, _bvid(bvid))
+    if detail is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown video")
+    return detail
+
+
+@router.post("/{bvid}/rescue", status_code=status.HTTP_202_ACCEPTED)
+async def rescue(bvid: str, db: Db, queue: Queue, request: Request) -> dict[str, Any]:
+    """F-FAV-6: manual P0 rescue of any BV id, ahead of queued rescues; P1 download follows."""
+    bvid = _bvid(bvid)
+    async with db.read() as session:
+        known = await session.scalar(select(Video.aid).where(Video.bvid == bvid))
+    aid = known or bv2av(bvid)
+    job, created = await queue.enqueue(
+        JobRequest(
+            JobType.RESCUE,
+            str(aid),
+            Priority.RESCUE,
+            {"aid": aid, "bvid": bvid},
+            sort_key=MANUAL,
+        )
+    )
+    wake_worker(request)
+    return {"id": job.id, "status": job.status.value, "created": created, "aid": str(aid)}

@@ -289,7 +289,7 @@ async def test_job_system_start_stop(
     accounts = AccountService(db, CredentialCipher(settings.app_secret_key), client)
     await accounts.start()
     system = JobSystem(AppServices(db, settings, client, accounts))
-    await system.queue.enqueue(JobRequest(JobType.META_REFRESH, "1", Priority.REFRESH))
+    await system.queue.enqueue(JobRequest(JobType.QUALITY_PROBE, "1", Priority.REFRESH))
     await system.start()
     for _ in range(50):
         jobs = await system.queue.list(statuses=[JobStatus.SUCCEEDED])

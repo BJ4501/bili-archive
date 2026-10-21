@@ -18,6 +18,7 @@ from ..db.enums import Priority, ResourceType
 from ..db.models import FavoriteFolder, FavoriteItem, RefreshSchedule, Video
 from ..settings_store import get_value, put_value
 from .clock import Clock
+from .ordering import FOLDER_SYNC
 from .policy import DAY, jittered
 from .queue import JobQueue
 from .schedules import VideoHeat, decide, due_schedules
@@ -116,7 +117,10 @@ class JobScheduler:
                 if last_full is None or now - datetime.fromisoformat(last_full) >= FULL_SYNC_EVERY:
                     payload["full"] = True
                 job, new = await self.queue.enqueue_in(
-                    session, JobRequest(JobType.FOLDER_SYNC, key, Priority.RESCUE, payload)
+                    session,
+                    JobRequest(
+                        JobType.FOLDER_SYNC, key, Priority.RESCUE, payload, sort_key=FOLDER_SYNC
+                    ),
                 )
                 if payload.get("full") and job.payload.get("full"):
                     full_sync[key] = now.isoformat()

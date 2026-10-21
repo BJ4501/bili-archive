@@ -11,9 +11,10 @@ from pydantic import BaseModel, Field
 from ..accounts import AccountService, UnknownQrKeyError
 from ..bili.auth import QR_TTL_SECONDS
 from ..bili.credential import CookieParseError
-from ..bili.errors import BiliApiError, BiliError, CircuitOpenError, RiskControlError
+from ..bili.errors import BiliError
 from ..db.enums import AccountMode
 from .deps import account_service, require_admin
+from .errors import bili_http_error
 
 router = APIRouter(prefix="/api/bili", dependencies=[Depends(require_admin)])
 Accounts = Annotated[AccountService, Depends(account_service)]
@@ -35,20 +36,12 @@ def _qr_svg(url: str) -> str:
     return buffer.getvalue().decode()
 
 
-def _bili_http_error(exc: BiliError) -> HTTPException:
-    if isinstance(exc, CircuitOpenError | RiskControlError):
-        return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc))
-    if isinstance(exc, BiliApiError):
-        return HTTPException(status.HTTP_502_BAD_GATEWAY, f"bilibili error {exc.code}")
-    return HTTPException(status.HTTP_502_BAD_GATEWAY, "bilibili unreachable")
-
-
 @router.post("/qrcode")
 async def create_qrcode(accounts: Accounts) -> dict[str, Any]:
     try:
         ticket = await accounts.start_qr()
     except BiliError as exc:
-        raise _bili_http_error(exc) from exc
+        raise bili_http_error(exc) from exc
     return {
         "key": ticket.key,
         "url": ticket.url,
@@ -64,7 +57,7 @@ async def qrcode_status(key: str, accounts: Accounts) -> dict[str, Any]:
     except UnknownQrKeyError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown or expired qrcode") from exc
     except BiliError as exc:
-        raise _bili_http_error(exc) from exc
+        raise bili_http_error(exc) from exc
     return {"state": result.state.value, "message": result.message}
 
 

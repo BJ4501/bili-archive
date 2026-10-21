@@ -244,6 +244,7 @@ class BiliUser(Base):
 
     mid: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
     uname: Mapped[str] = mapped_column(String(128), default="")
+    face_url: Mapped[str | None] = mapped_column(String(512))
     face_path: Mapped[str | None] = mapped_column(String(512))
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
 

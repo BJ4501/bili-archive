@@ -83,6 +83,9 @@ class JobSystem:
         )
         self._tasks: list[asyncio.Task[None]] = []
 
+    def wake(self) -> None:
+        self.worker.wake()
+
     async def runtime(self) -> RuntimeSettings:
         return await effective_runtime(self.services.db, self.services.settings)
 

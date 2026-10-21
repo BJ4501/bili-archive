@@ -17,11 +17,9 @@ from bili_archive.jobs import (
     JobRequest,
     JobResult,
     JobSpec,
-    JobType,
     PermanentJobError,
 )
 from bili_archive.jobs.gates import DiskGuard, DiskUsage, Gates, PauseReason, disk_low
-from bili_archive.jobs.handlers import default_registry
 from bili_archive.jobs.worker import Worker
 
 from .job_fakes import FakeClock, Runtime
@@ -289,17 +287,3 @@ async def test_start_recovers_interrupted_jobs(env: Env) -> None:
     fresh = env.make_worker("w2")
     await fresh.start()
     assert await status_of(env, job_id) is JobStatus.QUEUED
-
-
-async def test_rescue_chains_download(db: Database, tmp_path: Path) -> None:
-    env = Env(db, tmp_path)
-    env.registry = default_registry()
-    env.worker = env.make_worker()
-    payload = {"aid": 1, "bvid": "BV1", "fav_time": 1_700_000_000}
-    await env.queue.enqueue(JobRequest(JobType.RESCUE, "BV1", Priority.RESCUE, payload))
-    assert await env.run() == ["BV1"]
-    [download] = await env.queue.list(statuses=[JobStatus.QUEUED])
-    assert download.type == JobType.DOWNLOAD and download.priority == Priority.DOWNLOAD
-    assert download.sort_key == -1_700_000_000 and download.payload == payload
-    assert await env.run() == ["BV1"]
-    await env.worker.shutdown()

@@ -10,11 +10,13 @@ from fastapi import FastAPI
 from . import __version__
 from .accounts import AccountService
 from .admin import AdminAuth
-from .api import auth, bili, health
+from .api import auth, bili, folders, health, videos
 from .bili import BiliClient
 from .config import Settings, get_settings
 from .crypto import CredentialCipher
 from .db import Database
+from .jobs.clock import SystemClock
+from .jobs.queue import JobQueue
 from .migrate import migrate
 from .scheduler import NullScheduler, Scheduler
 from .services import AppServices
@@ -50,6 +52,7 @@ def create_app(
         app.state.bili = client
         app.state.accounts = accounts
         app.state.scheduler = scheduler
+        app.state.jobs = getattr(scheduler, "queue", None) or JobQueue(db, SystemClock())
         await scheduler.start()
         try:
             yield
@@ -65,4 +68,6 @@ def create_app(
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(bili.router)
+    app.include_router(folders.router)
+    app.include_router(videos.router)
     return app

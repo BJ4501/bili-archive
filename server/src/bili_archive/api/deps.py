@@ -4,6 +4,7 @@ from fastapi import HTTPException, Request, status
 
 from ..accounts import AccountService
 from ..admin import SESSION_COOKIE, AdminAuth
+from ..jobs.queue import JobQueue
 
 
 def admin_auth(request: Request) -> AdminAuth:
@@ -17,3 +18,12 @@ def require_admin(request: Request) -> None:
 
 def account_service(request: Request) -> AccountService:
     return request.app.state.accounts
+
+
+def job_queue(request: Request) -> JobQueue:
+    return request.app.state.jobs
+
+
+def wake_worker(request: Request) -> None:
+    if wake := getattr(request.app.state.scheduler, "wake", None):
+        wake()
