@@ -1,0 +1,7 @@
+*
+!server/pyproject.toml
+!server/src/
+!docker/entrypoint.sh
+**/__pycache__
+**/*.pyc
+**/*.egg-info

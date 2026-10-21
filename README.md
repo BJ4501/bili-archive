@@ -1,0 +1,50 @@
+# Bili-Archive
+
+自动归档 B 站收藏夹（视频、弹幕、评论、元数据）到 NAS，提供 Web 播放器和管理后台。需求见 [PRD.md](PRD.md)。
+
+> **合规提示**：本项目仅限个人备份与学习使用。请遵守哔哩哔哩用户协议及相关法律法规，尊重内容创作者的版权；不得将归档内容公开传播、分享或用于商业用途。本项目不提供分享功能，也不绕过付费或大会员限制。
+
+## 部署（Docker Compose）
+
+镜像支持 `linux/amd64` 和 `linux/arm64`，内置 ffmpeg/ffprobe。
+
+```sh
+mkdir bili-archive && cd bili-archive
+curl -fsSLO https://raw.githubusercontent.com/<owner>/bili-archive/main/docker-compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/<owner>/bili-archive/main/.env.example
+# 编辑 .env：APP_SECRET_KEY 必填（openssl rand -hex 32），PUID/PGID 设为 NAS 上数据目录的属主
+docker compose up -d
+docker compose logs -f   # 未设置 ADMIN_PASSWORD 时，首次启动会在日志里打印随机管理员密码
+```
+
+然后访问 `http://<NAS 地址>:8686`。
+
+- 数据卷：`./config`（数据库、备份、日志）和 `./data`（媒体、弹幕、评论归档）。容器以 root 启动，按 `PUID`/`PGID` 修正这两个目录的属主后降权运行。
+- 启动时自动迁移数据库（迁移前自动备份到 `config/backups`）；健康检查：`GET /api/health`。
+- 环境变量完整列表见 [PRD §6](PRD.md#6-部署)，后台设置优先于环境变量。
+- HTTPS、反向代理、域名等网络接入需自行部署；使用油猴脚本或外部访问时请设置 `PUBLIC_BASE_URL`。
+
+从源码构建：
+
+```sh
+docker compose build                       # 本机架构
+scripts/build-multiarch.sh 1.0.0 --push    # amd64 + arm64，需要 docker buildx（arm64 交叉构建需 QEMU/binfmt）
+```
+
+## 风控提示
+
+- **请部署在家用网络。** 数据中心/VPS 的出口 IP 经常被 B 站直接 412 拦截。
+- 默认参数（轮询 30 分钟、下载间隔 10 分钟、单并发、API 0.5 次/秒）是有意保守的，不建议调高；触发风控时程序会熔断并暂停，请在后台查看提示，不要尝试绕过。
+- 账号凭证加密保存在 `config/app.db`，请妥善保管 `APP_SECRET_KEY` 和备份。
+
+## 开发
+
+```sh
+cd server
+python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
+.venv/bin/pytest -q && .venv/bin/ruff check .
+```
+
+## 许可证
+
+[MIT](LICENSE)

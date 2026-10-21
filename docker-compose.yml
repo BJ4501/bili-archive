@@ -1,0 +1,30 @@
+services:
+  bili-archive:
+    image: ${IMAGE:-ghcr.io/bj4501/bili-archive}:${TAG:-latest}
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-8686}:8686"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - APP_SECRET_KEY=${APP_SECRET_KEY:?set APP_SECRET_KEY in .env}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - POLL_INTERVAL=${POLL_INTERVAL:-30m}
+      - DOWNLOAD_INTERVAL=${DOWNLOAD_INTERVAL:-10m}
+      - DOWNLOAD_CONCURRENCY=${DOWNLOAD_CONCURRENCY:-1}
+      - BANDWIDTH_LIMIT=${BANDWIDTH_LIMIT:-0}
+      - QUIET_HOURS=${QUIET_HOURS:-}
+      - RATE_LIMIT_RPS=${RATE_LIMIT_RPS:-0.5}
+      - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-}
+      - WEBHOOK_URL=${WEBHOOK_URL:-}
+    volumes:
+      - ./config:/config
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8686/api/health"]
+      interval: 60s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
