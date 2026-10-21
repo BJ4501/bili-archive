@@ -17,8 +17,13 @@ node_modules/
 spikes/**/profile/
 spikes/**/.cache/
 # sqlite scratch
+*.db
 *.db-wal
 *.db-shm
 # orchestration logs (session transcripts, not deliverables)
 spikes/_orchestration/
 spikes/sim-page/static/dash.all.min.js
+# tooling caches
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
