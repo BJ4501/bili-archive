@@ -1,4 +1,4 @@
-# Bili-Archive PRD v1.1
+# Bili-Archive PRD v1.2
 
 > 状态：定稿 · 日期：2026-10-21 · 负责人：Jmeow Neko · 协议：MIT
 > 本文档是需求唯一真源，需求编号（F-xxx）稳定，供开发引用。
@@ -29,8 +29,8 @@
 | F-AUTH-4 | 按 Web 端流程自动刷新 Cookie；失败时提示重新扫码。 |
 | F-AUTH-5 | 凭证加密存储（密钥由 `APP_SECRET_KEY` 派生）；日志脱敏；API 不返回明文；Cookie 不通过命令行参数传递。 |
 | F-AUTH-6 | WBI：`img_key`/`sub_key` 按天缓存，签名类错误时强制刷新并重试一次。 |
-| F-AUTH-7 | 设备指纹：生成、激活并持久化 `buvid3`/`buvid4`/`b_nut`/`_uuid`；定期刷新 `bili_ticket`；每个账号绑定固定 UA。 |
-| F-AUTH-8 | **两种账号模式**（系统内只有一个生效账号，可切换）：<br>• **主号模式**：主号扫码；可监控自己的全部收藏夹（含私密），清晰度按主号权限。<br>• **小号模式**：小号登录；输入主号 `mid` 列出其**公开**收藏夹，或直接填 `media_id`；只能拉取公开收藏夹，清晰度按小号权限。后台提示：需要主号把目标收藏夹设为公开。 |
+| F-AUTH-7 | 设备指纹：生成、激活并持久化 `buvid3`/`buvid4`/`b_nut`/`_uuid`；**任何 B 站请求之前必须先完成 spi 激活**（未激活会被 412）；`bili_ticket` 按 ttl（3 天）到期前刷新；每个账号绑定固定 UA。 |
+| F-AUTH-8 | **两种账号模式**（系统内只有一个生效账号，可切换）：<br>• **主号模式**：主号扫码；可监控自己的全部收藏夹（含私密），清晰度按主号权限。<br>• **小号模式**：小号登录；输入主号 `mid` 列出其**公开**收藏夹，或直接填 `media_id`；只能拉取公开收藏夹，清晰度按小号权限。后台提示：需要主号把目标收藏夹设为公开。<br>两种模式下载都必须处于登录态（见 F-DL-3）。 |
 
 ### 2.2 收藏夹监控（F-FAV）
 | 编号 | 需求 |
@@ -39,7 +39,7 @@
 | F-FAV-2 | 轮询：默认每 30 分钟（最小 10 分钟），±20% 抖动。先比对 `media_count`/`mtime`，没变化就跳过；有变化时按收藏时间倒序至少扫描前 2 页，再翻到出现已知条目为止。每日按“收藏夹全部内容 id”做一次全量对账（识别新增、取消收藏、移动、失效）。 |
 | F-FAV-3 | `favorite_item` 记录 `resource_type`；只处理视频（type=2），其他类型只登记。 |
 | F-FAV-4 | 取消收藏：只标记 `unfavorited_at`，不删除文件；可选“N 天后删除”（默认关闭）。 |
-| F-FAV-5 | 远端状态 `remote_status`：`normal`/`reviewing`/`invisible`/`deleted`/`region_locked`/`charge_only`/`paid`/`converted_pgc`。由错误码映射表判定（可配置），非 `normal` 状态连续 2 次一致才确认；`reviewing` 按退避复查。元数据/状态复查间隔同 F-DM-4（失效后低频复查：每 30 天）。本地归档状态 `archive_status`：`pending`/`partial`/`complete`/`unsalvageable`。 |
+| F-FAV-5 | 远端状态 `remote_status`：`normal`/`reviewing`/`invisible`/`deleted`/`region_locked`/`charge_only`/`paid`/`converted_pgc`。由错误码映射表判定（可配置；初始条目：view `-404` → `deleted`），非 `normal` 状态连续 2 次一致才确认；`reviewing` 按退避复查。元数据/状态复查间隔同 F-DM-4（失效后低频复查：每 30 天）。本地归档状态 `archive_status`：`pending`/`partial`/`complete`/`unsalvageable`。 |
 | F-FAV-6 | 手动触发：同步某收藏夹、抢救/下载某个 BV 号。 |
 
 ### 2.3 调度与限流（F-JOB）
@@ -48,7 +48,7 @@
 | F-JOB-1 | 优先级：**P0 抢救**（元数据、封面、弹幕、评论快照）> **P1 视频下载** > P2 首次完整弹幕/评论 > P3 周期刷新 > P4 回填（历史弹幕、评论全量）。 |
 | F-JOB-2 | **新收藏**先入 P0，P0 完成后再入 P1。**已失效或疑似失效**（非 `normal`）的条目在 P0 内排最前，尽量抢救失效列表里还能拿到的元数据。 |
 | F-JOB-3 | **视频下载节奏**：P1 默认串行（`DOWNLOAD_CONCURRENCY` 默认 1，可调大）；两个视频开始下载的最小间隔 `DOWNLOAD_INTERVAL` 可配置（默认 **10 分钟**，可设为 0）；另有带宽上限、静默时间窗（只作用于 P1）。 |
-| F-JOB-4 | **API 令牌桶**：所有 B 站 API 请求共用（默认 1 req/s），可按优先级设置配额；CDN 文件下载不占用令牌桶。 |
+| F-JOB-4 | **API 令牌桶**：所有 B 站 API 请求共用（默认 0.5 req/s），可按优先级设置配额；CDN 文件下载不占用令牌桶。 |
 | F-JOB-5 | 熔断：遇到 -412/-352/验证码时全局暂停 30–60 分钟并指数退避；后台提示“请在浏览器中手动完成验证”；恢复时先发少量探测请求。 |
 | F-JOB-6 | 任务表支持去重键（每个目标同时只有一个活动任务）、租约（崩溃后可回收）、优先级、payload、重试次数。 |
 | F-JOB-7 | 首次导入：全部条目先入 P0，然后按收藏时间倒序入 P1，所有视频都下载。 |
@@ -57,8 +57,8 @@
 | 编号 | 需求 |
 |---|---|
 | F-DL-1 | 元数据：aid/bvid、标题、简介、UP 主、发布时间、时长、分 P（cid、标题、时长）、封面、标签、统计。内容有变化时写入新的 `video_revision`。 |
-| F-DL-2 | 取流：playurl 优先 DASH（`fnval` 含 DASH/HDR/4K/AV1 位，`fourk=1`），不可用时回退 FLV/MP4；优先 upos/`backup_url`，避开 MCDN/PCDN；取流 URL 过期时重新取流；新流的总长和 `segment_base` 必须与原记录一致才续传，否则从头重下。 |
-| F-DL-3 | 清晰度：全局策略加收藏夹级覆盖，`max:<清晰度>`（**默认 `max:1080p`**）或 `best`。先满足清晰度，再按编码偏好选择（默认 `avc > hevc > av1`）。默认音轨始终为 AAC；Hi-Res/杜比可选作为附加音轨。HDR/杜比视界默认关闭。 |
+| F-DL-2 | 取流：playurl 优先 DASH（`fnval` 含 DASH/HDR/4K/AV1 位，`fourk=1`），不可用时回退 FLV/MP4；优先 upos/`backup_url`，避开 MCDN/PCDN；取流 URL 有效期约 2 小时（`deadline`），剩余不足 10 分钟或已过期时重新取流；新流的总长和 `segment_base` 必须与原记录一致才续传，否则从头重下。 |
+| F-DL-3 | 清晰度：全局策略加收藏夹级覆盖，`max:<清晰度>`（**默认 `max:1080p`**）或 `best`。先满足清晰度，再按编码偏好选择（默认 `avc > hevc > av1`）。默认音轨始终为 AAC；Hi-Res/杜比可选作为附加音轨。HDR/杜比视界默认关闭。未登录 playurl 最高 480P：账号未登录或登录失效时暂停 P1，不降级下载。 |
 | F-DL-4 | **主存储为 DASH 分轨**：按 CDN 原始字节保存视频轨、音频轨（fMP4/m4s，不合并），并保存下载时 playurl 中该轨的描述（`id`、`codecid`、`codecs`、`bandwidth`、宽高、帧率、`segment_base.initialization`/`index_range`）；ffprobe 校验时长。非 DASH 回退源先按 `durl` 顺序拼接，再用 ffmpeg `-c copy` 拆分转封装为带 sidx 的 fMP4 分轨；`segment_base` 由 NAS 计算，`codecs`/`bandwidth`/`frame_rate` 由 ffprobe 推导，`id` 取 durl 的 quality，`codecid` 按编码映射。合并 MP4 只按需导出，不持久保存。 |
 | F-DL-5 | 多 P：每个分 P 单独成文件，以 cid 标识，全部下载。 |
 | F-DL-6 | UGC 合集里的单个视频按普通视频处理；互动视频只下载首个节点，标记为“不完整”。 |
@@ -72,7 +72,7 @@
 ### 2.5 弹幕（F-DM）
 | 编号 | 需求 |
 |---|---|
-| F-DM-1 | 来源：protobuf 分段（每段 6 分钟，段数 = ceil(时长/360s)）为主，XML 作回退；历史弹幕（需登录，先查月日期索引再按天拉取）只在 P4 执行（M3）。 |
+| F-DM-1 | 来源：protobuf 分段（每段 6 分钟，段数 = ceil(时长/360s)）为主，XML 作回退；历史弹幕（需登录，先查月日期索引再按天拉取）只在 P4 执行（M3）。`seg.so` 超出段数时返回 HTTP 304 空响应，按该段为空处理。 |
 | F-DM-2 | 原始响应只追加归档到文件；按 dmid 去重入库。 |
 | F-DM-3 | 增量合并：插入新增弹幕，更新 `last_seen_at`；不推断“已删除”。 |
 | F-DM-4 | 刷新间隔（基准时间 = max(发布时间, 收藏时间)）：<7 天每天；7–30 天每 3 天；30–365 天每 14 天；>365 天每 60 天；`deleted`/`invisible` 停止刷新。 |
@@ -82,7 +82,7 @@
 ### 2.6 评论（F-CM）
 | 编号 | 需求 |
 |---|---|
-| F-CM-1 | 抓取对象：type=1、oid=aid；一级评论、楼中楼、置顶、UP 主点赞/回复标记、表情。需要登录态。 |
+| F-CM-1 | 抓取对象：type=1、oid=aid；一级评论、楼中楼、置顶、UP 主点赞/回复标记、表情。需要登录态（未登录只返回少量一级评论）。 |
 | F-CM-2 | 默认策略：热门前 200 条一级评论；楼中楼只对回复数最多的前 50 条展开，每条取 10 条（均可配置）。全量模式（按时间翻到底）可在收藏夹级开启，走 P4。适配 WBI 游标接口（`pagination_str`）。 |
 | F-CM-3 | 按 `rpid` upsert 点赞数、回复数和 `last_seen_at`；不推断“已删除”；评论快照只追加归档，快照中保留接口的页级字段。 |
 | F-CM-4 | 刷新间隔：<7 天每天；7–30 天每周；30–365 天每月；>365 天每季度。 |
@@ -108,12 +108,12 @@
 
 | 编号 | 需求 |
 |---|---|
-| F-US-1 | 元数据：`@match https://www.bilibili.com/video/*`、`https://www.bilibili.com/list/*`，以及失效视频的落地页（路径见第 9 节）；`@run-at document-start`；`@grant unsafeWindow, GM_xmlhttpRequest, GM_getValue, GM_setValue, GM_registerMenuCommand`；`@connect *`（由脚本管理器确认 NAS 主机）；`@updateURL` 指向 `GET /userscript/bili-archive.user.js`。**hook 代码作为独立脚本注入页面上下文**（不依赖 GM API），必须早于 B 站脚本执行；沙箱只负责调用 GM API；两边通过 `postMessage`（带随机通道 id）通信，二进制数据以 ArrayBuffer 传递。 |
-| F-US-2 | 配置（菜单命令 + GM 存储）：**NAS 服务地址**（base URL）、API Token、媒体模式 `proxy`（默认）/`direct`、接管开关（自动/关闭）。 |
+| F-US-1 | 元数据：`@match https://www.bilibili.com/video/*`、`https://www.bilibili.com/list/*`，以及失效视频的落地页（路径见第 9 节）；`@run-at document-start`；`@grant unsafeWindow, GM_xmlhttpRequest, GM_getValue, GM_setValue, GM_registerMenuCommand`；`@connect *`（由脚本管理器确认 NAS 主机）；`@updateURL` 指向 `GET /userscript/bili-archive.user.js`。**hook 代码作为独立脚本注入页面上下文**（不依赖 GM API），尽量早于 B 站脚本执行；注入时记录 `document.scripts.length` 并上报，晚于内联初始化脚本时按 F-US-4 兜底；沙箱只负责调用 GM API；两边通过 `postMessage`（带随机通道 id）通信，二进制数据以 ArrayBuffer 传递。Chrome（MV3）需在扩展详情页打开“允许用户脚本”，安装后提示用户检查。 |
+| F-US-2 | 配置（菜单命令 + GM 存储）：**NAS 服务地址**（base URL）、API Token、媒体模式 `proxy`（默认，推荐）/`direct`（要求 NAS 为 HTTPS 且用户在 Chrome 中允许本地网络访问，否则请求失败或挂起至超时）、接管开关（自动/关闭）。 |
 | F-US-3 | 识别：从 `/video/BV…`、`/video/av…`（本地转 BV）、`/list/…?bvid=` 解析 bvid，cid 取 playurl 请求参数。调用 `/compat/lookup` 决定是否接管，结果按 bvid 缓存。SPA 路由变化时重新识别。 |
-| F-US-4 | 初始化数据：用 setter 暂存 `window.__playinfo__` 的原值，并让它始终保持为空，迫使播放器发起 playurl 请求。playurl 的 hook 等 lookup 返回后再决定：已收录就返回 `/compat/playurl`，未收录就用暂存的原值应答或透传。`__INITIAL_STATE__` 只读取（bvid、cid、错误状态），不修改。 |
+| F-US-4 | 初始化数据：用 setter 暂存 `window.__playinfo__` 的原值，并让它始终保持为空，迫使播放器发起 playurl 请求。playurl 的 hook 挂起应答等待 lookup（超时 2 s，超时透传）：已收录就返回 `/compat/playurl`，未收录就用暂存的原值应答或透传。注入时 `__playinfo__` 已被赋值的，取当前值作为暂存原值，再用 getter 覆盖为空，角标提示“接管可能不完整”。`__INITIAL_STATE__` 只读取（bvid、cid、错误状态），不修改。 |
 | F-US-5 | playurl：拦截 `/x/player/(wbi/)?playurl`，返回 `/compat/playurl` 的结果。`dash.video`/`dash.audio` 的 URL 字段指向 NAS 轨道，驼峰和下划线两套命名都要改写（`baseUrl`/`base_url`、`backupUrl`/`backup_url`、`segment_base`/`SegmentBase`）；本地没有 `dolby`/`flac` 轨时置为 null；删除 `durl`；`quality`、`accept_quality`、`support_formats` 只反映本地已有的清晰度。 |
-| F-US-6 | 媒体分段：`direct` 模式下 `baseUrl` 是 NAS 签名 URL，播放器直接请求。`proxy` 模式下 `baseUrl` 是占位地址 `https://bili-archive.invalid/track/{track_id}`；hook 拦截播放器发往该地址的 XHR/fetch，用 `GM_xmlhttpRequest`（arraybuffer，转发 Range）代拉，再构造 206 响应返回给播放器。 |
+| F-US-6 | 媒体分段：`direct` 模式下 `baseUrl` 是 NAS 签名 URL，播放器直接请求。`proxy` 模式下 `baseUrl` 是占位地址 `https://bili-archive.invalid/track/{track_id}`；hook 拦截播放器发往该地址的 XHR/fetch，用 `GM_xmlhttpRequest`（arraybuffer，转发 Range）代拉，再构造 206 响应返回给播放器；代拉 Range 分块不小于 1 MB（推荐 1–4 MB），播放器请求的 Range 不再切小。hook `Worker` 构造函数，用 blob 向 worker 注入同一套拦截（默认开启，可关闭）；记录 SharedWorker/ServiceWorker/RTCPeerConnection 的出现情况用于诊断。 |
 | F-US-7 | 视频信息：只拦截 `/x/web-interface/(wbi/)?view`（正则锚定到 `?` 或字符串结尾，不匹配 `/view/detail` 等），返回 `/compat/view`；其他接口透传；页面首屏服务端渲染的标题、简介和 `document.title` 在 lookup 完成后用 DOM 替换为 NAS 最新 revision。 |
 | F-US-8 | 弹幕：拦截 `/x/v2/dm/(wbi/)?web/seg.so`，返回 `/compat/dm/seg.so`（protobuf `DmSegMobileReply`，由数据库中的全部弹幕生成，每段条数可配置上限）。发弹幕等写操作透传。 |
 | F-US-9 | 评论：拦截 `/x/v2/reply/wbi/main`、`/x/v2/reply/reply`，返回 `/compat/reply/*`（B 站同结构 JSON）：`replies` 由 `comment.raw_json_zst` 解压后拼装；页级字段（`cursor`、`top_replies`、`upper`、`config` 等）取自最近一次的 `comments/*.json.zst` 快照；游标由 NAS 生成；时间排序时按 ctime 对已存评论排序。点赞、回复等写操作透传。 |
@@ -245,6 +245,7 @@ GET    /compat/subtitle/{cid}/{lang}.json                 # BCC
 POST   /compat/enqueue?bvid=             # us:enqueue
 ```
 - JSON 外层统一为 `{code, message, ttl, data}`；未收录时返回 404，脚本收到后透传。
+- `oid` 语义随接口不同（`dm/seg.so` 为 cid、另带 `pid=aid`；`reply/*` 为 aid），兼容接口按 oid 同时匹配 aid 和 cid 解析视频。
 - `baseUrl`：proxy 模式为占位地址（见 F-US-6），direct 模式为 `/media/track/{id}` 签名 URL。
 
 ### 5.3 鉴权与 CORS
@@ -287,12 +288,13 @@ services:
 | `DOWNLOAD_CONCURRENCY` | 并发下载数 | 1 |
 | `BANDWIDTH_LIMIT` | 下载带宽上限 | 0（不限） |
 | `QUIET_HOURS` | P1 静默时间窗 | 空 |
-| `RATE_LIMIT_RPS` | API 令牌桶速率 | 1 |
+| `RATE_LIMIT_RPS` | API 令牌桶速率 | 0.5 |
 | `PUBLIC_BASE_URL` | 生成签名 URL 用的外部地址 | 空 |
 | `WEBHOOK_URL` | 告警 Webhook | 空 |
 
 - 以上参数在后台可覆盖，后台设置优先。
 - 容器以 root 启动，entrypoint 按 `PUID`/`PGID`（默认 1000）修正 `/config`、`/data` 属主后降权运行。
+- 建议部署在家用网络：数据中心/VPS 出口 IP 可能被直接 412 拦截。首次启动先发少量探测请求，失败时在后台明确提示。
 
 ## 7. 非功能需求
 | 类别 | 要求 |
@@ -301,34 +303,30 @@ services:
 | 性能 | 列表 P95 < 300 ms；弹幕 6 分钟窗口查询 < 200 ms；常驻内存 < 300 MB |
 | 可观测 | 结构化日志按天滚动；指标：任务成功/失败、各优先级队列长度、按端点接口成功率、熔断次数、存储占用；Webhook 告警：凭证失效、熔断/需要验证、磁盘不足、连续失败、端点成功率骤降 |
 | 备份 | SQLite 每日在线备份，保留 7 份到 `/config/backups`；`rebuild-index` |
-| 测试 | 接口契约测试（录制响应）、每日线上探针、油猴脚本 Playwright 端到端测试（GM API 用 shim 注入），以及 compat 接口与 B 站真实响应的结构比对 |
+| 测试 | 接口契约测试（录制响应）；油猴脚本 Playwright 端到端测试，基线为本地 sim-page + mock-nas + `add_init_script` 注入（不依赖 B 站可达，GM API 用 shim）；compat 接口与 B 站真实响应的结构比对；需要真实网络的每日线上探针单独分组，结果分开报告 |
 | 合规 | 仅限个人备份与学习，README 和首次启动时提示；不提供分享功能 |
 
 ## 8. 里程碑
 | 阶段 | 范围 |
 |---|---|
-| M0 验证 | 完成第 9 节待验证清单 |
+| M0 验证 | 已完成，报告见 `docs/M0-REPORT.md`；遗留项见第 9 节 |
 | M1 MVP | 账号两种模式 + 指纹；收藏夹监控；F-JOB 全部；视频下载（含 F-DL-11/12）；弹幕分段抓取与刷新；一级评论快照；Web 列表/详情/播放/弹幕；后台；多架构镜像 |
 | M1.5 | 楼中楼、元数据历史时间线、告警完善 |
-| M2 油猴脚本 | F-US 全部；§5.2 兼容接口 |
+| M2 油猴脚本 | F-US 全部；§5.2 兼容接口。开工前必须在家用网络复测 A1/A2 和 Tampermonkey 注入时机 |
 | M3 | 历史弹幕回溯、评论全量模式、弹幕/评论全文搜索、统计曲线 |
 
-## 9. 待验证清单（M0）
-- [ ] 风控：buvid 激活、`bili_ticket`、`dm_img_*` 参数的实际要求；24 小时全流程的 -352/-412 出现率
-- [ ] 错误码 → `remote_status` 映射；失效视频页的 URL/DOM 行为（落地页路径；客户端跳转还是服务端跳转）
-- [ ] MCDN/PCDN 域名特征；取流 URL 有效期
-- [ ] 刷新 Cookie 时 NAS 独立会话不影响浏览器会话
-- [ ] `/list/ml…` 页面结构与分 P 状态读取
-- [ ] 新投稿视频高清晰度的出现时间（校准 F-DL-11）
-- [ ] Tampermonkey（MV3）/Violentmonkey 下，`document-start` 的 hook 能否早于 B 站脚本执行；unsafeWindow 的行为
-- [ ] 丢弃 `__playinfo__` 后播放器是否改走 playurl 请求，以及能否异步等待
-- [ ] 播放器拉分段的方式（XHR / fetch / Worker / PCDN SDK）能否被页面 hook 拦截
-- [ ] proxy 模式下 `GM_xmlhttpRequest` 代拉 1080P 分段的吞吐和起播延迟
-- [ ] 播放器对改写后 playurl 的必需字段要求（`segment_base`、`backupUrl`、`support_formats` 等）
-- [ ] view、seg.so、reply、player v2 的当前路径与必需字段；评论组件能否正常渲染组装出的 JSON
-- [ ] 非 DASH 回退源转封装为 fMP4 分轨后，在原生播放器中能否播放
-- [ ] 页面上下文与沙箱之间 `postMessage` 传递 ArrayBuffer 是否可用（Chrome TM MV3 / Firefox）
-- [ ] FTS5 trigram 中文搜索效果
+## 9. 待验证清单（M0 遗留）
+- [ ] A1：真实播放器在 `__playinfo__` 为空时改走 playurl，且可异步等待 — 复测：家用网络
+- [ ] A2：真实播放器拉分段的方式（XHR/fetch/Worker/PCDN/SW）能被 hook 拦截；能否关闭 Worker hook；CSP — 复测：家用网络
+- [ ] Tampermonkey（Chrome MV3）/Violentmonkey（Firefox）真实注入时机、重启浏览器后是否仍注入、`postMessage` 传 ArrayBuffer 的稳定性 — 复测：家用网络 + 真实浏览器
+- [ ] 真实播放器对改写后 playurl 的必需字段；非 DASH 回退 fMP4 能否播放；评论组件能否渲染组装出的 JSON — 复测：家用网络
+- [ ] proxy 模式在真实局域网 NAS、高码率（HEVC/AV1/4K）下的吞吐 — 复测：家用网络
+- [ ] 风控：`_uuid`、`dm_img_*` 的实际要求；24 小时全流程 -352/-412 出现率 — 复测：家用网络（M1 线上探针）
+- [ ] MCDN/PCDN 域名特征 — 复测：家用网络，多视频多时段
+- [ ] 错误码 → `remote_status` 映射全集；失效视频页的落地页路径与跳转方式（客户端/服务端） — 复测：家用网络 + 登录
+- [ ] `/list/ml…` 页面结构与分 P 状态读取 — 复测：家用网络 + 登录
+- [ ] 刷新 Cookie 时 NAS 独立会话不影响浏览器会话 — 复测：登录（小号）
+- [ ] 登录后各档清晰度/编码/杜比/Hi-Res；新投稿高清晰度的出现时间（校准 F-DL-11） — 复测：登录
 
 ## 参考
 - https://github.com/yutto-dev/yutto
