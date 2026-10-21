@@ -63,6 +63,12 @@ class CircuitBreaker:
         if self._s.state is CircuitState.HALF_OPEN and self._probe_in_flight:
             raise CircuitOpenError(now, "probing")
 
+    def paused_for(self) -> float:
+        """Seconds left in the OPEN pause; 0 when closed or ready to probe."""
+        if self._s.state is not CircuitState.OPEN:
+            return 0.0
+        return max(0.0, self._s.open_until - self._clock())
+
     def check(self) -> bool:
         """Raise CircuitOpenError if requests are paused; return True for a probe request."""
         now = self._clock()

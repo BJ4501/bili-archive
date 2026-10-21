@@ -280,6 +280,7 @@ class Job(Base):
     target: Mapped[str] = mapped_column(String(128))
     dedup_key: Mapped[str] = mapped_column(String(256))
     priority: Mapped[int] = mapped_column(Integer)
+    sort_key: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     payload_json: Mapped[dict[str, Any]] = mapped_column(default=dict)
     status: Mapped[JobStatus] = mapped_column(
         str_enum(JobStatus, "job_status"), default=JobStatus.QUEUED

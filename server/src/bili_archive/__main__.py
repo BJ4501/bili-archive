@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from .app import create_app
 from .config import get_settings
 from .logredact import install_redaction
+from .scheduler import job_system
 
 
 def main() -> None:
@@ -21,7 +22,8 @@ def main() -> None:
         )
         logging.critical("invalid configuration, refusing to start: %s", errors)
         sys.exit(2)
-    uvicorn.run(create_app(settings), host=settings.host, port=settings.port, log_config=None)
+    app = create_app(settings, scheduler_factory=job_system)
+    uvicorn.run(app, host=settings.host, port=settings.port, log_config=None)
 
 
 if __name__ == "__main__":

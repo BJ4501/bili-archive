@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from .config import Settings
-from .db import Database
+from .jobs.system import JobSystem
+from .services import AppServices
 
 
 class Scheduler(Protocol):
@@ -13,11 +13,10 @@ class Scheduler(Protocol):
 
 
 class NullScheduler:
-    """Placeholder until the job scheduler/worker lands (F-JOB)."""
+    """No background work; used by tests and tooling."""
 
-    def __init__(self, db: Database, settings: Settings) -> None:
-        self.db = db
-        self.settings = settings
+    def __init__(self, services: AppServices) -> None:
+        self.services = services
         self.running = False
 
     async def start(self) -> None:
@@ -25,3 +24,7 @@ class NullScheduler:
 
     async def stop(self) -> None:
         self.running = False
+
+
+def job_system(services: AppServices) -> Scheduler:
+    return JobSystem(services)

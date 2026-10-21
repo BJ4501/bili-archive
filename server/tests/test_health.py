@@ -4,13 +4,13 @@ from fastapi.testclient import TestClient
 
 from bili_archive.app import create_app
 from bili_archive.config import Settings
-from bili_archive.db import Database
+from bili_archive.services import AppServices
 
 
 class RecordingScheduler:
     events: list[str] = []
 
-    def __init__(self, db: Database, settings: Settings) -> None:
+    def __init__(self, services: AppServices) -> None:
         pass
 
     async def start(self) -> None:

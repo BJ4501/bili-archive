@@ -17,9 +17,10 @@ from .crypto import CredentialCipher
 from .db import Database
 from .migrate import migrate
 from .scheduler import NullScheduler, Scheduler
+from .services import AppServices
 from .settings_store import effective_runtime
 
-SchedulerFactory = Callable[[Database, Settings], Scheduler]
+SchedulerFactory = Callable[[AppServices], Scheduler]
 
 
 def _prepare_dirs(settings: Settings) -> None:
@@ -44,7 +45,7 @@ def create_app(
         accounts = AccountService(db, app.state.cipher, client)
         await accounts.start()
         await app.state.admin.initialize(db)
-        scheduler = scheduler_factory(db, settings)
+        scheduler = scheduler_factory(AppServices(db, settings, client, accounts))
         app.state.db = db
         app.state.bili = client
         app.state.accounts = accounts
