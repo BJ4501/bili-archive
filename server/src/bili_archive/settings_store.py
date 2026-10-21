@@ -44,3 +44,12 @@ async def update_overrides(
         for key in changes.keys() - set(removed):
             await session.merge(Setting(key=key, value_json=serialized[key], updated_at=utcnow()))
     return runtime
+
+
+async def get_value(session: AsyncSession, key: str) -> Any:
+    row = await session.get(Setting, key)
+    return None if row is None else row.value_json
+
+
+async def put_value(session: AsyncSession, key: str, value: Any) -> None:
+    await session.merge(Setting(key=key, value_json=value, updated_at=utcnow()))

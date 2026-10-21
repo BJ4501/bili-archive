@@ -2,10 +2,14 @@ from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
 import pytest
+import respx
 
+from bili_archive.bili import BiliClient
 from bili_archive.config import Settings
 from bili_archive.db import Database
 from bili_archive.migrate import migrate
+
+from .bili_fixtures import install_defaults
 
 TEST_SECRET = "test-secret-key-0123456789abcdef"
 ENV_KEYS = (
@@ -49,3 +53,17 @@ async def db(settings: Settings) -> AsyncIterator[Database]:
     database = Database(settings.db_path)
     yield database
     await database.dispose()
+
+
+@pytest.fixture
+def bili_mock() -> Iterator[respx.MockRouter]:
+    with respx.mock(assert_all_called=False) as mock:
+        install_defaults(mock)
+        yield mock
+
+
+@pytest.fixture
+async def client() -> AsyncIterator[BiliClient]:
+    bili = BiliClient(rate=1000)
+    yield bili
+    await bili.aclose()

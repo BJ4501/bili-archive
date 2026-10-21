@@ -4,15 +4,20 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 
 from . import __version__
-from .api import health
+from .accounts import AccountService
+from .admin import AdminAuth
+from .api import auth, bili, health
+from .bili import BiliClient
 from .config import Settings, get_settings
 from .crypto import CredentialCipher
 from .db import Database
 from .migrate import migrate
 from .scheduler import NullScheduler, Scheduler
+from .settings_store import effective_runtime
 
 SchedulerFactory = Callable[[Database, Settings], Scheduler]
 
@@ -25,6 +30,7 @@ def _prepare_dirs(settings: Settings) -> None:
 def create_app(
     settings: Settings | None = None,
     scheduler_factory: SchedulerFactory = NullScheduler,
+    bili_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -33,18 +39,29 @@ def create_app(
         _prepare_dirs(settings)
         await asyncio.to_thread(migrate, settings.db_path, settings.backup_dir)
         db = Database(settings.db_path)
+        runtime = await effective_runtime(db, settings)
+        client = BiliClient(rate=runtime.rate_limit_rps, tz=settings.tz, transport=bili_transport)
+        accounts = AccountService(db, app.state.cipher, client)
+        await accounts.start()
+        await app.state.admin.initialize(db)
         scheduler = scheduler_factory(db, settings)
         app.state.db = db
+        app.state.bili = client
+        app.state.accounts = accounts
         app.state.scheduler = scheduler
         await scheduler.start()
         try:
             yield
         finally:
             await scheduler.stop()
+            await client.aclose()
             await db.dispose()
 
     app = FastAPI(title="Bili-Archive", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.cipher = CredentialCipher(settings.app_secret_key)
+    app.state.admin = AdminAuth(settings)
     app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(bili.router)
     return app

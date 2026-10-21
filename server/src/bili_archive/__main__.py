@@ -6,10 +6,12 @@ from pydantic import ValidationError
 
 from .app import create_app
 from .config import get_settings
+from .logredact import install_redaction
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    install_redaction()
     try:
         settings = get_settings()
     except ValidationError as exc:
@@ -19,7 +21,7 @@ def main() -> None:
         )
         logging.critical("invalid configuration, refusing to start: %s", errors)
         sys.exit(2)
-    uvicorn.run(create_app(settings), host=settings.host, port=settings.port)
+    uvicorn.run(create_app(settings), host=settings.host, port=settings.port, log_config=None)
 
 
 if __name__ == "__main__":
