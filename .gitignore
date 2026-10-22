@@ -16,6 +16,9 @@ node_modules/
 web/dist/
 web/test-results/
 web/playwright-report/
+userscript/dist/
+userscript/test-results/
+userscript/playwright-report/
 # browser profiles / caches
 spikes/**/profile/
 spikes/**/.cache/
