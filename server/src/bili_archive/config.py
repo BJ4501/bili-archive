@@ -196,6 +196,7 @@ class Settings(BaseSettings):
     extra_audio: bool = False
 
     cors_origins: CorsOrigins = DEFAULT_CORS_ORIGINS
+    compat_dm_seg_limit: int = Field(default=3000, ge=1)
 
     config_dir: Path = Path("/config")
     data_dir: Path = Path("/data")

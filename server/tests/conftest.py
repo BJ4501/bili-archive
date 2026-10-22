@@ -29,6 +29,7 @@ ENV_KEYS = (
     "PUBLIC_BASE_URL",
     "WEBHOOK_URL",
     "CORS_ORIGINS",
+    "COMPAT_DM_SEG_LIMIT",
     "CONFIG_DIR",
     "DATA_DIR",
     "WEB_DIST_DIR",

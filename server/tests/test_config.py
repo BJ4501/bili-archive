@@ -23,6 +23,7 @@ def test_defaults_match_prd(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.public_base_url == ""
     assert s.webhook_url == ""
     assert s.port == 8686
+    assert s.compat_dm_seg_limit == 3000
     assert str(s.db_path) == "/config/app.db"
 
 
@@ -41,6 +42,7 @@ def test_env_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
         "RATE_LIMIT_RPS": "1.5",
         "PUBLIC_BASE_URL": "https://nas.example/",
         "WEBHOOK_URL": "https://hook.example/x",
+        "COMPAT_DM_SEG_LIMIT": "500",
     }
     for k, v in env.items():
         monkeypatch.setenv(k, v)
@@ -58,6 +60,8 @@ def test_env_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.public_base_url == "https://nas.example/"
     assert s.runtime().public_base_url == "https://nas.example"
     assert s.webhook_url == "https://hook.example/x"
+    assert s.compat_dm_seg_limit == 500
+    assert "compat_dm_seg_limit" not in s.runtime().model_dump()
 
 
 def test_empty_admin_password_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
