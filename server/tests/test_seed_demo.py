@@ -30,7 +30,7 @@ def api(demo: tuple[Path, Path, dict[str, Any]], tmp_path: Path) -> Iterator[Tes
 def test_seeded_library(api: TestClient, demo: tuple[Path, Path, dict[str, Any]]) -> None:
     info = demo[2]
     listing = api.get("/api/videos").json()
-    assert listing["total"] == 4
+    assert listing["total"] == 5
     assert {v["bvid"] for v in listing["items"]} == set(info["videos"].values())
     statuses = {v["remote_status"] for v in listing["items"]}
     assert {"normal", "deleted", "invisible"} <= statuses

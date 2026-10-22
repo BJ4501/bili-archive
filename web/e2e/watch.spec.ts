@@ -1,0 +1,79 @@
+import { expect, openLoggedIn, test } from './fixtures'
+
+test('library card opens the detail page with metadata, pages and revisions', async ({ page, seed }) => {
+  await openLoggedIn(page, seed.password, '/')
+  await page.getByRole('link', { name: '演示视频：多P与换源' }).click()
+  await expect(page).toHaveURL(`/watch/${seed.videos.main}`)
+
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('演示视频：多P与换源')
+  await expect(page.locator('.desc')).toHaveText('第一行简介\n第二行简介')
+  await expect(page.getByRole('list', { name: '标签' }).getByRole('listitem')).toHaveText(['演示', '测试'])
+  await expect(page.getByRole('link', { name: `${seed.videos.main} 原链接` })).toHaveAttribute(
+    'href',
+    `https://www.bilibili.com/video/${seed.videos.main}`,
+  )
+  await expect(page.locator('.stats')).toContainText('播放1501')
+  await expect(page.locator('.invalid-banner')).toHaveCount(0)
+  await expect(page.getByText('收藏夹：')).toContainText('默认收藏夹')
+
+  const pages = page.getByRole('heading', { name: '分 P（2）' }).locator('..')
+  await expect(pages.getByRole('link', { name: 'P1 P1 正片' })).toHaveAttribute('aria-current', 'page')
+  await expect(pages).toContainText('720P HEVC / 480P AVC')
+  await expect(pages).toContainText(`旧版本 cid ${seed.cids.main_p1_old}「P1 旧版本」`)
+  await pages.getByRole('link', { name: 'P2 P2 长视频' }).click()
+  await expect(page).toHaveURL(`/watch/${seed.videos.main}?p=2`)
+  await expect(pages.getByRole('link', { name: 'P2 P2 长视频' })).toHaveAttribute('aria-current', 'page')
+
+  const revisions = page.getByRole('table')
+  await expect(revisions.getByRole('row')).toHaveCount(3)
+  await expect(revisions).toContainText('演示视频（旧标题）')
+
+  await page.getByRole('link', { name: '演示UP主' }).first().click()
+  await expect(page).toHaveURL('/?up=9001')
+})
+
+test('invalid video shows the failure banner and renders injected UGC as text', async ({ page, seed }) => {
+  await openLoggedIn(page, seed.password, `/watch/${seed.videos.deleted}`)
+  await expect(page.locator('.invalid-banner')).toHaveText(/B 站上已失效（已删除）/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`已删除视频${seed.xss}`)
+  await expect(page.getByRole('link', { name: `坏UP${seed.xss}` })).toBeVisible()
+  await expect(page.locator('.desc')).toHaveText(`简介里有注入${seed.xss}`)
+  await expect(page.getByRole('link', { name: `P1 P1${seed.xss}` })).toBeVisible()
+  await expect(page.locator('main img')).toHaveCount(0)
+})
+
+test('re-download and rescue enqueue jobs', async ({ page, seed }) => {
+  await openLoggedIn(page, seed.password, `/watch/${seed.videos.invisible}`)
+  await page.getByRole('button', { name: '重新下载' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '下载' })).toHaveText(/^已加入下载队列（任务 #\d+）$/)
+  await page.getByRole('button', { name: '重新下载' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '下载' })).toHaveText(/^下载任务已在队列中/)
+  await page.getByRole('button', { name: '抢救' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '抢救' })).toHaveText(/^已加入抢救队列（任务 #\d+）$/)
+})
+
+test('delete asks for confirmation and removes the record and files', async ({ page, seed }) => {
+  const bvid = seed.videos.disposable
+  await openLoggedIn(page, seed.password, `/watch/${bvid}`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('用于删除测试的视频')
+
+  const dialog = page.getByRole('dialog', { name: '删除归档' })
+  await page.getByRole('button', { name: '删除…' }).click()
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('仍在收藏夹中的视频会在下次对账时重新入库')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(dialog).toBeHidden()
+  expect((await page.request.get(`/api/videos/${bvid}`)).status()).toBe(200)
+
+  await page.getByRole('button', { name: '删除…' }).click()
+  await dialog.getByLabel('同时删除已下载的文件').check()
+  await dialog.getByRole('button', { name: '确认删除' }).click()
+  await expect(page).toHaveURL('/')
+  await expect(page.getByRole('article').filter({ hasText: '演示视频：多P与换源' })).toBeVisible()
+  await expect(page.getByRole('article').filter({ hasText: '用于删除测试的视频' })).toHaveCount(0)
+
+  expect((await page.request.get(`/api/videos/${bvid}`)).status()).toBe(404)
+  expect((await page.request.get(`/media/covers/${bvid}?w=320`)).status()).toBe(404)
+  await page.goto(`/watch/${bvid}`)
+  await expect(page.getByRole('alert')).toHaveText('未找到')
+})

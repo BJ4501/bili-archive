@@ -1,0 +1,128 @@
+import type { Page } from '@playwright/test'
+import { expect, openLoggedIn, test } from './fixtures'
+
+const TITLES = {
+  main: '演示视频：多P与换源',
+  invisible: '仅自己可见的视频',
+  pending: '等待下载的视频',
+}
+
+const cards = (page: Page) => page.getByRole('article')
+const card = (page: Page, title: string) => cards(page).filter({ hasText: title })
+
+test('library lists cards with lazy covers, badges and metadata', async ({ page, seed }) => {
+  await openLoggedIn(page, seed.password, '/')
+  for (const title of Object.values(TITLES)) await expect(card(page, title)).toBeVisible()
+  await expect(card(page, `已删除视频${seed.xss}`)).toBeVisible()
+
+  const main = card(page, TITLES.main)
+  await expect(main.getByRole('link', { name: '演示UP主' })).toBeVisible()
+  await expect(main).toContainText('12:44')
+  await expect(main).toContainText('2P')
+  await expect(main).toContainText('2 个分 P')
+  await expect(main).toContainText('收藏于')
+  await expect(main.locator('[data-remote="normal"]')).toHaveText('正常')
+  await expect(main.locator('[data-archive="complete"]')).toHaveText('已归档')
+
+  const cover = main.locator('img')
+  await expect(cover).toHaveAttribute('src', `/media/covers/${seed.videos.main}?w=320`)
+  await expect(cover).toHaveAttribute('loading', 'lazy')
+  await expect.poll(() => cover.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320)
+
+  await expect(card(page, TITLES.invisible).locator('[data-remote]')).toHaveText('仅自己可见')
+  await expect(card(page, TITLES.pending).locator('[data-archive]')).toHaveText('待下载')
+})
+
+test('search uses FTS from 3 characters and LIKE below, synced to the URL', async ({ page, seed }) => {
+  await openLoggedIn(page, seed.password, '/')
+  const search = page.getByRole('searchbox', { name: '搜索' })
+
+  await search.fill('演示视频')
+  await search.press('Enter')
+  await expect(page).toHaveURL(`/?q=${encodeURIComponent('演示视频')}`)
+  await expect(page.getByText('共 1 个视频')).toBeVisible()
+  await expect(card(page, TITLES.main)).toBeVisible()
+
+  await search.fill('坏U')
+  await page.getByRole('button', { name: '搜索' }).click()
+  await expect(page.getByText('共 1 个视频')).toBeVisible()
+  await expect(card(page, `已删除视频${seed.xss}`)).toBeVisible()
+  await expect(card(page, `已删除视频${seed.xss}`).getByRole('link', { name: `坏UP${seed.xss}` })).toBeVisible()
+
+  await page.reload()
+  await expect(search).toHaveValue('坏U')
+  await expect(cards(page)).toHaveCount(1)
+
+  await search.fill('onerror')
+  await search.press('Enter')
+  await expect(card(page, `已删除视频${seed.xss}`)).toBeVisible()
+
+  await search.fill('不存在的关键词')
+  await search.press('Enter')
+  await expect(page.getByText('没有符合条件的视频')).toBeVisible()
+
+  await page.goBack()
+  await expect(search).toHaveValue('onerror')
+})
+
+test('filters for invalid videos, archive status, folder and UP', async ({ page, seed }) => {
+  await openLoggedIn(page, seed.password, '/')
+  await expect(card(page, TITLES.main)).toBeVisible()
+
+  await page.getByRole('combobox', { name: 'B 站状态' }).selectOption({ label: '失效（全部）' })
+  await expect(page).toHaveURL(/remote_status=reviewing,invisible,deleted,region_locked,/)
+  await expect(cards(page)).toHaveCount(2)
+  await expect(card(page, TITLES.invisible)).toBeVisible()
+  await expect(card(page, `已删除视频${seed.xss}`)).toBeVisible()
+
+  await page.getByRole('combobox', { name: '归档状态' }).selectOption({ label: '部分归档' })
+  await expect(cards(page)).toHaveCount(1)
+  await expect(card(page, TITLES.invisible)).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('combobox', { name: 'B 站状态' })).toHaveValue(/deleted/)
+  await expect(page.getByRole('combobox', { name: '归档状态' })).toHaveValue('partial')
+  await expect(cards(page)).toHaveCount(1)
+
+  await page.getByRole('button', { name: '清除筛选' }).click()
+  await expect(page).toHaveURL('/')
+
+  await page.getByRole('combobox', { name: '收藏夹' }).selectOption({ label: '学习资料' })
+  await expect(page).toHaveURL('/?folder=1002')
+  await expect(card(page, TITLES.main)).toBeVisible()
+  await expect(card(page, TITLES.pending)).toBeVisible()
+  await expect(cards(page)).toHaveCount(2)
+
+  await page.getByRole('combobox', { name: '清晰度' }).selectOption({ label: '720P' })
+  await page.getByRole('combobox', { name: '编码' }).selectOption({ label: 'HEVC' })
+  await expect(page).toHaveURL('/?folder=1002&qn=64&codec=hevc')
+  await expect(cards(page)).toHaveCount(1)
+  await page.getByRole('button', { name: '清除筛选' }).click()
+
+  await page.getByRole('combobox', { name: '时长' }).selectOption({ label: '5–20 分钟' })
+  await expect(page).toHaveURL('/?dur_min=300&dur_max=1200')
+  await expect(cards(page)).toHaveCount(1)
+  await expect(card(page, TITLES.main)).toBeVisible()
+  await page.getByRole('button', { name: '清除筛选' }).click()
+
+  await page.getByLabel('收藏起').fill('2000-01-01')
+  await page.getByLabel('收藏止').fill('2000-01-02')
+  await expect(page.getByText('没有符合条件的视频')).toBeVisible()
+  await page.getByRole('button', { name: '清除筛选' }).click()
+
+  await card(page, TITLES.pending).getByRole('link', { name: '演示UP主' }).click()
+  await expect(page).toHaveURL('/?up=9001')
+  await expect(page.getByText('UP 主：演示UP主')).toBeVisible()
+  await expect(card(page, `已删除视频${seed.xss}`)).toHaveCount(0)
+  await page.getByRole('button', { name: '取消 UP 主筛选' }).click()
+  await expect(page).toHaveURL('/')
+})
+
+test('sorting is reflected in the URL and order of cards', async ({ page, seed }) => {
+  await openLoggedIn(page, seed.password, '/?sort=duration&order=desc')
+  await expect(cards(page).first()).toContainText(TITLES.main)
+  await page.getByRole('combobox', { name: '顺序' }).selectOption({ label: '升序' })
+  await expect(page).toHaveURL('/?sort=duration&order=asc')
+  await expect(cards(page).last()).toContainText(TITLES.main)
+  await expect(page.getByRole('combobox', { name: '排序' })).toHaveValue('duration')
+})

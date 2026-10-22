@@ -54,3 +54,10 @@ export async function loginAs(page: Page, password: string): Promise<void> {
 export async function expectLoginRedirect(page: Page, next: string): Promise<void> {
   await expect(page).toHaveURL((url) => url.pathname === '/login' && url.searchParams.get('next') === next)
 }
+
+export async function openLoggedIn(page: Page, password: string, path: string): Promise<void> {
+  await page.goto(path)
+  await expect(page).toHaveURL(/\/login/)
+  await loginAs(page, password)
+  await expect(page).toHaveURL(path)
+}

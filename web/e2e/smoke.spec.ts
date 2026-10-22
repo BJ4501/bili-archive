@@ -30,7 +30,9 @@ test('top bar navigation and UGC rendered as text', async ({ page, seed }) => {
 
   const injected = page.getByRole('link', { name: `已删除视频${seed.xss}` })
   await expect(injected).toBeVisible()
-  await expect(page.locator('main img')).toHaveCount(0)
+  for (const src of await page.locator('main img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('src')))) {
+    expect(src).toMatch(/^\/media\/covers\/BV\w+\?w=320$/)
+  }
   await injected.click()
   await expect(page).toHaveURL(`/watch/${seed.videos.deleted}`)
   await expect(page.getByText(`简介里有注入${seed.xss}`)).toBeVisible()

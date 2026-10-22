@@ -1,3 +1,15 @@
+export type RemoteStatus =
+  | 'normal'
+  | 'reviewing'
+  | 'invisible'
+  | 'deleted'
+  | 'region_locked'
+  | 'charge_only'
+  | 'paid'
+  | 'converted_pgc'
+
+export type ArchiveStatus = 'pending' | 'partial' | 'complete' | 'unsalvageable'
+
 export interface Owner {
   mid: number | null
   name: string | null
@@ -14,8 +26,8 @@ export interface VideoCard {
   pubdate: string | null
   fav_time: string | null
   view: number | null
-  remote_status: string
-  archive_status: string
+  remote_status: RemoteStatus
+  archive_status: ArchiveStatus
 }
 
 export interface VideoList {
@@ -25,12 +37,52 @@ export interface VideoList {
   items: VideoCard[]
 }
 
+export interface MediaTrack {
+  id: number
+  kind: 'video' | 'audio'
+  qn: number
+  codecid: number
+  codecs: string | null
+  width: number | null
+  height: number | null
+  size: number | null
+  is_primary: boolean
+}
+
 export interface PageInfo {
   cid: string
   page_no: number
   part_title: string
   duration: number | null
+  first_seen_at: string | null
   removed_at: string | null
+  media_tracks: MediaTrack[]
+}
+
+export interface StatSnapshot {
+  view: number | null
+  like: number | null
+  coin: number | null
+  fav: number | null
+  danmaku: number | null
+  reply: number | null
+  captured_at: string
+}
+
+export interface Revision {
+  id: number
+  title: string | null
+  desc: string | null
+  tags: string[] | null
+  source: string | null
+  captured_at: string
+}
+
+export interface VideoFolder {
+  media_id: number
+  title: string | null
+  fav_time: string | null
+  unfavorited_at: string | null
 }
 
 export interface VideoDetail {
@@ -38,12 +90,43 @@ export interface VideoDetail {
   bvid: string
   title: string | null
   desc: string | null
-  owner: Owner
-  duration: number | null
-  remote_status: string
-  archive_status: string
+  tags: string[] | null
+  cover: string | null
   url: string
+  owner: Owner
+  pubdate: string | null
+  duration: number | null
+  remote_status: RemoteStatus
+  archive_status: ArchiveStatus
+  incomplete_reason: string | null
+  stat: StatSnapshot | null
+  folders: VideoFolder[]
+  revisions: Revision[]
   pages: PageInfo[]
+}
+
+export interface Folder {
+  media_id: number
+  title: string | null
+  monitored: boolean
+  items: number
+}
+
+export interface FolderList {
+  folders: Folder[]
+}
+
+export interface JobAck {
+  id: number
+  status: string
+  created: boolean
+  aid: string
+}
+
+export interface DeleteResult {
+  bvid: string
+  cancelled_jobs: number
+  files_deleted: boolean
 }
 
 export interface Stats {

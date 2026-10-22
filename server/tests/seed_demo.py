@@ -67,8 +67,10 @@ QN_AUDIO = 30280
 AVC, HEVC = 7, 12
 
 AID_MAIN, AID_DELETED, AID_INVISIBLE, AID_PENDING = 170001, 170002, 170003, 170004
+AID_DISPOSABLE = 170005
 CID_MAIN_P1, CID_MAIN_P1_OLD, CID_MAIN_P2 = 270001, 270000, 270002
 CID_DELETED, CID_INVISIBLE, CID_PENDING = 270021, 270031, 270041
+CID_DISPOSABLE = 270051
 UP_MAIN, UP_XSS, USER_PLAIN, USER_XSS = 9001, 9002, 9101, 9102
 FOLDER_DEFAULT, FOLDER_STUDY = 1001, 1002
 
@@ -213,7 +215,7 @@ class Seeder:
                         mid=UP_XSS, uname=f"坏UP{XSS}", face_url="https://i0.hdslb.com/u2.jpg"
                     ),
                     FavoriteFolder(
-                        media_id=FOLDER_DEFAULT, title="默认收藏夹", monitored=False, media_count=3
+                        media_id=FOLDER_DEFAULT, title="默认收藏夹", monitored=False, media_count=4
                     ),
                     FavoriteFolder(
                         media_id=FOLDER_STUDY, title="学习资料", monitored=False, media_count=2
@@ -282,6 +284,15 @@ class Seeder:
                 "revisions": [("等待下载的视频", "排队中", timedelta(hours=2))],
                 "pages": [(CID_PENDING, 1, "", 4, False, [], None)],
                 "folders": [(FOLDER_STUDY, 6, None)],
+            },
+            {
+                "aid": AID_DISPOSABLE,
+                "owner": UP_MAIN,
+                "remote": RemoteStatus.NORMAL,
+                "archive": ArchiveStatus.COMPLETE,
+                "revisions": [("用于删除测试的视频", "删除后会从库中消失", timedelta(hours=8))],
+                "pages": [(CID_DISPOSABLE, 1, "", 4, False, [(32, AVC, s.avc)], s.audio)],
+                "folders": [(FOLDER_DEFAULT, 8, None)],
             },
         ]
         for spec in specs:
@@ -513,6 +524,7 @@ def summary(password: str) -> dict[str, Any]:
             "deleted": av2bv(AID_DELETED),
             "invisible": av2bv(AID_INVISIBLE),
             "pending": av2bv(AID_PENDING),
+            "disposable": av2bv(AID_DISPOSABLE),
         },
         "cids": {
             "main_p1": str(CID_MAIN_P1),
