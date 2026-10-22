@@ -66,7 +66,7 @@ def test_assets_and_public_files(web: TestClient) -> None:
 
 
 def test_reserved_paths_keep_json_404(web: TestClient) -> None:
-    for path in ("/api/x", "/api", "/media/x", "/compat/view", "/userscript/x.js", "/metrics/x"):
+    for path in ("/api/x", "/api", "/media/x", "/compat/x", "/userscript/x.js", "/metrics/x"):
         response = web.get(path)
         assert response.status_code == 404, path
         assert response.json() == {"detail": "Not Found"}
