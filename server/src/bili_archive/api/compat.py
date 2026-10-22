@@ -16,6 +16,7 @@ from ..archive.storage import Storage
 from ..bili.bvid import is_bvid
 from ..compat.lookup import lookup_data
 from ..compat.records import Archived, load_archived
+from ..compat.view import view_data, view_sources
 from ..db.models import ApiToken
 from ..tokens import SCOPE_READ, SCOPES
 from .deps import database, require_scope, scoped_token
@@ -100,3 +101,12 @@ async def lookup(bvid: str, request: Request, _: Reader) -> dict[str, Any]:
     """F-US-3: archived pages, local qualities and subtitles; 404 when not archived."""
     archived = await archived_or_404(request, bvid)
     return envelope(lookup_data(archived, storage(request)))
+
+
+@router.get("/view")
+async def view(bvid: str, request: Request, _: Reader) -> dict[str, Any]:
+    """F-US-7: `data` of /x/web-interface/view."""
+    archived = await archived_or_404(request, bvid)
+    async with database(request).read() as session:
+        sources = await view_sources(session, archived)
+    return envelope(view_data(archived, sources))
