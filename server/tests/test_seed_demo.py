@@ -166,3 +166,14 @@ def test_e2e_server_userscript(demo: tuple[Path, Path, dict[str, Any]], tmp_path
     with TestClient(build_app(config, data, tmp_path / "no-dist", userscript=script)) as client:
         resp = client.get("/userscript/bili-archive.user.js")
     assert resp.status_code == 200 and "http://testserver/u.js" in resp.text
+
+
+def test_unarchived_video_is_unknown(
+    api: TestClient, demo: tuple[Path, Path, dict[str, Any]]
+) -> None:
+    info = demo[2]
+    auth = {"Authorization": f"Bearer {info['token']}"}
+    bvid = info["unarchived"]["bvid"]
+    assert bvid not in info["videos"].values()
+    resp = api.get("/compat/lookup", params={"bvid": bvid}, headers=auth)
+    assert resp.status_code == 404

@@ -72,6 +72,7 @@ AID_DISPOSABLE = 170005
 CID_MAIN_P1, CID_MAIN_P1_OLD, CID_MAIN_P2 = 270001, 270000, 270002
 CID_DELETED, CID_INVISIBLE, CID_PENDING = 270021, 270031, 270041
 CID_DISPOSABLE = 270051
+AID_UNARCHIVED, CID_UNARCHIVED = 170099, 270991
 UP_MAIN, UP_XSS, USER_PLAIN, USER_XSS = 9001, 9002, 9101, 9102
 FOLDER_DEFAULT, FOLDER_STUDY = 1001, 1002
 RPID_WITH_REPLIES = 2
@@ -610,6 +611,11 @@ def summary(password: str) -> dict[str, Any]:
             "deleted": str(CID_DELETED),
         },
         "aids": {"main": str(AID_MAIN)},
+        "unarchived": {
+            "bvid": av2bv(AID_UNARCHIVED),
+            "aid": str(AID_UNARCHIVED),
+            "cid": str(CID_UNARCHIVED),
+        },
         "reply_root": str(RPID_WITH_REPLIES),
         "long_seconds": LONG_SECONDS,
     }
