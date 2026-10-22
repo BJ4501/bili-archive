@@ -1,23 +1,39 @@
-from collections.abc import Iterator
+import os
+import subprocess
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
 import respx
 from fastapi.testclient import TestClient
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from bili_archive.app import create_app
 from bili_archive.bili.bvid import av2bv
 from bili_archive.config import Settings
 from bili_archive.db import Database
-from bili_archive.db.enums import ArchiveStatus, Priority, RemoteStatus, TrackKind
+from bili_archive.db.enums import (
+    ArchiveStatus,
+    DanmakuSource,
+    JobStatus,
+    Priority,
+    RefreshTarget,
+    RemoteStatus,
+    TrackKind,
+)
 from bili_archive.db.models import (
     BiliUser,
+    Comment,
+    Danmaku,
     FavoriteFolder,
     FavoriteItem,
     Job,
     MediaTrack,
     Page,
+    RefreshSchedule,
     StatSnapshot,
     Video,
     VideoRevision,
@@ -26,6 +42,7 @@ from bili_archive.jobs.ordering import FOLDER_SYNC, MANUAL
 
 from .bili_fixtures import BILI_JCT, MID, SESSDATA, nav_logged_in
 from .fav_fixtures import FolderServer, media
+from .media_fixtures import ffmpeg
 
 PASSWORD = "admin-pass-123"
 T0 = datetime(2026, 10, 1, tzinfo=UTC)
@@ -91,7 +108,7 @@ async def seeded(db: Database) -> Database:
                     cover_path="videos/x/cover.jpg",
                     captured_at=T0 + timedelta(days=1),
                 ),
-                VideoRevision(aid=102, title="已失效视频", captured_at=T0),
+                VideoRevision(aid=102, title="已失效视频 bulldozer", captured_at=T0),
                 VideoRevision(aid=103, title="教程", desc="详细讲解", captured_at=T0),
                 StatSnapshot(aid=101, view=5, captured_at=T0),
                 StatSnapshot(aid=101, view=500, captured_at=T0 + timedelta(days=1)),
@@ -145,8 +162,6 @@ def aids(body: dict) -> list[int]:
 
 def jobs_in(admin: TestClient) -> list[Job]:
     async def fetch() -> list[Job]:
-        from sqlalchemy import select
-
         async with admin.app.state.db.read() as session:
             return list(await session.scalars(select(Job).order_by(Job.id)))
 
@@ -228,6 +243,13 @@ def test_video_list_default_sort_and_fields(admin: TestClient) -> None:
         ("q=讲解", [103]),
         ("q=徐工", [101, 103]),
         ("q=old", []),
+        ("q=最给力", [101]),
+        ("q=工程机械", [101]),
+        ("q=详细讲解", [103]),
+        ("q=徐工集团", [101, 103]),
+        ("q=tag_name", []),
+        ("q=BULL", [102]),
+        ('q=a"b', []),
         ("fav_from=2026-10-01T00:30:00", [102]),
         (f"fav_to={int(T0.timestamp())}", [101, 103]),
         ("sort=pubdate&order=asc", [103, 101, 102]),
@@ -271,3 +293,180 @@ def test_manual_rescue(admin: TestClient) -> None:
     assert [j.target for j in jobs] == ["101", "117465275176769"]
     assert all(j.priority == Priority.RESCUE and j.sort_key == MANUAL for j in jobs)
     assert admin.post("/api/videos/av170001/rescue").status_code == 422
+
+
+def run_db(admin: TestClient, action: Callable[[AsyncSession], Awaitable[object]]) -> None:
+    async def go() -> None:
+        async with admin.app.state.db.write() as session:
+            await action(session)
+
+    admin.portal.call(go)
+
+
+def search(admin: TestClient, q: str) -> list[int]:
+    return aids(admin.get("/api/videos", params={"q": q}).json())
+
+
+def test_search_index_follows_writes(admin: TestClient) -> None:
+    async def revise(session: AsyncSession) -> None:
+        session.add(
+            VideoRevision(aid=103, title="Excavator 手册", captured_at=T0 + timedelta(days=2))
+        )
+        (await session.get(BiliUser, 20)).uname = "新的UP主"
+        session.add(BiliUser(mid=30, uname="第三位作者"))
+        (await session.get(Video, 101)).owner_mid = 30
+
+    run_db(admin, revise)
+    assert search(admin, "excavator") == [103]
+    assert search(admin, "教程") == []
+    assert search(admin, "新的UP") == [102]
+    assert search(admin, "other") == []
+    assert search(admin, "第三位") == [101]
+    assert search(admin, "徐工集团") == [103]
+
+    async def drop(session: AsyncSession) -> None:
+        await session.execute(delete(VideoRevision).where(VideoRevision.title.like("Excavator%")))
+        await session.delete(await session.get(BiliUser, 30))
+
+    run_db(admin, drop)
+    assert search(admin, "excavator") == []
+    assert search(admin, "详细讲解") == [103]
+    assert search(admin, "第三位") == []
+    assert search(admin, "推土机") == [101]
+
+
+def jpeg(path: Path, size: str = "320x200") -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ffmpeg("-f", "lavfi", "-i", f"testsrc2=s={size}:d=1", "-frames:v", "1", str(path))
+
+
+def width_of(content: bytes, tmp_path: Path) -> int:
+    probe = tmp_path / "probe.jpg"
+    probe.write_bytes(content)
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "stream=width", "-of", "csv=p=0", str(probe)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return int(out.stdout.strip())
+
+
+def test_cover(admin: TestClient, settings: Settings, tmp_path: Path) -> None:
+    bvid = av2bv(101)
+    assert admin.get("/media/covers/BV1xx411c7mD").status_code == 404
+    assert admin.get(f"/media/covers/{av2bv(102)}").status_code == 404
+    assert admin.get(f"/media/covers/{bvid}").status_code == 404  # file missing
+    src = settings.data_dir / "videos/x/cover.jpg"
+    jpeg(src)
+    original = admin.get(f"/media/covers/{bvid}")
+    assert original.status_code == 200 and original.content == src.read_bytes()
+    assert original.headers["content-type"] == "image/jpeg"
+    assert "max-age" in original.headers["cache-control"]
+    assert admin.get(f"/media/covers/{bvid}?w=100").status_code == 422
+
+    thumb = admin.get(f"/media/covers/{bvid}?w=160")
+    assert thumb.status_code == 200 and "max-age" in thumb.headers["cache-control"]
+    assert width_of(thumb.content, tmp_path) == 160
+    cached = settings.data_dir / f"tmp/covers/{bvid}_160.jpg"
+    assert cached.read_bytes() == thumb.content
+    cached.write_bytes(b"cached")
+    assert admin.get(f"/media/covers/{bvid}?w=160").content == b"cached"
+    os.utime(src, (cached.stat().st_mtime + 10,) * 2)
+    assert width_of(admin.get(f"/media/covers/{bvid}?w=160").content, tmp_path) == 160
+    assert width_of(admin.get(f"/media/covers/{bvid}?w=640").content, tmp_path) == 640
+
+    admin.cookies.clear()
+    assert admin.get(f"/media/covers/{bvid}").status_code == 401
+
+
+def count_rows(admin: TestClient, model: type, *where: object) -> int:
+    async def go() -> int:
+        async with admin.app.state.db.read() as session:
+            return await session.scalar(select(func.count()).select_from(model).where(*where))
+
+    return admin.portal.call(go)
+
+
+async def add_extras(session: AsyncSession) -> None:
+    session.add_all(
+        [
+            Danmaku(dmid=1, cid=1031, source=DanmakuSource.SEG, content="dm"),
+            Danmaku(dmid=2, cid=1011, source=DanmakuSource.SEG, content="dm"),
+            Comment(rpid=1, oid=103, content="c"),
+            Comment(rpid=2, oid=101, content="c"),
+            Comment(rpid=3, type=12, oid=103, content="article"),
+            RefreshSchedule(target_type=RefreshTarget.DANMAKU, target_id="103", next_run_at=T0),
+            RefreshSchedule(target_type=RefreshTarget.META, target_id="101", next_run_at=T0),
+            Job(type="folder_sync", target="103", dedup_key="folder_sync:103", priority=0),
+            Job(
+                type="download",
+                target="103",
+                dedup_key="download:103",
+                priority=1,
+                status=JobStatus.RUNNING,
+            ),
+            Job(
+                type="rescue",
+                target="103",
+                dedup_key="rescue:103",
+                priority=0,
+                status=JobStatus.FAILED,
+            ),
+        ]
+    )
+
+
+def test_delete_video(admin: TestClient, settings: Settings) -> None:
+    run_db(admin, add_extras)
+    bvid = av2bv(103)
+    video_dir = settings.data_dir / "videos" / bvid[-2:] / bvid
+    (video_dir / "media").mkdir(parents=True)
+    (video_dir / "media/a.m4s").write_bytes(b"x")
+    assert admin.post(f"/api/videos/{bvid}/rescue").status_code == 202
+
+    response = admin.delete(f"/api/videos/{bvid}")
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "aid": "103",
+        "bvid": bvid,
+        "cancelled_jobs": 2,
+        "files_deleted": False,
+    }
+    assert admin.get(f"/api/videos/{bvid}").status_code == 404
+    assert aids(admin.get("/api/videos").json()) == [102, 101]
+    assert search(admin, "详细讲解") == []
+    assert video_dir.is_dir()
+    for model, *where in [
+        (VideoRevision, VideoRevision.aid == 103),
+        (Page, Page.aid == 103),
+        (MediaTrack, MediaTrack.cid == 1031),
+        (Danmaku, Danmaku.cid == 1031),
+        (Comment, Comment.oid == 103, Comment.type == 1),
+        (StatSnapshot, StatSnapshot.aid == 103),
+        (RefreshSchedule, RefreshSchedule.target_id == "103"),
+    ]:
+        assert count_rows(admin, model, *where) == 0, model
+    assert count_rows(admin, Comment) == 2
+    assert count_rows(admin, Danmaku) == 1
+    assert count_rows(admin, RefreshSchedule) == 1
+    statuses = {(j.type, j.status) for j in jobs_in(admin) if j.target == "103"}
+    assert statuses == {
+        ("folder_sync", JobStatus.QUEUED),
+        ("download", JobStatus.CANCELLED),
+        ("rescue", JobStatus.FAILED),
+        ("rescue", JobStatus.CANCELLED),
+    }
+    assert admin.delete(f"/api/videos/{bvid}").status_code == 404
+
+    other = av2bv(101)
+    other_dir = settings.data_dir / "videos" / other[-2:] / other
+    other_dir.mkdir(parents=True)
+    cached = settings.data_dir / f"tmp/covers/{other}_160.jpg"
+    cached.parent.mkdir(parents=True)
+    cached.write_bytes(b"x")
+    response = admin.delete(f"/api/videos/{other}?files=true")
+    assert response.json()["files_deleted"] is True
+    assert not other_dir.exists() and not cached.exists() and video_dir.is_dir()
+    assert aids(admin.get("/api/videos").json()) == [102]
+    assert admin.delete("/api/videos/av1").status_code == 422

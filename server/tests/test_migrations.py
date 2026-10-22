@@ -6,6 +6,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 
 from bili_archive.db.engine import create_sync_engine
+from bili_archive.db.fts import include_name
 from bili_archive.db.models import Base
 from bili_archive.migrate import alembic_config, current_revision, head_revision, migrate
 
@@ -28,7 +29,8 @@ def test_migrated_schema_matches_models(tmp_path: Path) -> None:
     migrate(db_path, tmp_path / "backups")
     engine = create_sync_engine(db_path)
     with engine.connect() as conn:
-        diff = compare_metadata(MigrationContext.configure(conn), Base.metadata)
+        context = MigrationContext.configure(conn, opts={"include_name": include_name})
+        diff = compare_metadata(context, Base.metadata)
     engine.dispose()
     assert diff == []
 
@@ -68,3 +70,40 @@ def test_backup_preserves_data(tmp_path: Path) -> None:
     assert sqlite3.connect(copy).execute("SELECT uname FROM bili_user WHERE mid=7").fetchone() == (
         "up",
     )
+
+
+def test_video_fts_backfills_latest_revision(tmp_path: Path) -> None:
+    db_path = tmp_path / "app.db"
+    cfg = alembic_config(db_path)
+    command.upgrade(cfg, "0005")
+    with sqlite3.connect(db_path) as conn:
+        conn.executescript(
+            """
+            INSERT INTO bili_user (mid, uname, updated_at) VALUES (9, '机械老王', '2026-01-01');
+            INSERT INTO video (aid, bvid, owner_mid, remote_status, remote_status_hits,
+                archive_status, first_seen_at) VALUES (5, 'BV1xx', 9, 'normal', 0, 'pending',
+                '2026-01-01');
+            INSERT INTO video_revision (aid, title, "desc", tags_json, raw_json, captured_at)
+                VALUES (5, '旧标题', '', '[]', '{}', '2026-01-01'),
+                       (5, '挖掘机教学', '简介', '[{"tag_name": "工程车辆"}, "纯文本标签"]', '{}',
+                        '2026-01-02');
+            """
+        )
+    migrate(db_path, tmp_path / "backups")
+
+    def match(q: str) -> list[int]:
+        with sqlite3.connect(db_path) as conn:
+            return [r[0] for r in conn.execute("SELECT rowid FROM video_fts(?)", (f'"{q}"',))]
+
+    assert match("挖掘机") == [5]
+    assert match("工程车") == [5]
+    assert match("纯文本") == [5]
+    assert match("老王") == []  # trigram needs >= 3 characters
+    assert match("机械老") == [5]
+    assert match("旧标题") == []
+    command.downgrade(cfg, "0005")
+    with sqlite3.connect(db_path) as conn:
+        leftovers = conn.execute(
+            "SELECT name FROM sqlite_master WHERE name LIKE 'video_fts%'"
+        ).fetchall()
+    assert leftovers == []

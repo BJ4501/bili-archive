@@ -77,6 +77,13 @@ class Storage:
     def export_dir(self) -> Path:
         return self.tmp_dir / "export"
 
+    @property
+    def cover_cache_dir(self) -> Path:
+        return self.tmp_dir / "covers"
+
+    def cover_cache_path(self, bvid: str, width: int) -> Path:
+        return self.cover_cache_dir / f"{bvid}_{width}.jpg"
+
     def avatar_path(self, mid: int) -> Path:
         return self.root / "avatars" / f"{mid}.jpg"
 

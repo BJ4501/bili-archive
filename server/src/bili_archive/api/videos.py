@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -16,6 +17,8 @@ from ..archive.catalog import (
     list_videos,
     video_detail,
 )
+from ..archive.removal import delete_video, delete_video_files
+from ..archive.storage import Storage
 from ..bili.bvid import bv2av, is_bvid
 from ..comments.query import CommentSort, list_comments, parse_cursor
 from ..db import Database
@@ -111,6 +114,27 @@ async def video(bvid: str, db: Db) -> dict[str, Any]:
     if detail is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown video")
     return detail
+
+
+@router.delete("/{bvid}")
+async def remove(bvid: str, db: Db, request: Request, files: bool = False) -> dict[str, Any]:
+    """Delete the video's records and cancel its active jobs; `files=true` also removes
+    /data/videos/…/{bvid}/."""
+    bvid = _bvid(bvid)
+    async with db.write() as session:
+        video = await session.scalar(select(Video).where(Video.bvid == bvid))
+        if video is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown video")
+        removal = await delete_video(session, video)
+    if files:
+        storage = Storage(request.app.state.settings.data_dir)
+        await asyncio.to_thread(delete_video_files, storage, bvid)
+    return {
+        "aid": str(removal.aid),
+        "bvid": bvid,
+        "cancelled_jobs": removal.cancelled_jobs,
+        "files_deleted": files,
+    }
 
 
 @router.post("/{bvid}/download", status_code=status.HTTP_202_ACCEPTED)

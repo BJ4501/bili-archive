@@ -44,6 +44,16 @@ def test_seeded_library(api: TestClient, demo: tuple[Path, Path, dict[str, Any]]
     assert len(detail["revisions"]) == 2
 
 
+def test_seeded_covers_and_search(api: TestClient) -> None:
+    items = api.get("/api/videos").json()["items"]
+    assert all(v["cover"] for v in items)
+    for v in items:
+        response = api.get(v["cover"], params={"w": 320})
+        assert response.status_code == 200 and response.content[:2] == b"\xff\xd8"
+    found = api.get("/api/videos", params={"q": "onerror"}).json()["items"]
+    assert found and all(v["bvid"] in {i["bvid"] for i in items} for v in found)
+
+
 def test_seeded_track_range(api: TestClient, demo: tuple[Path, Path, dict[str, Any]]) -> None:
     info = demo[2]
     detail = api.get(f"/api/videos/{info['videos']['main']}").json()

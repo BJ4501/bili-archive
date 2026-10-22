@@ -144,3 +144,9 @@ class MediaTools:
             self.ffmpeg, "-v", "error", "-y", *inputs, *maps, "-c", "copy",
             "-movflags", "+faststart", "-f", "mp4", str(out),
         )  # fmt: skip
+
+    async def scale_jpeg(self, src: Path, width: int, out: Path) -> None:
+        await self._run(
+            self.ffmpeg, "-v", "error", "-y", "-i", str(src), "-vf", f"scale={width}:-2",
+            "-frames:v", "1", "-f", "image2", "-c:v", "mjpeg", "-q:v", "3", str(out),
+        )  # fmt: skip

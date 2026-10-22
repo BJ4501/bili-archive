@@ -7,10 +7,23 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, Text, cast, exists, func, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    Text,
+    cast,
+    column,
+    exists,
+    func,
+    literal_column,
+    or_,
+    select,
+    table,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.enums import ArchiveStatus, RemoteStatus, ResourceType, TrackKind
+from ..db.fts import MIN_TRIGRAM_CHARS, VIDEO_FTS, phrase
 from ..db.models import (
     BiliUser,
     FavoriteFolder,
@@ -112,16 +125,23 @@ def _filters(f: VideoFilter, revision: Any, fav_time: Any) -> list[ColumnElement
     if f.fav_to is not None:
         clauses.append(fav_time <= f.fav_to)
     if f.q and f.q.strip():
-        pattern = f"%{f.q.strip()}%"
-        clauses.append(
-            or_(
-                revision.c.title.like(pattern),
-                revision.c.desc.like(pattern),
-                cast(revision.c.tags_json, Text).like(pattern),
-                BiliUser.uname.like(pattern),
-            )
-        )
+        clauses.append(_search(f.q.strip(), revision))
     return clauses
+
+
+def _search(q: str, revision: Any) -> ColumnElement[bool]:
+    """F-WEB-1: FTS5 trigram MATCH from 3 characters, LIKE below that."""
+    if len(q) >= MIN_TRIGRAM_CHARS:
+        fts = table(VIDEO_FTS, column("rowid"))
+        matches = select(fts.c.rowid).where(literal_column(VIDEO_FTS).op("MATCH")(phrase(q)))
+        return Video.aid.in_(matches)
+    pattern = f"%{q}%"
+    return or_(
+        revision.c.title.like(pattern),
+        revision.c.desc.like(pattern),
+        cast(revision.c.tags_json, Text).like(pattern),
+        BiliUser.uname.like(pattern),
+    )
 
 
 def _list_query(f: VideoFilter) -> tuple[Select[Any], Select[Any]]:

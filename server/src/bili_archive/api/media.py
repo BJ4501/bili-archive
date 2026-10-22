@@ -10,16 +10,18 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 
+from ..archive.covers import COVER_WIDTHS, cover_thumbnail
 from ..archive.storage import Storage
 from ..db import Database
 from ..db.enums import TrackKind
-from ..db.models import MediaTrack, Page, Video
+from ..db.models import MediaTrack, Page, Video, VideoRevision
 from ..download.export import export_mp4, pick_audio, pick_video
 from ..settings_store import effective_runtime
 from ..tokens import SCOPE_READ, UrlSigner, active_token
 from .deps import database, is_admin, scoped_token
 
 router = APIRouter(prefix="/media")
+COVER_CACHE_CONTROL = "private, max-age=86400"
 
 
 def _storage(request: Request) -> Storage:
@@ -83,3 +85,29 @@ async def export(cid: int, request: Request, db: Db, qn: int | None = None) -> F
     )
     filename = f"{video.bvid}_p{page.page_no}_{chosen.bili_id}.mp4"
     return FileResponse(path, media_type="video/mp4", filename=filename)
+
+
+@router.get("/covers/{bvid}", dependencies=[Access])
+async def cover(bvid: str, request: Request, db: Db, w: int | None = None) -> FileResponse:
+    """Latest revision's cover; `w` picks a cached thumbnail width (F-WEB-1)."""
+    if w is not None and w not in COVER_WIDTHS:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"w must be one of {COVER_WIDTHS}"
+        )
+    async with db.read() as session:
+        cover_path = await session.scalar(
+            select(VideoRevision.cover_path)
+            .join(Video, Video.aid == VideoRevision.aid)
+            .where(Video.bvid == bvid)
+            .order_by(VideoRevision.id.desc())
+            .limit(1)
+        )
+    storage = _storage(request)
+    src = storage.resolve(cover_path) if cover_path else None
+    if src is None or not src.is_file():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "cover not found")
+    if w is not None:
+        src = await cover_thumbnail(storage, request.app.state.services.media, bvid, src, w)
+    return FileResponse(
+        src, media_type="image/jpeg", headers={"Cache-Control": COVER_CACHE_CONTROL}
+    )

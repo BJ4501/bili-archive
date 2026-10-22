@@ -1,6 +1,7 @@
 from alembic import context
 
 from bili_archive.db.engine import create_sync_engine
+from bili_archive.db.fts import include_name
 from bili_archive.db.models import Base
 
 config = context.config
@@ -8,7 +9,12 @@ target_metadata = Base.metadata
 
 
 def _configure(**kwargs: object) -> None:
-    context.configure(target_metadata=target_metadata, render_as_batch=True, **kwargs)
+    context.configure(
+        target_metadata=target_metadata,
+        render_as_batch=True,
+        include_name=include_name,
+        **kwargs,
+    )
 
 
 def run_offline() -> None:
