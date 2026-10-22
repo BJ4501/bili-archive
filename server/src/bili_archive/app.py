@@ -12,7 +12,20 @@ from . import __version__
 from .accounts import AccountService
 from .admin import AdminAuth
 from .alerts import Alerter
-from .api import auth, bili, compat, folders, health, jobs, media, ops, pages, tokens, videos
+from .api import (
+    auth,
+    bili,
+    compat,
+    folders,
+    health,
+    jobs,
+    media,
+    ops,
+    pages,
+    tokens,
+    userscript,
+    videos,
+)
 from .api import settings as settings_api
 from .bili import BiliClient
 from .config import Settings, get_settings
@@ -107,6 +120,7 @@ def create_app(
         settings_api,
         ops,
         compat,
+        userscript,
     ):
         app.include_router(module.router)
     if settings.web_dist_dir is not None:

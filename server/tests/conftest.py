@@ -33,6 +33,7 @@ ENV_KEYS = (
     "CONFIG_DIR",
     "DATA_DIR",
     "WEB_DIST_DIR",
+    "USERSCRIPT_PATH",
 )
 
 
