@@ -1,0 +1,75 @@
+// F-US-13: every URL pattern and field mapping the script depends on lives here.
+// When bilibili changes its frontend, update this object and bump `version`.
+
+const BVID = 'BV1[1-9A-HJ-NP-Za-km-z]{9}'
+const API = 'https:\\/\\/api\\.bilibili\\.com'
+const END = '(?:\\?|$)'
+
+export const RULES = {
+  version: '2026.10.22-1',
+  matches: ['https://www.bilibili.com/video/*', 'https://www.bilibili.com/list/*'],
+  bvid: new RegExp(`^${BVID}$`),
+  page: {
+    video: new RegExp(`^/video/(${BVID})(?:[/?#]|$)`),
+    list: /^\/list\//,
+    listParam: 'bvid',
+  },
+  api: {
+    playurl: new RegExp(`^${API}\\/x\\/player\\/(?:wbi\\/)?playurl${END}`),
+    view: new RegExp(`^${API}\\/x\\/web-interface\\/(?:wbi\\/)?view${END}`),
+    playerV2: new RegExp(`^${API}\\/x\\/player\\/wbi\\/v2${END}`),
+    dmSeg: new RegExp(`^${API}\\/x\\/v2\\/dm\\/(?:wbi\\/)?web\\/seg\\.so${END}`),
+    replyMain: new RegExp(`^${API}\\/x\\/v2\\/reply\\/wbi\\/main${END}`),
+    replyReply: new RegExp(`^${API}\\/x\\/v2\\/reply\\/reply${END}`),
+  },
+  placeholder: {
+    origin: 'https://bili-archive.invalid',
+    track: /^https:\/\/bili-archive\.invalid\/track\/(\d+)(?:[?#]|$)/,
+    subtitle: /^https:\/\/bili-archive\.invalid\/subtitle\/(\d+)\/([A-Za-z0-9_-]+)\.json(?:[?#]|$)/,
+  },
+  initVars: {
+    playinfo: '__playinfo__',
+    initialState: '__INITIAL_STATE__',
+  },
+  playurl: {
+    urlFields: [
+      ['baseUrl', 'base_url'],
+      ['backupUrl', 'backup_url'],
+    ],
+    segmentBaseFields: ['SegmentBase', 'segment_base'],
+  },
+} as const
+
+export type ApiRule = keyof typeof RULES.api
+export type PlaceholderRule = 'track' | 'subtitle'
+export type RuleName = ApiRule | PlaceholderRule
+
+export const RULE_NAMES: readonly RuleName[] = [
+  ...(Object.keys(RULES.api) as ApiRule[]),
+  'track',
+  'subtitle',
+]
+
+export function isBvid(value: unknown): value is string {
+  return typeof value === 'string' && RULES.bvid.test(value)
+}
+
+export function classifyUrl(url: string): RuleName | null {
+  for (const name of Object.keys(RULES.api) as ApiRule[]) {
+    if (RULES.api[name].test(url)) return name
+  }
+  if (RULES.placeholder.track.test(url)) return 'track'
+  if (RULES.placeholder.subtitle.test(url)) return 'subtitle'
+  return null
+}
+
+export function bvidFromLocation(href: string): string | null {
+  const url = new URL(href)
+  const video = RULES.page.video.exec(url.pathname)
+  if (video) return video[1] ?? null
+  if (RULES.page.list.test(url.pathname)) {
+    const bvid = url.searchParams.get(RULES.page.listParam)
+    return isBvid(bvid) ? bvid : null
+  }
+  return null
+}
