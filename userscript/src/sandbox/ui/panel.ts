@@ -37,7 +37,7 @@ export function openSettings(root: ShadowRoot, current: Config, save: (config: C
   const closeButton = h('button', { type: 'button' }, '关闭')
   const form = h(
     'form',
-    { class: 'card panel', 'aria-label': 'Bili-Archive 设置' },
+    { class: 'card panel', 'aria-label': 'Bili-Archive 设置', novalidate: true },
     h('h2', {}, 'Bili-Archive 设置'),
     h('label', {}, 'NAS 服务地址', baseUrl),
     h('label', {}, 'API Token', token),
