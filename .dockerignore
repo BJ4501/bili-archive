@@ -9,8 +9,15 @@
 !web/tsconfig*.json
 !web/src/
 !web/public/
+!userscript/package.json
+!userscript/package-lock.json
+!userscript/src/
+!userscript/build.mjs
+!userscript/tsconfig*.json
 web/node_modules
 web/dist
+userscript/node_modules
+userscript/dist
 **/__pycache__
 **/*.pyc
 **/*.egg-info

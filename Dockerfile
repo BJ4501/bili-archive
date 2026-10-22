@@ -9,6 +9,14 @@ COPY web/src ./src
 COPY web/public ./public
 RUN npm run build
 
+FROM --platform=$BUILDPLATFORM node:22-slim AS userscript
+WORKDIR /userscript
+COPY userscript/package.json userscript/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY userscript/tsconfig.json userscript/build.mjs ./
+COPY userscript/src ./src
+RUN npm run build
+
 FROM python:3.12-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
@@ -29,7 +37,8 @@ ENV PATH=/opt/venv/bin:$PATH \
     PGID=1000 \
     CONFIG_DIR=/config \
     DATA_DIR=/data \
-    WEB_DIST_DIR=/app/web
+    WEB_DIST_DIR=/app/web \
+    USERSCRIPT_PATH=/app/userscript/bili-archive.user.js
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg curl gosu tzdata ca-certificates \
@@ -41,6 +50,7 @@ RUN apt-get update \
     && chown app:app /config /data
 COPY --from=builder /opt/venv /opt/venv
 COPY --from=web /web/dist /app/web
+COPY --from=userscript /userscript/dist/bili-archive.user.js /app/userscript/bili-archive.user.js
 COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 VOLUME ["/config", "/data"]
 EXPOSE 8686
