@@ -17,9 +17,10 @@ from starlette.exceptions import HTTPException
 
 from ..archive.storage import Storage
 from ..bili.bvid import is_bvid
+from ..compat.danmaku import encode_segment, segment_rows, segment_total
 from ..compat.lookup import lookup_data
 from ..compat.playurl import MediaMode, TrackUrl, playurl_data, proxy_url
-from ..compat.records import Archived, load_archived
+from ..compat.records import Archived, load_archived, page_for_oid
 from ..compat.subtitles import BCC_EXT, VTT_EXT, subtitle_file
 from ..compat.view import view_data, view_sources
 from ..db.models import ApiToken, MediaTrack, Page, Video
@@ -30,6 +31,7 @@ from ..tokens import SCOPE_ENQUEUE, SCOPE_READ, SCOPES, UrlSigner
 from .deps import database, job_queue, require_scope, scoped_token, wake_worker
 
 JSON_TYPE = "application/json; charset=utf-8"
+PROTOBUF_TYPE = "application/octet-stream"
 ERROR_CODES = {400: -400, 401: -101, 403: -403, 404: -404, 422: -400}
 
 
@@ -160,6 +162,30 @@ async def playurl(
     if data is None:
         raise not_found("no local tracks")
     return envelope(data)
+
+
+@router.get("/dm/seg.so")
+async def dm_segment(
+    oid: int,
+    segment_index: int,
+    request: Request,
+    _: Reader,
+    pid: int | None = None,
+) -> Response:
+    """F-US-8: 6-minute segment `segment_index` (1-based) from all stored danmaku; past the
+    last segment an empty 304 like bilibili."""
+    if segment_index < 1:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad segment_index")
+    async with database(request).read() as session:
+        page = await page_for_oid(session, oid, pid)
+        video = await session.get(Video, page.aid) if page else None
+        if page is None or video is None:
+            raise not_found()
+        if segment_index > segment_total(page, video.duration):
+            return Response(status_code=status.HTTP_304_NOT_MODIFIED)
+        limit = request.app.state.settings.compat_dm_seg_limit
+        rows = await segment_rows(session, page.cid, segment_index, limit)
+    return Response(encode_segment(rows), media_type=PROTOBUF_TYPE)
 
 
 @router.get("/subtitle/{cid}/{lang}.json")
