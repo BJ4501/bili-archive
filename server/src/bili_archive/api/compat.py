@@ -3,6 +3,8 @@ Bearer `us:read` (`us:enqueue` for enqueue), admin session also accepted (§5.3)
 
 from __future__ import annotations
 
+import asyncio
+import json
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -18,12 +20,15 @@ from ..bili.bvid import is_bvid
 from ..compat.lookup import lookup_data
 from ..compat.playurl import MediaMode, TrackUrl, playurl_data, proxy_url
 from ..compat.records import Archived, load_archived
+from ..compat.subtitles import BCC_EXT, VTT_EXT, subtitle_file
 from ..compat.view import view_data, view_sources
-from ..db.models import ApiToken, MediaTrack
+from ..db.models import ApiToken, MediaTrack, Page, Video
+from ..download.subtitles import safe_lang, vtt_to_bcc
 from ..settings_store import effective_runtime
 from ..tokens import SCOPE_READ, SCOPES, UrlSigner
 from .deps import database, require_scope, scoped_token
 
+JSON_TYPE = "application/json; charset=utf-8"
 ERROR_CODES = {400: -400, 401: -101, 403: -403, 404: -404, 422: -400}
 
 
@@ -153,3 +158,23 @@ async def playurl(
     if data is None:
         raise not_found("no local tracks")
     return envelope(data)
+
+
+@router.get("/subtitle/{cid}/{lang}.json")
+async def subtitle(cid: int, lang: str, request: Request, _: Reader) -> Response:
+    """F-US-10: BCC JSON; the stored .bcc.json as is, else converted from the .vtt."""
+    if lang != safe_lang(lang):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad subtitle language")
+    async with database(request).read() as session:
+        page = await session.get(Page, cid)
+        video = await session.get(Video, page.aid) if page else None
+    if video is None:
+        raise not_found()
+    store = storage(request)
+    if bcc := subtitle_file(store, video.bvid, cid, lang, BCC_EXT):
+        return Response(await asyncio.to_thread(bcc.read_bytes), media_type=JSON_TYPE)
+    if vtt := subtitle_file(store, video.bvid, cid, lang, VTT_EXT):
+        text = await asyncio.to_thread(vtt.read_text, encoding="utf-8")
+        body = json.dumps(vtt_to_bcc(text, lang), ensure_ascii=False)
+        return Response(body, media_type=JSON_TYPE)
+    raise not_found("subtitle not found")
