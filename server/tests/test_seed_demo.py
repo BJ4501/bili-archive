@@ -1,0 +1,90 @@
+import asyncio
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from .e2e_server import OutboundRequestError, build_app, refusing_transport
+from .seed_demo import XSS, seed
+
+
+@pytest.fixture(scope="module")
+def demo(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path, dict[str, Any]]:
+    root = tmp_path_factory.mktemp("demo")
+    config, data = root / "config", root / "data"
+    return config, data, asyncio.run(seed(config, data))
+
+
+@pytest.fixture
+def api(demo: tuple[Path, Path, dict[str, Any]], tmp_path: Path) -> Iterator[TestClient]:
+    config, data, info = demo
+    with TestClient(build_app(config, data, tmp_path / "no-dist")) as client:
+        login = client.post("/api/auth/login", json={"password": info["password"]})
+        assert login.status_code == 200
+        yield client
+
+
+def test_seeded_library(api: TestClient, demo: tuple[Path, Path, dict[str, Any]]) -> None:
+    info = demo[2]
+    listing = api.get("/api/videos").json()
+    assert listing["total"] == 4
+    assert {v["bvid"] for v in listing["items"]} == set(info["videos"].values())
+    statuses = {v["remote_status"] for v in listing["items"]}
+    assert {"normal", "deleted", "invisible"} <= statuses
+    assert any(XSS in (v["title"] or "") for v in listing["items"])
+
+    detail = api.get(f"/api/videos/{info['videos']['main']}").json()
+    pages = {p["cid"]: p for p in detail["pages"]}
+    assert pages[info["cids"]["main_p1_old"]]["removed_at"] is not None
+    codecs = {t["codecid"] for t in pages[info["cids"]["main_p1"]]["media_tracks"]}
+    assert codecs == {0, 7, 12}
+    assert len(detail["revisions"]) == 2
+
+
+def test_seeded_track_range(api: TestClient, demo: tuple[Path, Path, dict[str, Any]]) -> None:
+    info = demo[2]
+    detail = api.get(f"/api/videos/{info['videos']['main']}").json()
+    track = detail["pages"][1]["media_tracks"][0]
+    response = api.get(f"/media/track/{track['id']}", headers={"Range": "bytes=0-99"})
+    assert response.status_code == 206 and len(response.content) == 100
+    assert response.headers["content-range"].endswith(f"/{track['size']}")
+    mpd = api.get(f"/api/pages/{info['cids']['main_p1']}/manifest.mpd")
+    assert mpd.status_code == 200 and "hvc1" in mpd.text
+
+
+def test_seeded_danmaku_comments_ops(
+    api: TestClient, demo: tuple[Path, Path, dict[str, Any]]
+) -> None:
+    info = demo[2]
+    windows = [
+        api.get(f"/api/pages/{info['cids']['main_p2']}/danmaku", params={"from": a, "to": a + 360})
+        for a in (0, 360, 720)
+    ]
+    assert all(w.json()["count"] > 0 for w in windows)
+    comments = api.get(f"/api/videos/{info['videos']['main']}/comments").json()
+    assert comments["items"][0]["top"] and comments["next_cursor"] == "20"
+    assert any(c["up_like"] and c["emotes"] for c in comments["items"])
+    jobs = {j["status"] for j in api.get("/api/jobs").json()["items"]}
+    assert {"queued", "failed", "succeeded"} <= jobs
+    levels = {e["level"] for e in api.get("/api/logs").json()["items"]}
+    assert {"INFO", "WARNING", "ERROR"} <= levels
+    tokens = api.get("/api/tokens").json()
+    assert sorted(t["revoked_at"] is None for t in tokens["items"]) == [False, True]
+    folders = api.get("/api/folders", params={"remote": "false"}).json()["folders"]
+    assert len(folders) == 2 and not any(f["monitored"] for f in folders)
+
+
+def test_seed_refuses_existing_db(demo: tuple[Path, Path, dict[str, Any]]) -> None:
+    with pytest.raises(SystemExit):
+        asyncio.run(seed(demo[0], demo[1]))
+
+
+def test_refusing_transport() -> None:
+    with (
+        httpx.Client(transport=refusing_transport()) as client,
+        pytest.raises(OutboundRequestError),
+    ):
+        client.get("https://api.bilibili.com/x/web-interface/nav")

@@ -45,6 +45,20 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/pytest -q && .venv/bin/ruff check .
 ```
 
+前端（`web/`，Node ≥ 20.19）：
+
+```sh
+cd web
+npm ci
+npm run dev                      # Vite 开发服务器，/api、/media 代理到 127.0.0.1:8686（BACKEND_URL 可改）
+npm test                         # vitest 单元测试
+npm run build                    # 产物在 web/dist；后端设置 WEB_DIST_DIR=web/dist 即可托管
+npx playwright install chromium  # 首次运行 e2e 前
+npm run e2e                      # 需先 build；自动写入演示数据并在 18686 端口启动隔离后端
+```
+
+演示数据可单独生成：`cd server && .venv/bin/python -m tests.seed_demo <config_dir> <data_dir>`（管理员密码 `demo-admin-pass`）。
+
 ## 许可证
 
 [MIT](LICENSE)

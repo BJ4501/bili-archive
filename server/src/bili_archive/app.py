@@ -26,6 +26,7 @@ from .scheduler import NullScheduler, Scheduler
 from .services import AppServices
 from .settings_store import effective_runtime
 from .tokens import UrlSigner
+from .web import install_web
 
 SchedulerFactory = Callable[[AppServices], Scheduler]
 CORS_HEADERS = ["Range", "Authorization", "Content-Type"]
@@ -107,4 +108,6 @@ def create_app(
         ops,
     ):
         app.include_router(module.router)
+    if settings.web_dist_dir is not None:
+        install_web(app, settings.web_dist_dir)
     return app

@@ -199,6 +199,7 @@ class Settings(BaseSettings):
 
     config_dir: Path = Path("/config")
     data_dir: Path = Path("/data")
+    web_dist_dir: Annotated[Path | None, BeforeValidator(lambda v: v or None)] = None
     host: str = "0.0.0.0"
     port: int = 8686
 

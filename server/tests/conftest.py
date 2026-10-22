@@ -30,6 +30,7 @@ ENV_KEYS = (
     "CORS_ORIGINS",
     "CONFIG_DIR",
     "DATA_DIR",
+    "WEB_DIST_DIR",
 )
 
 

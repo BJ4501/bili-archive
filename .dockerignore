@@ -2,6 +2,15 @@
 !server/pyproject.toml
 !server/src/
 !docker/entrypoint.sh
+!web/package.json
+!web/package-lock.json
+!web/index.html
+!web/vite.config.ts
+!web/tsconfig*.json
+!web/src/
+!web/public/
+web/node_modules
+web/dist
 **/__pycache__
 **/*.pyc
 **/*.egg-info

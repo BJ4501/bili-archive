@@ -1,5 +1,14 @@
 # syntax=docker/dockerfile:1
 
+FROM --platform=$BUILDPLATFORM node:22-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/index.html web/vite.config.ts web/tsconfig.json web/tsconfig.app.json web/tsconfig.node.json ./
+COPY web/src ./src
+COPY web/public ./public
+RUN npm run build
+
 FROM python:3.12-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
@@ -19,7 +28,8 @@ ENV PATH=/opt/venv/bin:$PATH \
     PUID=1000 \
     PGID=1000 \
     CONFIG_DIR=/config \
-    DATA_DIR=/data
+    DATA_DIR=/data \
+    WEB_DIST_DIR=/app/web
 # hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg curl gosu tzdata ca-certificates \
@@ -30,6 +40,7 @@ RUN apt-get update \
     && mkdir -p /config /data \
     && chown app:app /config /data
 COPY --from=builder /opt/venv /opt/venv
+COPY --from=web /web/dist /app/web
 COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 VOLUME ["/config", "/data"]
 EXPOSE 8686
