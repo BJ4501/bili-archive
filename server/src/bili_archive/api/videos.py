@@ -24,6 +24,7 @@ from ..comments.query import CommentSort, list_comments, parse_cursor
 from ..db import Database
 from ..db.enums import ArchiveStatus, Priority, RemoteStatus
 from ..db.models import Video
+from ..jobs.manual import request_download
 from ..jobs.ordering import MANUAL
 from ..jobs.queue import JobQueue
 from ..jobs.types import JobRequest, JobType
@@ -140,23 +141,14 @@ async def remove(bvid: str, db: Db, request: Request, files: bool = False) -> di
 @router.post("/{bvid}/download", status_code=status.HTTP_202_ACCEPTED)
 async def download(bvid: str, db: Db, queue: Queue, request: Request) -> dict[str, Any]:
     """F-FAV-6: manual P1 download; an unknown video is rescued first (P0 -> P1)."""
-    bvid = _bvid(bvid)
-    async with db.read() as session:
-        known = await session.scalar(select(Video.aid).where(Video.bvid == bvid))
-    aid = known or bv2av(bvid)
-    job_type, priority = (
-        (JobType.DOWNLOAD, Priority.DOWNLOAD) if known else (JobType.RESCUE, Priority.RESCUE)
-    )
-    job, created = await queue.enqueue(
-        JobRequest(job_type, str(aid), priority, {"aid": aid, "bvid": bvid}, sort_key=MANUAL)
-    )
+    result = await request_download(db, queue, _bvid(bvid))
     wake_worker(request)
     return {
-        "id": job.id,
-        "type": job.type,
-        "status": job.status.value,
-        "created": created,
-        "aid": str(aid),
+        "id": result.job.id,
+        "type": result.job.type,
+        "status": result.job.status.value,
+        "created": result.created,
+        "aid": str(result.aid),
     }
 
 
