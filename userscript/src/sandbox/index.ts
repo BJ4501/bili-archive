@@ -9,6 +9,7 @@ import { LookupCache } from './lookup'
 import { NasClient } from './nas'
 import { SandboxState } from './state'
 import { loadConfig } from './store'
+import { startUi } from './ui'
 
 function handlers(nas: NasClient, lookups: LookupCache): Handlers {
   return {
@@ -52,6 +53,8 @@ function main(): void {
       state.changed()
     })
   }
+  const ui = startUi(state, config)
+  GM_registerMenuCommand('设置', ui.settings)
 }
 
 main()
