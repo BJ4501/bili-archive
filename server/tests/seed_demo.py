@@ -1,6 +1,6 @@
 """Demo archive for the Web UI e2e tests: writes the database and /data directly, no bilibili calls.
 
-python -m tests.seed_demo <config_dir> <data_dir> [--password P] [--secret S]
+python -m tests.seed_demo <config_dir> <data_dir> [--password P]  (P defaults to $ADMIN_PASSWORD)
 """
 
 from __future__ import annotations
