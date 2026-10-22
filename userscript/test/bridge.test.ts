@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest'
+import {
+  NS,
+  clip,
+  isEvent,
+  isRequest,
+  isResponse,
+  newChannelId,
+  readyEventName,
+  type PageDiag,
+} from '../src/shared/bridge'
+
+const CHAN = 'a'.repeat(32)
+const BVID = 'BV1GJ411x7h7'
+const req = (extra: Record<string, unknown> = {}) => ({
+  ns: NS,
+  chan: CHAN,
+  dir: 'req',
+  id: 1,
+  op: 'lookup',
+  args: { bvid: BVID },
+  ...extra,
+})
+const diag = (): PageDiag => ({
+  counters: { playurl: { hit: 1, pass: 1, invalid: 0 } },
+  observed: { worker: ['https://www.bilibili.com/w.js'], sharedWorker: [], serviceWorker: [], rtc: 0 },
+  errors: [{ t: 1.5, where: 'fetch', message: 'boom' }],
+})
+const evt = (type: string, data: unknown) => ({ ns: NS, chan: CHAN, dir: 'evt', type, data })
+
+describe('isRequest', () => {
+  it('accepts a whitelisted op with valid args', () => {
+    expect(isRequest(req(), CHAN)).toBe(true)
+  })
+
+  it.each([
+    ['wrong channel', req({ chan: 'b'.repeat(32) })],
+    ['wrong namespace', req({ ns: 'other' })],
+    ['wrong direction', req({ dir: 'res' })],
+    ['unknown op', req({ op: 'fetch' })],
+    ['prototype op', req({ op: 'toString' })],
+    ['negative id', req({ id: -1 })],
+    ['fractional id', req({ id: 1.5 })],
+    ['string id', req({ id: '1' })],
+    ['bad bvid', req({ args: { bvid: 'BV1../../x' } })],
+    ['extra args', req({ args: { bvid: BVID, url: 'https://evil.example' } })],
+    ['missing args', req({ args: undefined })],
+    ['array args', req({ args: [BVID] })],
+  ])('rejects %s', (_, message) => {
+    expect(isRequest(message, CHAN)).toBe(false)
+  })
+
+  it.each([null, undefined, 'x', 42, [], new ArrayBuffer(1)])('rejects %s', (value) => {
+    expect(isRequest(value, CHAN)).toBe(false)
+  })
+})
+
+describe('isResponse', () => {
+  const res = (extra: Record<string, unknown> = {}) => ({ ns: NS, chan: CHAN, dir: 'res', id: 3, ok: true, ...extra })
+
+  it('accepts data and ArrayBuffer payloads', () => {
+    expect(isResponse(res({ data: { a: 1 } }), CHAN)).toBe(true)
+    expect(isResponse(res({ buf: new ArrayBuffer(4) }), CHAN)).toBe(true)
+    expect(isResponse(res({ ok: false, error: 'x' }), CHAN)).toBe(true)
+  })
+
+  it('rejects malformed responses', () => {
+    expect(isResponse(res({ buf: new Uint8Array(4) }), CHAN)).toBe(false)
+    expect(isResponse(res({ ok: 'yes' }), CHAN)).toBe(false)
+    expect(isResponse(res({ chan: 'x' }), CHAN)).toBe(false)
+    expect(isResponse(req(), CHAN)).toBe(false)
+  })
+})
+
+describe('isEvent', () => {
+  it('accepts hello and diag events', () => {
+    const hello = { scriptsInDom: 2, readyState: 'loading', late: { playinfo: true, initialState: false } }
+    expect(isEvent(evt('hello', hello), CHAN)).toBe(true)
+    expect(isEvent(evt('diag', diag()), CHAN)).toBe(true)
+  })
+
+  it('rejects unknown types and malformed payloads', () => {
+    expect(isEvent(evt('token', {}), CHAN)).toBe(false)
+    expect(isEvent(evt('hello', { scriptsInDom: -1, readyState: 'x', late: {} }), CHAN)).toBe(false)
+    expect(isEvent(evt('diag', { ...diag(), counters: { evil: { hit: 1, pass: 0, invalid: 0 } } }), CHAN)).toBe(false)
+    expect(isEvent(evt('diag', { ...diag(), counters: { view: { hit: 'x', pass: 0, invalid: 0 } } }), CHAN)).toBe(false)
+    const long = { ...diag(), errors: [{ t: 1, where: 'x', message: 'y'.repeat(301) }] }
+    expect(isEvent(evt('diag', long), CHAN)).toBe(false)
+    const many = { ...diag(), errors: Array.from({ length: 21 }, () => ({ t: 1, where: 'x', message: 'y' })) }
+    expect(isEvent(evt('diag', many), CHAN)).toBe(false)
+    expect(isEvent({ ...evt('diag', diag()), chan: 'other' }, CHAN)).toBe(false)
+  })
+})
+
+describe('helpers', () => {
+  it('creates 128-bit hex channel ids', () => {
+    const id = newChannelId()
+    expect(id).toMatch(/^[0-9a-f]{32}$/)
+    expect(newChannelId()).not.toBe(id)
+    expect(newChannelId((b) => b.fill(255))).toBe('f'.repeat(32))
+  })
+
+  it('names the ready event per channel', () => {
+    expect(readyEventName(CHAN)).toBe(`bili-archive:ready:${CHAN}`)
+  })
+
+  it('clips long text', () => {
+    expect(clip('abc', 5)).toBe('abc')
+    expect(clip('abcdef', 5)).toBe('abcd…')
+  })
+})
