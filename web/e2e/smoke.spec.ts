@@ -38,8 +38,8 @@ test('top bar navigation and UGC rendered as text', async ({ page, seed }) => {
   await expect(page.getByText(`简介里有注入${seed.xss}`)).toBeVisible()
 
   await page.getByRole('banner').getByRole('link', { name: '管理' }).click()
-  await expect(page).toHaveURL('/admin')
-  await expect(page.getByRole('heading', { name: '概览' })).toBeVisible()
+  await expect(page).toHaveURL('/admin/stats')
+  await expect(page.getByRole('heading', { name: '统计' })).toBeVisible()
   await page.getByRole('link', { name: '任务队列' }).click()
   await expect(page).toHaveURL('/admin/jobs')
   await expect(page.getByRole('heading', { name: '任务队列' })).toBeVisible()

@@ -5,7 +5,6 @@ import { ADMIN_SECTIONS } from '../router'
 <template>
   <div class="admin">
     <nav class="admin-nav">
-      <RouterLink :to="{ name: 'admin' }" exact-active-class="active">概览</RouterLink>
       <RouterLink
         v-for="section in ADMIN_SECTIONS"
         :key="section.path"

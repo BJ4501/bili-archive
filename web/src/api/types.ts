@@ -129,11 +129,6 @@ export interface DeleteResult {
   files_deleted: boolean
 }
 
-export interface Stats {
-  storage: { media_bytes: number }
-  library: Record<string, unknown>
-}
-
 export interface DanmakuItem {
   dmid: string
   progress_ms: number
