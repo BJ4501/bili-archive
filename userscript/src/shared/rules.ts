@@ -1,16 +1,19 @@
 // F-US-13: every URL pattern and field mapping the script depends on lives here.
 // When bilibili changes its frontend, update this object and bump `version`.
 
+import { aidToBvid } from './bvid'
+
 const BVID = 'BV1[1-9A-HJ-NP-Za-km-z]{9}'
 const API = 'https:\\/\\/api\\.bilibili\\.com'
 const END = '(?:\\?|$)'
 
 export const RULES = {
-  version: '2026.10.22-1',
+  version: '2026.10.22-2',
   matches: ['https://www.bilibili.com/video/*', 'https://www.bilibili.com/list/*'],
   bvid: new RegExp(`^${BVID}$`),
   page: {
     video: new RegExp(`^/video/(${BVID})(?:[/?#]|$)`),
+    videoAv: /^\/video\/av(\d{1,16})(?:[/?#]|$)/i,
     list: /^\/list\//,
     listParam: 'bvid',
   },
@@ -67,6 +70,8 @@ export function bvidFromLocation(href: string): string | null {
   const url = new URL(href)
   const video = RULES.page.video.exec(url.pathname)
   if (video) return video[1] ?? null
+  const av = RULES.page.videoAv.exec(url.pathname)
+  if (av) return aidToBvid(av[1] ?? '')
   if (RULES.page.list.test(url.pathname)) {
     const bvid = url.searchParams.get(RULES.page.listParam)
     return isBvid(bvid) ? bvid : null

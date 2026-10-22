@@ -55,6 +55,8 @@ describe('bvidFromLocation', () => {
     ['https://www.bilibili.com/video/BV1GJ411x7h7', 'BV1GJ411x7h7'],
     ['https://www.bilibili.com/list/ml123?bvid=BV1GJ411x7h7&oid=1', 'BV1GJ411x7h7'],
     ['https://www.bilibili.com/list/watchlater?bvid=BV1GJ411x7h7', 'BV1GJ411x7h7'],
+    ['https://www.bilibili.com/video/av170001/', 'BV17x411w7KC'],
+    ['https://www.bilibili.com/video/AV170001?p=2', 'BV17x411w7KC'],
   ])('%s', (href, bvid) => {
     expect(bvidFromLocation(href)).toBe(bvid)
   })
@@ -63,6 +65,8 @@ describe('bvidFromLocation', () => {
     'https://www.bilibili.com/video/BV1GJ411x7h7x/',
     'https://www.bilibili.com/video/BV0GJ411x7h7/',
     'https://www.bilibili.com/list/ml123',
+    'https://www.bilibili.com/video/av0/',
+    'https://www.bilibili.com/video/av12x/',
     'https://www.bilibili.com/list/ml123?bvid=nope',
     'https://www.bilibili.com/',
   ])('none for %s', (href) => {
