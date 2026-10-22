@@ -418,7 +418,7 @@ export class Sim {
     this.cdn.push(`${id} ${range ?? ''}`)
     const headers: Record<string, string> = { Authorization: `Bearer ${this.token}` }
     if (range) headers.Range = range
-    const response = await fetch(`${this.nas}/media/track/${id}`, { headers })
+    const response = await fetch(`${this.nas}/media/track/${id}`, { headers, signal: AbortSignal.timeout(15_000) })
     const passed: Record<string, string> = { ...cors }
     for (const name of ['content-type', 'content-range', 'accept-ranges']) {
       const value = response.headers.get(name)

@@ -37,6 +37,7 @@ export interface GmRecord {
 
 function shimSource(product: string, values: Record<string, unknown>): string {
   return `(() => {
+  if (document.currentScript) document.currentScript.remove();
   const xhrBinding = window.${XHR_BINDING};
   const storeBinding = window.${STORE_BINDING};
   try { delete window.${XHR_BINDING}; delete window.${STORE_BINDING}; } catch (e) {}
@@ -73,6 +74,7 @@ async function perform(request: XhrRequest): Promise<XhrResult> {
     headers: request.headers,
     body: request.data ?? undefined,
     redirect: 'follow',
+    signal: AbortSignal.timeout(30_000),
   })
   const headers = [...response.headers.entries()].map(([k, v]) => `${k}: ${v}`).join('\r\n')
   const buf = Buffer.from(await response.arrayBuffer())
