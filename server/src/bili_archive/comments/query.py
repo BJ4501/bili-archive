@@ -6,7 +6,7 @@ import json
 from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..archive.storage import zstd_decompress
@@ -30,7 +30,7 @@ def parse_cursor(cursor: str | None) -> int:
     return int(cursor)
 
 
-def _raw(comment: Comment) -> dict[str, Any]:
+def raw_reply(comment: Comment) -> dict[str, Any]:
     if not comment.raw_json_zst:
         return {}
     value = json.loads(zstd_decompress(comment.raw_json_zst))
@@ -54,7 +54,7 @@ def _media(raw: dict[str, Any]) -> tuple[dict[str, str], list[dict[str, Any]]]:
 
 def comment_json(comment: Comment, user: BiliUser | None) -> dict[str, Any]:
     flags = CommentFlag(comment.flags)
-    emotes, pictures = _media(_raw(comment))
+    emotes, pictures = _media(raw_reply(comment))
     return {
         "rpid": str(comment.rpid),
         "oid": str(comment.oid),
@@ -75,6 +75,12 @@ def comment_json(comment: Comment, user: BiliUser | None) -> dict[str, Any]:
     }
 
 
+def comment_order(sort: CommentSort) -> tuple[ColumnElement[Any], ...]:
+    if sort is CommentSort.HOT:
+        return Comment.like.desc(), Comment.rpid.desc()
+    return Comment.ctime.desc(), Comment.rpid.desc()
+
+
 async def list_comments(
     session: AsyncSession,
     video: Video,
@@ -83,11 +89,10 @@ async def list_comments(
     limit: int = PAGE_SIZE,
 ) -> dict[str, Any]:
     scope = (Comment.type == TYPE_VIDEO, Comment.oid == video.aid, Comment.root == 0)
+    order = comment_order(sort)
     if sort is CommentSort.HOT:
         pinned = Comment.flags.op("&")(int(CommentFlag.TOP))
-        order = (pinned.desc(), Comment.like.desc(), Comment.rpid.desc())
-    else:
-        order = (Comment.ctime.desc(), Comment.rpid.desc())
+        order = (pinned.desc(), *order)
     query = (
         select(Comment, BiliUser)
         .outerjoin(BiliUser, BiliUser.mid == Comment.mid)
