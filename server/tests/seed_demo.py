@@ -74,6 +74,8 @@ CID_DELETED, CID_INVISIBLE, CID_PENDING = 270021, 270031, 270041
 CID_DISPOSABLE = 270051
 UP_MAIN, UP_XSS, USER_PLAIN, USER_XSS = 9001, 9002, 9101, 9102
 FOLDER_DEFAULT, FOLDER_STUDY = 1001, 1002
+RPID_WITH_REPLIES = 2
+SUB_REPLIES = [(201, UP_MAIN, "楼中楼：UP 的回复"), (202, USER_XSS, f"楼中楼注入{XSS}")]
 
 
 @dataclass(frozen=True)
@@ -477,14 +479,48 @@ class Seeder:
                 "content": {"message": message, **extra},
             }
             rows.append(comment_row(reply, flags, NOW))
+        for rpid, mid, message in SUB_REPLIES:
+            reply = {
+                "rpid": rpid,
+                "oid": AID_MAIN,
+                "type": 1,
+                "mid": mid,
+                "root": RPID_WITH_REPLIES,
+                "parent": RPID_WITH_REPLIES,
+                "dialog": rpid,
+                "ctime": int((NOW - timedelta(minutes=300 - rpid)).timestamp()),
+                "like": rpid % 10,
+                "member": members[mid],
+                "content": {"message": message},
+            }
+            rows.append(comment_row(reply, CommentFlag(0), NOW))
         async with self.db.write() as session:
             await upsert_users(session, members.values())
             session.add_all(Comment(**row) for row in rows)
             video = await session.get(Video, AID_MAIN)
             assert video is not None
-            video.comment_total = len(rows) + 10
+            video.comment_total = len(specs) + 10
             video.comment_partial = False
             video.comment_fetched_at = NOW - timedelta(hours=3)
+        await self._comment_snapshot(len(specs) + 10, NOW - timedelta(hours=3))
+
+    async def _comment_snapshot(self, total: int, fetched_at: datetime) -> None:
+        """A comments/*.json.zst snapshot like CommentService writes, for /compat/reply."""
+        page = json.loads((FIXTURES / "reply.json").read_text())["data"]
+        page["cursor"].update(all_count=total, is_end=False)
+        page.update(replies=[], top_replies=[], upper={"mid": UP_MAIN})
+        snapshot = {
+            "fetched_at": fetched_at.isoformat(),
+            "type": 1,
+            "oid": AID_MAIN,
+            "mode": 3,
+            "limit": 200,
+            "logged_in": True,
+            "partial": False,
+            "pages": [page],
+        }
+        body = json.dumps(snapshot, ensure_ascii=False).encode()
+        await self.storage.append_zst(self.storage.comments_path(av2bv(AID_MAIN), fetched_at), body)
 
     async def _jobs_and_tokens(self) -> None:
         def job(job_type: JobType, aid: int, status: JobStatus, **extra: Any) -> Job:
@@ -573,6 +609,8 @@ def summary(password: str) -> dict[str, Any]:
             "main_p2": str(CID_MAIN_P2),
             "deleted": str(CID_DELETED),
         },
+        "aids": {"main": str(AID_MAIN)},
+        "reply_root": str(RPID_WITH_REPLIES),
         "long_seconds": LONG_SECONDS,
     }
 

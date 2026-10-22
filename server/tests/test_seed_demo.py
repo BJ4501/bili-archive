@@ -7,6 +7,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from bili_archive.bili.dm import parse_segment
+
 from .e2e_server import OutboundRequestError, build_app, refusing_transport
 from .seed_demo import XSS, seed
 
@@ -104,6 +106,32 @@ def test_seeded_compat(api: TestClient, demo: tuple[Path, Path, dict[str, Any]])
     assert view["honor_reply"]["honor"][0]["aid"] == lookup["aid"]
     playurl = api.get("/compat/playurl", params={"bvid": bvid, "cid": cid}, headers=auth)
     assert playurl.json()["data"]["accept_quality"] == [64, 32, 16]
+
+
+def test_seeded_compat_dm_and_replies(
+    api: TestClient, demo: tuple[Path, Path, dict[str, Any]]
+) -> None:
+    info = demo[2]
+    auth = {"Authorization": f"Bearer {info['token']}"}
+    aid, cid = info["aids"]["main"], info["cids"]["main_p2"]
+    segments = [
+        api.get(
+            "/compat/dm/seg.so", params={"oid": cid, "pid": aid, "segment_index": i}, headers=auth
+        )
+        for i in (1, 2, 3, 4)
+    ]
+    assert [len(parse_segment(s.content).elems) > 0 for s in segments[:3]] == [True] * 3
+    assert segments[3].status_code == 304
+    main = api.get("/compat/reply/main", params={"oid": aid, "mode": 3}, headers=auth).json()
+    data = main["data"]
+    assert [r["content"]["message"] for r in data["top_replies"]] == ["置顶评论：欢迎观看"]
+    assert len(data["replies"]) == 20 and not data["cursor"]["is_end"]
+    assert data["cursor"]["all_count"] == 39 and data["control"]["show_type"] == 1
+    nested = next(r for r in data["replies"] if str(r["rpid"]) == info["reply_root"])
+    assert [s["rpid"] for s in nested["replies"]] == [202, 201]
+    root = {"oid": aid, "root": info["reply_root"]}
+    sub = api.get("/compat/reply/reply", params=root, headers=auth).json()["data"]
+    assert [r["rpid"] for r in sub["replies"]] == [201, 202] and sub["page"]["count"] == 2
 
 
 def test_e2e_server_cors_origin(demo: tuple[Path, Path, dict[str, Any]], tmp_path: Path) -> None:
