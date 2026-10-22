@@ -9,7 +9,7 @@ from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
@@ -22,7 +22,7 @@ from ..compat.danmaku import encode_segment, segment_rows, segment_total
 from ..compat.lookup import lookup_data
 from ..compat.playurl import MediaMode, TrackUrl, playurl_data, proxy_url
 from ..compat.records import Archived, load_archived, page_for_oid, video_for_oid
-from ..compat.replies import latest_snapshot_page, main_data, parse_pagination
+from ..compat.replies import latest_snapshot_page, main_data, parse_pagination, reply_data
 from ..compat.subtitles import BCC_EXT, VTT_EXT, subtitle_file
 from ..compat.view import view_data, view_sources
 from ..db.models import ApiToken, MediaTrack, Page, Video
@@ -213,6 +213,27 @@ async def reply_main(
             raise not_found()
         snapshot = await snapshot_page(request, video)
         return envelope(await main_data(session, video, mode, offset, snapshot))
+
+
+@router.get("/reply/reply")
+async def reply_reply(
+    oid: int,
+    root: int,
+    request: Request,
+    _: Reader,
+    pn: Annotated[int, Query(ge=1)] = 1,
+    ps: Annotated[int, Query(ge=1, le=49)] = 10,
+) -> dict[str, Any]:
+    """F-US-9: `data` of /x/v2/reply/reply from the stored sub-replies of `root`."""
+    async with database(request).read() as session:
+        video = await video_for_oid(session, oid)
+        if video is None:
+            raise not_found()
+        snapshot = await snapshot_page(request, video)
+        data = await reply_data(session, video, root, pn, ps, snapshot)
+    if data is None:
+        raise not_found("unknown root")
+    return envelope(data)
 
 
 @router.get("/subtitle/{cid}/{lang}.json")

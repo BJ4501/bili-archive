@@ -133,3 +133,52 @@ def test_main_requires_read(compat_api: TestClient) -> None:
     assert compat_api.get("/compat/reply/main", params={"oid": AID}).status_code == 401
     resp = compat_api.get("/compat/reply/main", params={"oid": AID}, headers=bearer(ENQUEUER))
     assert resp.status_code == 403
+
+
+def sub_replies(api: TestClient, **params: Any) -> Any:
+    query = {"oid": AID, "root": HOT_ROOT, **params}
+    return api.get("/compat/reply/reply", params=query, headers=bearer())
+
+
+def test_reply_reply_pages_by_time(compat_api: TestClient, storage: Storage) -> None:
+    page = recorded_page()
+    store_recorded(compat_api)
+    write_snapshot(storage, page, timedelta(hours=1))
+    data = sub_replies(compat_api).json()["data"]
+    subs = sorted(page["replies"][1]["replies"], key=lambda s: (s["ctime"], s["rpid"]))
+    assert data["page"] == {"num": 1, "size": 10, "count": 2}
+    assert [r["rpid"] for r in data["replies"]] == [s["rpid"] for s in subs]
+    assert data["root"]["rpid"] == HOT_ROOT and data["root"]["replies"] is None
+    assert data["config"] == page["config"] and data["upper"] == {"mid": UP_MID}
+    second = sub_replies(compat_api, pn=2, ps=1).json()["data"]
+    assert second["page"] == {"num": 2, "size": 1, "count": 2}
+    assert [r["rpid"] for r in second["replies"]] == [subs[1]["rpid"]]
+    assert sub_replies(compat_api, pn=3, ps=1).json()["data"]["replies"] == []
+
+
+def test_reply_reply_oid_as_cid(compat_api: TestClient) -> None:
+    store_recorded(compat_api)
+    assert sub_replies(compat_api, oid=CID).json()["data"]["page"]["count"] == 2
+
+
+@pytest.mark.parametrize(
+    ("params", "status"),
+    [
+        ({"oid": 1}, 404),
+        ({"root": 1}, 404),
+        ({"root": 321310138512}, 404),
+        ({"pn": 0}, 422),
+        ({"ps": 50}, 422),
+    ],
+)
+def test_reply_reply_errors(compat_api: TestClient, params: dict[str, Any], status: int) -> None:
+    store_recorded(compat_api)
+    resp = sub_replies(compat_api, **params)
+    assert resp.status_code == status and resp.json()["code"] in (-404, -400)
+
+
+def test_reply_reply_requires_read(compat_api: TestClient) -> None:
+    params = {"oid": AID, "root": HOT_ROOT}
+    assert compat_api.get("/compat/reply/reply", params=params).status_code == 401
+    resp = compat_api.get("/compat/reply/reply", params=params, headers=bearer(ENQUEUER))
+    assert resp.status_code == 403

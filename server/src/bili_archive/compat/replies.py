@@ -240,3 +240,32 @@ async def main_data(
     data["replies"] = await _with_previews(session, video.aid, rows[:MAIN_PAGE_SIZE])
     data["top_replies"] = await _with_previews(session, video.aid, pinned)
     return data
+
+
+async def reply_data(
+    session: AsyncSession,
+    video: Video,
+    root: int,
+    pn: int,
+    ps: int,
+    snapshot: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """`data` of /x/v2/reply/reply: stored sub-replies of `root` by time; None if not stored."""
+    root_rows = await _fetch(session, _rows(*_scope(video.aid), Comment.rpid == root))
+    if not root_rows or root_rows[0][0].root != 0:
+        return None
+    where = (*_scope(video.aid), Comment.root == root)
+    query = _rows(*where).order_by(Comment.ctime, Comment.rpid).offset((pn - 1) * ps).limit(ps)
+    count = await session.scalar(select(func.count(Comment.rpid)).where(*where))
+    page = _page_fields(snapshot, video)
+    return {
+        "config": page["config"],
+        "control": page["control"],
+        "page": {"num": pn, "size": ps, "count": count or 0},
+        "replies": [reply_json(row) for row in await _fetch(session, query)],
+        "root": reply_json(root_rows[0]),
+        "show_bvid": False,
+        "show_text": "",
+        "show_type": 1,
+        "upper": page["upper"],
+    }
