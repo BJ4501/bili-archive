@@ -17,10 +17,12 @@ from starlette.exceptions import HTTPException
 
 from ..archive.storage import Storage
 from ..bili.bvid import is_bvid
+from ..bili.reply import ReplyMode
 from ..compat.danmaku import encode_segment, segment_rows, segment_total
 from ..compat.lookup import lookup_data
 from ..compat.playurl import MediaMode, TrackUrl, playurl_data, proxy_url
-from ..compat.records import Archived, load_archived, page_for_oid
+from ..compat.records import Archived, load_archived, page_for_oid, video_for_oid
+from ..compat.replies import latest_snapshot_page, main_data, parse_pagination
 from ..compat.subtitles import BCC_EXT, VTT_EXT, subtitle_file
 from ..compat.view import view_data, view_sources
 from ..db.models import ApiToken, MediaTrack, Page, Video
@@ -186,6 +188,31 @@ async def dm_segment(
         limit = request.app.state.settings.compat_dm_seg_limit
         rows = await segment_rows(session, page.cid, segment_index, limit)
     return Response(encode_segment(rows), media_type=PROTOBUF_TYPE)
+
+
+async def snapshot_page(request: Request, video: Video) -> dict[str, Any] | None:
+    return await asyncio.to_thread(latest_snapshot_page, storage(request), video.bvid)
+
+
+@router.get("/reply/main")
+async def reply_main(
+    oid: int,
+    request: Request,
+    _: Reader,
+    mode: ReplyMode = ReplyMode.HOT,
+    pagination_str: str | None = None,
+) -> dict[str, Any]:
+    """F-US-9: `data` of /x/v2/reply/wbi/main; mode 3 hot, mode 2 by time."""
+    try:
+        offset = parse_pagination(pagination_str, mode)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad pagination_str") from exc
+    async with database(request).read() as session:
+        video = await video_for_oid(session, oid)
+        if video is None:
+            raise not_found()
+        snapshot = await snapshot_page(request, video)
+        return envelope(await main_data(session, video, mode, offset, snapshot))
 
 
 @router.get("/subtitle/{cid}/{lang}.json")
