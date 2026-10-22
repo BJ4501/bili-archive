@@ -5,6 +5,9 @@ const backend = process.env.BACKEND_URL ?? 'http://127.0.0.1:8686'
 
 export default defineConfig({
   plugins: [vue()],
+  build: {
+    chunkSizeWarningLimit: 1000,
+  },
   server: {
     proxy: {
       '/api': backend,

@@ -243,7 +243,7 @@ class Seeder:
                         "P1 正片",
                         4,
                         False,
-                        [(32, AVC, s.avc), (64, HEVC, s.hevc)],
+                        [(16, AVC, s.avc_alt), (32, AVC, s.avc), (64, HEVC, s.hevc)],
                         s.audio,
                     ),
                     (

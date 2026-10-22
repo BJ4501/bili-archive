@@ -578,3 +578,230 @@ h2 {
     flex-wrap: wrap;
   }
 }
+
+.player-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.player {
+  position: relative;
+  background: #000;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.player-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 70vh;
+  background: #000;
+}
+
+.player.fullscreen {
+  border-radius: 0;
+}
+
+.player.fullscreen .player-video {
+  height: calc(100vh - 2.75rem);
+  max-height: none;
+  aspect-ratio: auto;
+}
+
+.danmaku-layer {
+  position: absolute;
+  inset: 0 0 2.75rem;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.danmaku-area {
+  position: relative;
+  overflow: hidden;
+}
+
+.dm {
+  position: absolute;
+  left: 0;
+  white-space: pre;
+  line-height: 1.25;
+  text-shadow:
+    1px 0 1px #000,
+    -1px 0 1px #000,
+    0 1px 1px #000,
+    0 -1px 1px #000;
+  will-change: transform;
+}
+
+.dm-top,
+.dm-bottom {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.player-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.5rem;
+  background: #111;
+  color: #eee;
+}
+
+.player-controls select,
+.player-controls button:not(.primary, .link-button) {
+  background: #222;
+  color: #eee;
+  border-color: #444;
+}
+
+.player-controls button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.player-time {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+}
+
+.player-seek {
+  flex: 1 1 160px;
+}
+
+.player-volume {
+  width: 80px;
+}
+
+.player-info {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.danmaku-settings {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 3.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 260px;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  background: rgb(20 20 20 / 0.92);
+  color: #eee;
+  font-size: 0.85rem;
+}
+
+.danmaku-settings .field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.danmaku-settings textarea {
+  font: inherit;
+  resize: vertical;
+}
+
+.danmaku-settings .kinds {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid #444;
+  border-radius: var(--radius);
+}
+
+.comments-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1rem;
+}
+
+.comments-head h2 {
+  margin: 0;
+}
+
+.sort-buttons {
+  display: flex;
+  gap: 0.3rem;
+  margin-left: auto;
+}
+
+.sort-buttons button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.comment-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.comment {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--border);
+  color: var(--muted);
+}
+
+.comment-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.comment-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.uname {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.comment-content {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-pictures {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.emote {
+  color: var(--accent);
+}
+
+.comment-foot {
+  font-size: 0.8rem;
+}
+
+.load-more {
+  margin-top: 0.75rem;
+}

@@ -133,3 +133,64 @@ export interface Stats {
   storage: { media_bytes: number }
   library: Record<string, unknown>
 }
+
+export interface DanmakuItem {
+  dmid: string
+  progress_ms: number
+  mode: number
+  fontsize: number
+  color: number
+  ctime: number | null
+  mid_hash: string | null
+  content: string
+  pool: number
+  weight: number
+  attr: number
+}
+
+export interface DanmakuWindow {
+  cid: string
+  count: number
+  items: DanmakuItem[]
+}
+
+export interface Subtitle {
+  lang: string
+  url: string
+}
+
+export type CommentSort = 'hot' | 'time'
+
+export interface CommentPicture {
+  src: string | null
+  width: number | null
+  height: number | null
+}
+
+export interface CommentItem {
+  rpid: string
+  mid: string | null
+  uname: string
+  face_url: string | null
+  content: string
+  emotes: Record<string, string>
+  pictures: CommentPicture[]
+  like: number
+  ctime: number | null
+  reply_count: number
+  top: boolean
+  up_like: boolean
+  up_reply: boolean
+}
+
+export interface CommentPage {
+  aid: string
+  bvid: string
+  sort: CommentSort
+  total: number | null
+  stored: number
+  partial: boolean
+  fetched_at: string | null
+  items: CommentItem[]
+  next_cursor: string | null
+}

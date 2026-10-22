@@ -63,6 +63,10 @@ def test_seeded_track_range(api: TestClient, demo: tuple[Path, Path, dict[str, A
     assert response.headers["content-range"].endswith(f"/{track['size']}")
     mpd = api.get(f"/api/pages/{info['cids']['main_p1']}/manifest.mpd")
     assert mpd.status_code == 200 and "hvc1" in mpd.text
+    subtitles = api.get(f"/api/pages/{info['cids']['main_p1']}/subtitles").json()
+    assert [s["lang"] for s in subtitles] == ["zh-CN"]
+    vtt = api.get(subtitles[0]["url"])
+    assert vtt.headers["content-type"].startswith("text/vtt") and "第一句字幕" in vtt.text
 
 
 def test_seeded_danmaku_comments_ops(

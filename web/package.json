@@ -14,6 +14,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "dashjs": "^5.2.1",
     "vue": "^3.5.44",
     "vue-router": "^5.4.0"
   },

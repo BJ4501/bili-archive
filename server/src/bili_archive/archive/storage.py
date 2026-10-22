@@ -55,8 +55,11 @@ class Storage:
     def tracks_json_path(self, bvid: str, page_no: int, cid: int) -> Path:
         return self.media_dir(bvid, page_no, cid) / "tracks.json"
 
+    def subtitle_dir(self, bvid: str) -> Path:
+        return self.video_dir(bvid) / "subtitles"
+
     def subtitle_path(self, bvid: str, cid: int, lang: str, ext: str) -> Path:
-        return self.video_dir(bvid) / "subtitles" / f"{cid}.{lang}.{ext}"
+        return self.subtitle_dir(bvid) / f"{cid}.{lang}.{ext}"
 
     def danmaku_dir(self, bvid: str, cid: int) -> Path:
         return self.video_dir(bvid) / "danmaku" / str(cid)

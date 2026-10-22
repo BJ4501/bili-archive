@@ -7,6 +7,7 @@ import respx
 from fastapi.testclient import TestClient
 
 from bili_archive.app import create_app
+from bili_archive.archive.storage import Storage
 from bili_archive.comments.service import CommentFlag, comment_row, upsert_users
 from bili_archive.config import Settings
 from bili_archive.danmaku.records import from_segment, from_xml
@@ -102,3 +103,34 @@ def test_comments_hot_and_time(api: TestClient) -> None:
     assert [i["rpid"] for i in by_time["items"][:3]] == ["1", "3", "2"]
     assert api.get(f"/api/videos/{BVID}/comments", params={"cursor": "x"}).status_code == 422
     assert api.get("/api/videos/BV1GJ411x7h7/comments").status_code == 404
+
+
+def test_subtitles_list_and_file(api: TestClient, settings: Settings) -> None:
+    assert api.get(f"/api/pages/{CID}/subtitles").json() == []
+    storage = Storage(settings.data_dir)
+    for lang, ext in (("zh-CN", "vtt"), ("en", "vtt"), ("zh-CN", "bcc.json")):
+        path = storage.subtitle_path(BVID, CID, lang, ext)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("WEBVTT\n\n1\n00:00:00.000 --> 00:00:01.000\n<b>hi</b>\n")
+    storage.subtitle_path(BVID, CID + 1, "ja", "vtt").write_text("WEBVTT\n")
+    (storage.subtitle_dir(BVID) / f"{CID}.a.b.vtt").write_text("WEBVTT\n")
+
+    listed = api.get(f"/api/pages/{CID}/subtitles").json()
+    assert listed == [
+        {"lang": "en", "url": f"/api/pages/{CID}/subtitles/en.vtt"},
+        {"lang": "zh-CN", "url": f"/api/pages/{CID}/subtitles/zh-CN.vtt"},
+    ]
+    vtt = api.get(listed[1]["url"])
+    assert vtt.status_code == 200 and vtt.headers["content-type"].startswith("text/vtt")
+    assert vtt.text.startswith("WEBVTT")
+    assert api.get(f"/api/pages/{CID}/subtitles/ja.vtt").status_code == 404
+    assert api.get(f"/api/pages/{CID}/subtitles/a.b.vtt").status_code == 422
+    assert api.get(f"/api/pages/{CID}/subtitles/..%2F..%2Fx.vtt").status_code in (404, 422)
+    assert api.get("/api/pages/1/subtitles").status_code == 404
+    assert api.get("/api/pages/1/subtitles/en.vtt").status_code == 404
+
+
+def test_subtitles_require_session(seeded: Database, settings: Settings) -> None:
+    with TestClient(create_app(settings.model_copy(update={"admin_password": PASSWORD}))) as client:
+        assert client.get(f"/api/pages/{CID}/subtitles").status_code == 401
+        assert client.get(f"/api/pages/{CID}/subtitles/en.vtt").status_code == 401
