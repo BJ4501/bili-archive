@@ -4,6 +4,7 @@ Bearer `us:read` (`us:enqueue` for enqueue), admin session also accepted (§5.3)
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response, status
@@ -15,10 +16,12 @@ from starlette.exceptions import HTTPException
 from ..archive.storage import Storage
 from ..bili.bvid import is_bvid
 from ..compat.lookup import lookup_data
+from ..compat.playurl import MediaMode, TrackUrl, playurl_data, proxy_url
 from ..compat.records import Archived, load_archived
 from ..compat.view import view_data, view_sources
-from ..db.models import ApiToken
-from ..tokens import SCOPE_READ, SCOPES
+from ..db.models import ApiToken, MediaTrack
+from ..settings_store import effective_runtime
+from ..tokens import SCOPE_READ, SCOPES, UrlSigner
 from .deps import database, require_scope, scoped_token
 
 ERROR_CODES = {400: -400, 401: -101, 403: -403, 404: -404, 422: -400}
@@ -110,3 +113,43 @@ async def view(bvid: str, request: Request, _: Reader) -> dict[str, Any]:
     async with database(request).read() as session:
         sources = await view_sources(session, archived)
     return envelope(view_data(archived, sources))
+
+
+async def track_urls(request: Request, mode: MediaMode, token: ApiToken | None) -> TrackUrl:
+    """proxy: placeholder URLs fetched by the script (F-US-6); direct: signed /media/track URLs
+    bound to the calling token (§5.3)."""
+    if mode is MediaMode.PROXY:
+        return proxy_url
+    if token is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "direct mode needs a Bearer token")
+    runtime = await effective_runtime(database(request), request.app.state.settings)
+    base_url = runtime.public_base_url or str(request.base_url).rstrip("/")
+    signer: UrlSigner = request.app.state.url_signer
+    now = datetime.now(UTC)
+
+    def signed(track: MediaTrack) -> str:
+        return signer.url(base_url, f"/media/track/{track.id}", token.id, now)
+
+    return signed
+
+
+@router.get("/playurl")
+async def playurl(
+    bvid: str,
+    cid: int,
+    request: Request,
+    token: Reader,
+    qn: int | None = None,
+    mode: MediaMode = MediaMode.PROXY,
+) -> dict[str, Any]:
+    """F-US-5: `data` of /x/player/wbi/playurl with only local qualities; no `durl`."""
+    archived = await archived_or_404(request, bvid)
+    page = archived.page(cid)
+    if page is None:
+        raise not_found("unknown cid")
+    url_for = await track_urls(request, mode, token)
+    runtime = await effective_runtime(database(request), request.app.state.settings)
+    data = playurl_data(archived, page, qn, url_for, list(runtime.codec_preference))
+    if data is None:
+        raise not_found("no local tracks")
+    return envelope(data)
