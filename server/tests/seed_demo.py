@@ -55,6 +55,7 @@ from bili_archive.tokens import SCOPE_ENQUEUE, SCOPE_READ, hash_token
 
 from .media_fixtures import FRAG, MediaSet, build_media, ffmpeg
 
+FIXTURES = Path(__file__).parent / "fixtures" / "bili"
 DEMO_SECRET = "e2e-demo-secret-key-0123456789abcdef"
 DEMO_PASSWORD = "demo-admin-pass"
 DEMO_TOKEN = "ba_demo-script-token"
@@ -132,6 +133,32 @@ def build_sources(root: Path) -> Sources:
     )
 
 
+def view_data(
+    aid: int, bvid: str, owner: int, title: str, desc: str, pages: list[tuple[Any, ...]]
+) -> dict[str, Any]:
+    """A complete view `data` based on the recorded fixture, for /compat/view."""
+    data = json.loads((FIXTURES / "view.json").read_text())["data"]
+    live = [p for p in pages if not p[4]]
+    recorded_page = data["pages"][0]
+    data.update(
+        aid=aid,
+        bvid=bvid,
+        title=title,
+        desc=desc,
+        videos=len(live),
+        cid=live[0][0],
+        duration=sum(p[3] for p in live),
+        owner={**data["owner"], "mid": owner, "name": "演示UP主"},
+        stat={**data["stat"], "aid": aid},
+        honor_reply={"honor": [{**h, "aid": aid} for h in data["honor_reply"]["honor"]]},
+        pages=[
+            {**recorded_page, "cid": cid, "page": page_no, "part": part, "duration": seconds}
+            for cid, page_no, part, seconds, *_ in live
+        ],
+    )
+    return data
+
+
 class Seeder:
     def __init__(self, db: Database, storage: Storage, sources: Sources) -> None:
         self.db = db
@@ -170,10 +197,16 @@ class Seeder:
         return self.storage.relative(path)
 
     def _revision(
-        self, aid: int, bvid: str, title: str, desc: str, age: timedelta
+        self,
+        aid: int,
+        bvid: str,
+        title: str,
+        desc: str,
+        age: timedelta,
+        view: dict[str, Any] | None = None,
     ) -> VideoRevision:
         captured_at = NOW - age
-        raw = {"source": "view", "bvid": bvid, "title": title}
+        raw = {"source": "view", "data": view} if view else {"source": "view", "bvid": bvid}
         path = self.storage.revision_path(bvid, captured_at)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(raw, ensure_ascii=False))
@@ -257,6 +290,7 @@ class Seeder:
                     ),
                 ],
                 "folders": [(FOLDER_DEFAULT, 1, None), (FOLDER_STUDY, 4, None)],
+                "view": True,
             },
             {
                 "aid": AID_DELETED,
@@ -318,7 +352,14 @@ class Seeder:
                 )
             )
             await session.flush()
-            session.add_all(self._revision(aid, bvid, *r) for r in spec["revisions"])
+            *older, latest = spec["revisions"]
+            view = (
+                view_data(aid, bvid, spec["owner"], *latest[:2], pages)
+                if spec.get("view")
+                else None
+            )
+            session.add_all(self._revision(aid, bvid, *r) for r in older)
+            session.add(self._revision(aid, bvid, *latest, view=view))
             for cid, page_no, title, seconds, removed, videos, audio in pages:
                 session.add(
                     Page(

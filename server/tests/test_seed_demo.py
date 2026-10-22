@@ -91,6 +91,21 @@ def test_seeded_danmaku_comments_ops(
     assert len(folders) == 2 and not any(f["monitored"] for f in folders)
 
 
+def test_seeded_compat(api: TestClient, demo: tuple[Path, Path, dict[str, Any]]) -> None:
+    info = demo[2]
+    auth = {"Authorization": f"Bearer {info['token']}"}
+    bvid, cid = info["videos"]["main"], int(info["cids"]["main_p1"])
+    lookup = api.get("/compat/lookup", params={"bvid": bvid}, headers=auth).json()["data"]
+    page = next(p for p in lookup["pages"] if p["cid"] == cid)
+    assert page["has_media"] and page["subtitles"] == [{"lan": "zh-CN", "lan_doc": "中文（中国）"}]
+    view = api.get("/compat/view", params={"bvid": bvid}, headers=auth).json()["data"]
+    assert view["title"] == lookup["title"] and view["owner"]["name"] == "演示UP主"
+    assert [p["cid"] for p in view["pages"]] == [cid, int(info["cids"]["main_p2"])]
+    assert view["honor_reply"]["honor"][0]["aid"] == lookup["aid"]
+    playurl = api.get("/compat/playurl", params={"bvid": bvid, "cid": cid}, headers=auth)
+    assert playurl.json()["data"]["accept_quality"] == [64, 32, 16]
+
+
 def test_seed_refuses_existing_db(demo: tuple[Path, Path, dict[str, Any]]) -> None:
     with pytest.raises(SystemExit):
         asyncio.run(seed(demo[0], demo[1]))
