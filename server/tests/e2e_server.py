@@ -1,7 +1,7 @@
 """Backend for the Web UI e2e tests: no scheduler, and every outbound request fails loudly.
 
 python -m tests.e2e_server --port 18686 --config <dir> --data <dir> [--web-dist <dir>]
-    [--cors-origin https://www.bilibili.com ...]
+    [--cors-origin https://www.bilibili.com ...] [--userscript <path>]
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ def build_app(
     data_dir: Path,
     web_dist: Path | None,
     cors_origins: list[str] | None = None,
+    userscript: Path | None = None,
 ) -> FastAPI:
     settings = Settings(
         app_secret_key=os.environ.get("APP_SECRET_KEY") or DEMO_SECRET,
@@ -48,6 +49,7 @@ def build_app(
         data_dir=data_dir,
         web_dist_dir=web_dist,
         cors_origins=cors_origins or [],
+        userscript_path=userscript,
         webhook_url="",
     )
     return create_app(
@@ -65,8 +67,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--web-dist", type=Path, default=DEFAULT_WEB_DIST)
     parser.add_argument("--cors-origin", action="append", default=[], dest="cors_origins")
+    parser.add_argument("--userscript", type=Path, default=None)
     args = parser.parse_args(argv)
-    app = build_app(args.config, args.data, args.web_dist, args.cors_origins)
+    app = build_app(args.config, args.data, args.web_dist, args.cors_origins, args.userscript)
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 

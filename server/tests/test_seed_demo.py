@@ -157,3 +157,12 @@ def test_refusing_transport() -> None:
         pytest.raises(OutboundRequestError),
     ):
         client.get("https://api.bilibili.com/x/web-interface/nav")
+
+
+def test_e2e_server_userscript(demo: tuple[Path, Path, dict[str, Any]], tmp_path: Path) -> None:
+    config, data, _ = demo
+    script = tmp_path / "bili-archive.user.js"
+    script.write_text("// ==UserScript==\n// @updateURL __BA_BASE_URL__/u.js\n// ==/UserScript==\n")
+    with TestClient(build_app(config, data, tmp_path / "no-dist", userscript=script)) as client:
+        resp = client.get("/userscript/bili-archive.user.js")
+    assert resp.status_code == 200 and "http://testserver/u.js" in resp.text
