@@ -3,7 +3,7 @@ import type { Config } from '../src/sandbox/config'
 import { SandboxState } from '../src/sandbox/state'
 
 const TOKEN = 'ba_very-secret-token'
-const config: Config = { baseUrl: 'http://nas:8686', token: TOKEN, mode: 'proxy', takeover: 'auto', workerHook: true }
+const config: Config = { baseUrl: 'http://nas:8686', token: TOKEN, mode: 'proxy', takeover: 'auto', workerHook: true, chunkMB: 2 }
 let buildDiagnostics: typeof import('../src/sandbox/diagnostics').buildDiagnostics
 
 beforeAll(async () => {

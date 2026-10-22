@@ -32,6 +32,8 @@ export function openSettings(root: ShadowRoot, current: Config, save: (config: C
   takeover.value = current.takeover
   const workerHook = h('input', { type: 'checkbox', name: 'workerHook' })
   workerHook.checked = current.workerHook
+  const chunkMB = h('input', { type: 'text', name: 'chunkMB', inputmode: 'numeric' })
+  chunkMB.value = String(current.chunkMB)
   const msg = h('p', { class: 'msg', role: 'status' })
   const saveButton = h('button', { type: 'submit' }, '保存')
   const closeButton = h('button', { type: 'button' }, '关闭')
@@ -46,6 +48,7 @@ export function openSettings(root: ShadowRoot, current: Config, save: (config: C
     h('label', {}, '媒体模式', mode),
     h('label', {}, '接管', takeover),
     h('label', { class: 'inline' }, workerHook, 'Worker hook（拦截 Worker 内的分段请求）'),
+    h('label', {}, '代拉分块（MB，proxy 模式）', chunkMB),
     h('p', { class: 'hint' }, USER_SCRIPTS_HINT),
     msg,
     h('div', { class: 'actions' }, closeButton, saveButton),
@@ -60,6 +63,7 @@ export function openSettings(root: ShadowRoot, current: Config, save: (config: C
       mode: mode.value,
       takeover: takeover.value,
       workerHook: workerHook.checked,
+      chunkMB: chunkMB.value,
     })
     token.value = ''
     if (!result.ok) {

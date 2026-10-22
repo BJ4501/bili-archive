@@ -18,6 +18,7 @@ const configured: Config = {
   mode: 'proxy',
   takeover: 'auto',
   workerHook: true,
+  chunkMB: 2,
 }
 const form = (extra: Partial<ConfigForm> = {}): ConfigForm => ({
   baseUrl: 'https://nas.example/',
@@ -26,6 +27,7 @@ const form = (extra: Partial<ConfigForm> = {}): ConfigForm => ({
   mode: 'proxy',
   takeover: 'auto',
   workerHook: true,
+  chunkMB: '2',
   ...extra,
 })
 
@@ -52,17 +54,20 @@ describe('parseConfig / serializeConfig', () => {
   it('fills defaults for missing or broken storage', () => {
     expect(parseConfig(undefined)).toEqual(DEFAULT_CONFIG)
     expect(parseConfig('garbage')).toEqual(DEFAULT_CONFIG)
-    expect(parseConfig({ mode: 'weird', takeover: 1, workerHook: 'yes', baseUrl: 'ftp://x' })).toEqual(DEFAULT_CONFIG)
+    expect(parseConfig({ mode: 'weird', takeover: 1, workerHook: 'yes', baseUrl: 'ftp://x', chunkMB: 0.5 })).toEqual(DEFAULT_CONFIG)
+    expect(parseConfig({ chunkMB: 17 }).chunkMB).toBe(2)
+    expect(parseConfig({ chunkMB: 4 }).chunkMB).toBe(4)
   })
 
   it('round-trips through storage', () => {
-    const stored = serializeConfig({ ...configured, mode: 'direct', takeover: 'off', workerHook: false })
-    expect(stored).toEqual({ v: 1, ...configured, mode: 'direct', takeover: 'off', workerHook: false })
+    const stored = serializeConfig({ ...configured, mode: 'direct', takeover: 'off', workerHook: false, chunkMB: 4 })
+    expect(stored).toEqual({ v: 1, ...configured, mode: 'direct', takeover: 'off', workerHook: false, chunkMB: 4 })
     expect(parseConfig(JSON.parse(JSON.stringify(stored)))).toEqual({
       ...configured,
       mode: 'direct',
       takeover: 'off',
       workerHook: false,
+      chunkMB: 4,
     })
   })
 
@@ -85,7 +90,7 @@ describe('state helpers', () => {
 
   it('never exposes the token publicly', () => {
     const pub = publicConfig(configured)
-    expect(pub).toEqual({ baseUrl: configured.baseUrl, tokenSet: true, mode: 'proxy', takeover: 'auto', workerHook: true })
+    expect(pub).toEqual({ baseUrl: configured.baseUrl, tokenSet: true, mode: 'proxy', takeover: 'auto', workerHook: true, chunkMB: 2 })
     expect(JSON.stringify(pub)).not.toContain(configured.token)
   })
 })
@@ -105,10 +110,10 @@ describe('applyForm', () => {
   })
 
   it('applies the mode and switches', () => {
-    const result = applyForm(DEFAULT_CONFIG, form({ mode: 'direct', takeover: 'off', workerHook: false, token: 'x' }))
+    const result = applyForm(DEFAULT_CONFIG, form({ mode: 'direct', takeover: 'off', workerHook: false, token: 'x', chunkMB: ' 4 ' }))
     expect(result).toEqual({
       ok: true,
-      config: { baseUrl: 'https://nas.example', token: 'x', mode: 'direct', takeover: 'off', workerHook: false },
+      config: { baseUrl: 'https://nas.example', token: 'x', mode: 'direct', takeover: 'off', workerHook: false, chunkMB: 4 },
     })
   })
 
@@ -117,6 +122,10 @@ describe('applyForm', () => {
     [{ mode: 'cdn' }, '媒体模式'],
     [{ takeover: 'maybe' }, '接管开关'],
     [{ token: 'a b' }, 'Token'],
+    [{ chunkMB: '0' }, '代拉分块'],
+    [{ chunkMB: '1.5' }, '代拉分块'],
+    [{ chunkMB: '' }, '代拉分块'],
+    [{ chunkMB: '32' }, '代拉分块'],
   ])('rejects %o', (extra, message) => {
     const result = applyForm(configured, form(extra))
     expect(result.ok).toBe(false)

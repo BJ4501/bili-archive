@@ -9,6 +9,7 @@ export interface ScriptConfig {
   mode: 'proxy' | 'direct'
   takeover: 'auto' | 'off'
   workerHook: boolean
+  chunkMB: number
 }
 
 export interface OpenOptions {
@@ -33,6 +34,7 @@ export class Userscript {
       mode: 'proxy',
       takeover: 'auto',
       workerHook: true,
+      chunkMB: 2,
       ...config,
     })
   }

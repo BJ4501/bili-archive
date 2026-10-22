@@ -103,6 +103,11 @@ test('settings panel saves the config to GM storage and never shows the token', 
   await panel.getByLabel('API Token').fill(seed.token)
   await panel.getByLabel('媒体模式').selectOption('direct')
   await panel.getByLabel('Worker hook').uncheck()
+  await panel.getByLabel('代拉分块').fill('0')
+  await panel.getByRole('button', { name: '保存' }).click()
+  await expect(panel.locator('.msg')).toContainText('代拉分块')
+  await panel.getByLabel('API Token').fill(seed.token)
+  await panel.getByLabel('代拉分块').fill('4')
   await panel.getByRole('button', { name: '保存' }).click()
   await expect(panel.locator('.msg')).toHaveText('已保存，刷新页面后生效。')
   await expect(panel.getByLabel('API Token')).toHaveValue('')
@@ -114,6 +119,7 @@ test('settings panel saves the config to GM storage and never shows the token', 
     mode: 'direct',
     takeover: 'auto',
     workerHook: false,
+    chunkMB: 4,
   })
   expect(await findTokenLeaks(page, seed.token)).toEqual([])
 
@@ -124,6 +130,7 @@ test('settings panel saves the config to GM storage and never shows the token', 
   await expect(reopened.getByLabel('NAS 服务地址')).toHaveValue(NAS)
   await expect(reopened.getByLabel('API Token')).toHaveValue('')
   await expect(reopened.getByLabel('媒体模式')).toHaveValue('direct')
+  await expect(reopened.getByLabel('代拉分块')).toHaveValue('4')
   await reopened.getByLabel('清除已保存的 Token').check()
   await reopened.getByRole('button', { name: '保存' }).click()
   await expect(reopened.locator('.msg')).toHaveText('已保存，刷新页面后生效。')
