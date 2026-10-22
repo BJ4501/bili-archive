@@ -6,6 +6,7 @@ import { isActive } from './config'
 import { startHost, type Handlers } from './host'
 import { injectPage } from './inject'
 import { LookupCache } from './lookup'
+import { registerMenu } from './menu'
 import { NasClient } from './nas'
 import { SandboxState } from './state'
 import { loadConfig } from './store'
@@ -54,7 +55,7 @@ function main(): void {
     })
   }
   const ui = startUi(state, config)
-  GM_registerMenuCommand('设置', ui.settings)
+  registerMenu(state, config, ui)
 }
 
 main()
