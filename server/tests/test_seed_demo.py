@@ -106,6 +106,18 @@ def test_seeded_compat(api: TestClient, demo: tuple[Path, Path, dict[str, Any]])
     assert playurl.json()["data"]["accept_quality"] == [64, 32, 16]
 
 
+def test_e2e_server_cors_origin(demo: tuple[Path, Path, dict[str, Any]], tmp_path: Path) -> None:
+    config, data, _ = demo
+    origin = "https://www.bilibili.com"
+    app = build_app(config, data, tmp_path / "no-dist", [origin])
+    with TestClient(app) as client:
+        resp = client.options(
+            "/compat/lookup",
+            headers={"Origin": origin, "Access-Control-Request-Method": "GET"},
+        )
+    assert resp.headers["access-control-allow-origin"] == origin
+
+
 def test_seed_refuses_existing_db(demo: tuple[Path, Path, dict[str, Any]]) -> None:
     with pytest.raises(SystemExit):
         asyncio.run(seed(demo[0], demo[1]))

@@ -1,6 +1,7 @@
 """Backend for the Web UI e2e tests: no scheduler, and every outbound request fails loudly.
 
 python -m tests.e2e_server --port 18686 --config <dir> --data <dir> [--web-dist <dir>]
+    [--cors-origin https://www.bilibili.com ...]
 """
 
 from __future__ import annotations
@@ -34,14 +35,19 @@ def refusing_transport() -> httpx.MockTransport:
     return httpx.MockTransport(_refuse)
 
 
-def build_app(config_dir: Path, data_dir: Path, web_dist: Path | None) -> FastAPI:
+def build_app(
+    config_dir: Path,
+    data_dir: Path,
+    web_dist: Path | None,
+    cors_origins: list[str] | None = None,
+) -> FastAPI:
     settings = Settings(
         app_secret_key=os.environ.get("APP_SECRET_KEY") or DEMO_SECRET,
         admin_password=os.environ.get("ADMIN_PASSWORD") or DEMO_PASSWORD,
         config_dir=config_dir,
         data_dir=data_dir,
         web_dist_dir=web_dist,
-        cors_origins=[],
+        cors_origins=cors_origins or [],
         webhook_url="",
     )
     return create_app(
@@ -58,8 +64,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--web-dist", type=Path, default=DEFAULT_WEB_DIST)
+    parser.add_argument("--cors-origin", action="append", default=[], dest="cors_origins")
     args = parser.parse_args(argv)
-    app = build_app(args.config, args.data, args.web_dist)
+    app = build_app(args.config, args.data, args.web_dist, args.cors_origins)
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 
