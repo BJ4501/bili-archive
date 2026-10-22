@@ -31,6 +31,21 @@ const evt = (type: string, data: unknown) => ({ ns: NS, chan: CHAN, dir: 'evt', 
 describe('isRequest', () => {
   it('accepts a whitelisted op with valid args', () => {
     expect(isRequest(req(), CHAN)).toBe(true)
+    expect(isRequest(req({ op: 'track', args: { id: 7, range: 'bytes=0-1048575' } }), CHAN)).toBe(true)
+    expect(isRequest(req({ op: 'track', args: { id: 7, range: 'bytes=100-' } }), CHAN)).toBe(true)
+    expect(isRequest(req({ op: 'track', args: { id: 7, range: null } }), CHAN)).toBe(true)
+  })
+
+  it.each([
+    { id: 0, range: null },
+    { id: '7', range: null },
+    { id: 7 },
+    { id: 7, range: 'bytes=-500' },
+    { id: 7, range: 'bytes=0-1, 5-9' },
+    { id: 7, range: 'bytes=0-1\r\nAuthorization: x' },
+    { id: 7, range: null, url: 'https://evil.example/' },
+  ])('rejects track args %o', (args) => {
+    expect(isRequest(req({ op: 'track', args }), CHAN)).toBe(false)
   })
 
   it.each([

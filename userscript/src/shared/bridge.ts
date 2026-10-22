@@ -9,8 +9,16 @@ export const MAX_ERRORS = 20
 const MAX_TEXT = 300
 const MAX_OBSERVED = 20
 
+export interface PageArgs {
+  chan: string
+  active: boolean
+  workerHook: boolean
+  version: string
+}
+
 export interface OpArgs {
   lookup: { bvid: string }
+  track: { id: number; range: string | null }
 }
 export type Op = keyof OpArgs
 
@@ -78,9 +86,18 @@ const isCount = (value: unknown): value is number =>
 const isShortText = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= MAX_TEXT
 
+const RANGE = /^bytes=\d{1,15}-(?:\d{1,15})?$/
+const hasKeys = (value: Record<string, unknown>, keys: string[]): boolean =>
+  Object.keys(value).sort().join() === [...keys].sort().join()
+
 const ARGS: { [O in Op]: Guard<OpArgs[O]> } = {
-  lookup: (args): args is OpArgs['lookup'] =>
-    isObject(args) && Object.keys(args).length === 1 && isBvid(args.bvid),
+  lookup: (args): args is OpArgs['lookup'] => isObject(args) && hasKeys(args, ['bvid']) && isBvid(args.bvid),
+  track: (args): args is OpArgs['track'] =>
+    isObject(args) &&
+    hasKeys(args, ['id', 'range']) &&
+    isCount(args.id) &&
+    args.id > 0 &&
+    (args.range === null || (typeof args.range === 'string' && RANGE.test(args.range))),
 }
 
 function isEnvelope(value: unknown, chan: string, dir: string): value is Record<string, unknown> {
