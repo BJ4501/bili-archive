@@ -10,6 +10,7 @@ from bili_archive.db import Database
 from bili_archive.migrate import migrate
 
 from .bili_fixtures import install_defaults
+from .compat_fixtures import compat_api, compat_db  # noqa: F401
 from .media_fixtures import MediaSet, build_media
 
 TEST_SECRET = "test-secret-key-0123456789abcdef"

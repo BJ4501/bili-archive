@@ -1,0 +1,102 @@
+"""Userscript compatibility API (PRD §5.2): bilibili-shaped `{code, message, ttl, data}`,
+Bearer `us:read` (`us:enqueue` for enqueue), admin session also accepted (§5.3)."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+from starlette.exceptions import HTTPException
+
+from ..archive.storage import Storage
+from ..bili.bvid import is_bvid
+from ..compat.lookup import lookup_data
+from ..compat.records import Archived, load_archived
+from ..db.models import ApiToken
+from ..tokens import SCOPE_READ, SCOPES
+from .deps import database, require_scope, scoped_token
+
+ERROR_CODES = {400: -400, 401: -101, 403: -403, 404: -404, 422: -400}
+
+
+def envelope(data: Any, code: int = 0, message: str = "0") -> dict[str, Any]:
+    return {"code": code, "message": message, "ttl": 1, "data": data}
+
+
+def error_response(
+    status_code: int, message: str, headers: Mapping[str, str] | None = None
+) -> JSONResponse:
+    code = ERROR_CODES.get(status_code, -500)
+    return JSONResponse(
+        envelope(None, code, message), status_code=status_code, headers=dict(headers or {})
+    )
+
+
+class CompatRoute(APIRoute):
+    """Errors raised by dependencies or handlers keep their HTTP status but use the envelope."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        handler = super().get_route_handler()
+
+        async def guarded(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except HTTPException as exc:
+                return error_response(exc.status_code, str(exc.detail), exc.headers)
+            except RequestValidationError:
+                return error_response(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid request")
+
+        return guarded
+
+
+def compat_scope(scope: str) -> Callable[[Request], Awaitable[ApiToken | None]]:
+    """401 without a usable credential; 403 for a valid token lacking `scope`."""
+    base = require_scope(scope)
+
+    async def dependency(request: Request) -> ApiToken | None:
+        try:
+            return await base(request)
+        except HTTPException as exc:
+            for other in SCOPES - {scope}:
+                if await scoped_token(request, other):
+                    raise HTTPException(status.HTTP_403_FORBIDDEN, f"{scope} required") from exc
+            raise
+
+    return dependency
+
+
+router = APIRouter(prefix="/compat", route_class=CompatRoute)
+Reader = Annotated[ApiToken | None, Depends(compat_scope(SCOPE_READ))]
+
+
+def not_found(what: str = "not archived") -> HTTPException:
+    return HTTPException(status.HTTP_404_NOT_FOUND, what)
+
+
+def checked_bvid(bvid: str) -> str:
+    if not is_bvid(bvid):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "invalid bvid")
+    return bvid
+
+
+def storage(request: Request) -> Storage:
+    return Storage(request.app.state.settings.data_dir)
+
+
+async def archived_or_404(request: Request, bvid: str) -> Archived:
+    async with database(request).read() as session:
+        archived = await load_archived(session, checked_bvid(bvid))
+    if archived is None:
+        raise not_found()
+    return archived
+
+
+@router.get("/lookup")
+async def lookup(bvid: str, request: Request, _: Reader) -> dict[str, Any]:
+    """F-US-3: archived pages, local qualities and subtitles; 404 when not archived."""
+    archived = await archived_or_404(request, bvid)
+    return envelope(lookup_data(archived, storage(request)))
