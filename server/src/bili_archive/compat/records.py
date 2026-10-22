@@ -56,3 +56,25 @@ async def load_archived(session: AsyncSession, bvid: str) -> Archived | None:
 
 def qualities(tracks: list[MediaTrack]) -> list[int]:
     return sorted({t.bili_id for t in tracks}, reverse=True)
+
+
+async def video_for_oid(session: AsyncSession, oid: int) -> Video | None:
+    """`reply/*` oid (PRD §5.2): an aid, also accepted as a cid of the video."""
+    if video := await session.get(Video, oid):
+        return video
+    page = await session.get(Page, oid)
+    return await session.get(Video, page.aid) if page else None
+
+
+async def page_for_oid(session: AsyncSession, oid: int, pid: int | None = None) -> Page | None:
+    """`dm/seg.so` oid (PRD §5.2): a cid (with `pid`=aid when given), also accepted as an aid
+    meaning its first live page."""
+    page = await session.get(Page, oid)
+    if page is not None:
+        return page if pid in (None, page.aid) else None
+    return await session.scalar(
+        select(Page)
+        .where(Page.aid == oid, Page.removed_at.is_(None))
+        .order_by(Page.page_no, Page.cid)
+        .limit(1)
+    )
