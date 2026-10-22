@@ -37,7 +37,13 @@ from bili_archive.download.streams import (
     rank_urls,
     url_deadline,
 )
-from bili_archive.download.subtitles import bcc_to_vtt, safe_lang, vtt_timestamp
+from bili_archive.download.subtitles import (
+    bcc_to_vtt,
+    parse_vtt_timestamp,
+    safe_lang,
+    vtt_timestamp,
+    vtt_to_bcc,
+)
 from bili_archive.tokens import UrlSigner, hash_token
 
 from .bili_fixtures import RAW_DIR
@@ -228,6 +234,22 @@ def test_vtt_conversion() -> None:
         "WEBVTT\n\n1\n00:00:00.000 --> 00:00:01.200\na\nb\n\n2\n00:00:02.000 --> 00:00:03.000\n \n"
     )
     assert safe_lang("zh-CN") == "zh-CN" and safe_lang("../x") == "___x"
+
+
+def test_vtt_to_bcc_round_trip() -> None:
+    assert parse_vtt_timestamp("01:02:05.500") == 3725.5
+    assert parse_vtt_timestamp("02:05,25") == 125.25
+    bcc = {"body": [{"from": 0.25, "to": 1.2, "content": "a <b> & c\nd"}, {"from": 2, "to": 3}]}
+    back = vtt_to_bcc(bcc_to_vtt(bcc), "zh-CN")
+    assert back["lang"] == "zh-CN" and back["font_size"] == 0.4
+    assert [(c["from"], c["to"], c["content"], c["sid"]) for c in back["body"]] == [
+        (0.25, 1.2, "a <b> & c\nd", 1),
+        (2.0, 3.0, "", 2),
+    ]
+    vtt = "\ufeffWEBVTT\r\n\r\nNOTE x\r\n\r\n00:01.000 --> 00:02.000 align:start\r\nhi\r\n"
+    assert [(c["from"], c["to"], c["content"]) for c in vtt_to_bcc(vtt, "en")["body"]] == [
+        (1.0, 2.0, "hi")
+    ]
 
 
 def test_url_signer() -> None:

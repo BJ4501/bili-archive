@@ -43,6 +43,50 @@ def bcc_to_vtt(bcc: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def parse_vtt_timestamp(value: str) -> float:
+    parts = value.strip().replace(",", ".").split(":")
+    seconds = float(parts[-1])
+    for n, part in enumerate(reversed(parts[:-1]), start=1):
+        seconds += int(part) * 60**n
+    return round(seconds, 3)
+
+
+def _unescape(text: str) -> str:
+    return text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+
+
+def vtt_to_bcc(vtt: str, lang: str) -> dict[str, Any]:
+    """WebVTT back to bilibili BCC JSON (F-US-10) when only the .vtt was kept."""
+    body = []
+    for block in re.split(r"\r?\n\s*\r?\n", vtt.lstrip("\ufeff")):
+        lines = block.strip().splitlines()
+        timing = next((n for n, line in enumerate(lines) if "-->" in line), None)
+        if timing is None:
+            continue
+        start, _, rest = lines[timing].partition("-->")
+        content = _unescape("\n".join(lines[timing + 1 :]).strip())
+        body.append(
+            {
+                "from": parse_vtt_timestamp(start),
+                "to": parse_vtt_timestamp(rest.split()[0]),
+                "sid": len(body) + 1,
+                "location": 2,
+                "content": content,
+                "music": 0.0,
+            }
+        )
+    return {
+        "font_size": 0.4,
+        "font_color": "#FFFFFF",
+        "background_alpha": 0.5,
+        "background_color": "#9C27B0",
+        "Stroke": "none",
+        "lang": lang,
+        "version": "v1.7.0.4",
+        "body": body,
+    }
+
+
 def safe_lang(lang: str) -> str:
     return LANG_UNSAFE.sub("_", lang) or "und"
 
