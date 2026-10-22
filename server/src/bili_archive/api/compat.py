@@ -24,9 +24,10 @@ from ..compat.subtitles import BCC_EXT, VTT_EXT, subtitle_file
 from ..compat.view import view_data, view_sources
 from ..db.models import ApiToken, MediaTrack, Page, Video
 from ..download.subtitles import safe_lang, vtt_to_bcc
+from ..jobs.manual import request_download
 from ..settings_store import effective_runtime
-from ..tokens import SCOPE_READ, SCOPES, UrlSigner
-from .deps import database, require_scope, scoped_token
+from ..tokens import SCOPE_ENQUEUE, SCOPE_READ, SCOPES, UrlSigner
+from .deps import database, job_queue, require_scope, scoped_token, wake_worker
 
 JSON_TYPE = "application/json; charset=utf-8"
 ERROR_CODES = {400: -400, 401: -101, 403: -403, 404: -404, 422: -400}
@@ -80,6 +81,7 @@ def compat_scope(scope: str) -> Callable[[Request], Awaitable[ApiToken | None]]:
 
 router = APIRouter(prefix="/compat", route_class=CompatRoute)
 Reader = Annotated[ApiToken | None, Depends(compat_scope(SCOPE_READ))]
+Enqueuer = Annotated[ApiToken | None, Depends(compat_scope(SCOPE_ENQUEUE))]
 
 
 def not_found(what: str = "not archived") -> HTTPException:
@@ -178,3 +180,20 @@ async def subtitle(cid: int, lang: str, request: Request, _: Reader) -> Response
         body = json.dumps(vtt_to_bcc(text, lang), ensure_ascii=False)
         return Response(body, media_type=JSON_TYPE)
     raise not_found("subtitle not found")
+
+
+@router.post("/enqueue", status_code=status.HTTP_202_ACCEPTED)
+async def enqueue(bvid: str, request: Request, _: Enqueuer) -> dict[str, Any]:
+    """F-US-12: same as the admin download button; repeated calls reuse the active job."""
+    result = await request_download(database(request), job_queue(request), checked_bvid(bvid))
+    wake_worker(request)
+    return envelope(
+        {
+            "id": result.job.id,
+            "type": result.job.type,
+            "status": result.job.status.value,
+            "created": result.created,
+            "aid": result.aid,
+            "bvid": bvid,
+        }
+    )
