@@ -3,10 +3,11 @@
 import { bvidFromLocation } from '../shared/rules'
 
 export class Identity {
-  bvid: string | null
+  bvid: string | null = bvidFromLocation(location.href)
+  private readonly listeners: ((bvid: string | null) => void)[] = []
 
-  constructor(private readonly onChange: (bvid: string | null) => void) {
-    this.bvid = bvidFromLocation(location.href)
+  listen(listener: (bvid: string | null) => void): void {
+    this.listeners.push(listener)
   }
 
   watch(): void {
@@ -26,6 +27,6 @@ export class Identity {
     const bvid = bvidFromLocation(location.href)
     if (bvid === this.bvid) return
     this.bvid = bvid
-    this.onChange(bvid)
+    for (const listener of this.listeners) listener(bvid)
   }
 }
