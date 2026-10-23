@@ -11,6 +11,7 @@ import { LookupCache } from './lookup'
 import { MediaProxy } from './media'
 import { registerMenu } from './menu'
 import { NasClient } from './nas'
+import { replacePageText, whenParsed } from './pagetext'
 import { SandboxState } from './state'
 import { loadConfig } from './store'
 import { startUi } from './ui'
@@ -69,6 +70,7 @@ function main(): void {
       if (state.bvid !== bvid) return
       state.lookup = result
       state.changed()
+      if (result.state === 'archived') whenParsed(() => state.bvid === bvid && replacePageText(document, result.data))
     })
   }
   const chan = newChannelId()

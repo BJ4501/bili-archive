@@ -38,6 +38,11 @@ export const RULES = {
     bvid: [['bvid'], ['videoData', 'bvid']],
     cid: [['videoData', 'cid'], ['cid']],
   },
+  dom: {
+    title: ['h1.video-title'],
+    desc: ['#v_desc .desc-info-text', '#v_desc .basic-desc-info', '#v_desc'],
+    titleSuffix: '_哔哩哔哩_bilibili',
+  },
   subtitle: {
     path: ['subtitle', 'subtitles'],
     aiPrefix: 'ai-',
