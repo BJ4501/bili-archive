@@ -149,6 +149,13 @@ export class Sim {
     return sim
   }
 
+  /** Serves a video bilibili reports as deleted like a normal page (archived UGC on a live page). */
+  alive(bvid: string): void {
+    const video = this.videos.get(bvid)
+    if (!video) throw new Error(`sim: unknown video ${bvid}`)
+    video.error = null
+  }
+
   /** Removes and returns the recorded external requests a test expects (e.g. Worker hook off). */
   takeExternal(match: (url: string) => boolean): string[] {
     const taken = this.external.filter(match)

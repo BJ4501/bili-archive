@@ -27,5 +27,8 @@ test('direct mode plays signed NAS URLs without intercepting media requests', as
     expect(new URL(request.url).searchParams.get('sig')).toBeTruthy()
     expect(request.auth).toBeNull()
   }
+  const subtitle = () => page.evaluate(() => (window as unknown as { __sim: { subtitle: { url: string; body: { content: string }[] | null } | null } }).__sim.subtitle)
+  await expect.poll(async () => (await subtitle())?.body?.[0]?.content).toBe('第一句字幕')
+  expect((await subtitle())?.url).toBe(`https://bili-archive.invalid/subtitle/${seed.cids.main_p1}/zh-CN.json`)
   expect(await findTokenLeaks(page, seed.token)).toEqual([])
 })

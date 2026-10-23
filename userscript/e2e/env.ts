@@ -15,6 +15,7 @@ export interface SeedInfo {
   password: string
   token: string
   revoked_token: string
+  read_only_token: string
   xss: string
   videos: Record<'main' | 'deleted' | 'invisible' | 'pending' | 'disposable', string>
   cids: Record<'main_p1' | 'main_p1_old' | 'main_p2' | 'deleted', string>
