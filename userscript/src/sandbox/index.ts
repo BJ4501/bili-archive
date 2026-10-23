@@ -2,8 +2,8 @@
 
 import { newChannelId } from '../shared/bridge'
 import { MB } from '../shared/range'
-import { bvidFromLocation } from '../shared/rules'
-import { compatPlayurl } from './compat'
+import { bvidFromLocation, type RuleName } from '../shared/rules'
+import { compatDm, compatPlayurl, compatReplyMain, compatReplyReply, compatSubtitle, compatView, type CompatReply } from './compat'
 import { isActive, type Config } from './config'
 import { startHost, type Handlers } from './host'
 import { injectPage } from './inject'
@@ -22,12 +22,22 @@ interface Services {
 }
 
 function handlers(config: Config, state: SandboxState, { nas, lookups, media }: Services): Handlers {
+  const checked = (rule: RuleName) => async (reply: Promise<CompatReply>) => {
+    const value = await reply
+    if (value.state === 'invalid') state.invalid(rule, value.reason)
+    return { data: value }
+  }
   return {
     lookup: async ({ bvid }) => ({ data: await lookups.get(bvid) }),
-    playurl: async (args) => {
-      const reply = await compatPlayurl(nas, config, args)
-      if (reply.state === 'invalid') state.invalid('playurl', reply.reason)
-      return { data: reply }
+    playurl: (args) => checked('playurl')(compatPlayurl(nas, config, args)),
+    view: (args) => checked('view')(compatView(nas, args)),
+    replyMain: (args) => checked('replyMain')(compatReplyMain(nas, args)),
+    replyReply: (args) => checked('replyReply')(compatReplyReply(nas, args)),
+    subtitle: (args) => checked('subtitle')(compatSubtitle(nas, args)),
+    dm: async (args) => {
+      const reply = await compatDm(nas, args)
+      if (reply.state === 'missing') return { data: reply }
+      return { data: { state: 'ok', status: reply.status }, buf: reply.buf }
     },
     track: async ({ id, range }) => {
       const { buf, ...data } = await media.get(id, range)

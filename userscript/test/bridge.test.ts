@@ -62,6 +62,36 @@ describe('isRequest', () => {
   })
 
   it.each([
+    ['view', { bvid: BVID }],
+    ['dm', { oid: 270001, pid: 170001, segment: 1 }],
+    ['dm', { oid: 270001, pid: null, segment: 3 }],
+    ['replyMain', { oid: 170001, mode: 3, pagination: '{"offset":""}' }],
+    ['replyMain', { oid: 170001, mode: 2, pagination: null }],
+    ['replyReply', { oid: 170001, root: 2, pn: 1, ps: 10 }],
+    ['subtitle', { cid: 270001, lang: 'zh-CN' }],
+    ['subtitle', { cid: 270001, lang: 'ai-zh' }],
+  ])('accepts %s args %o', (op, args) => {
+    expect(isRequest(req({ op, args }), CHAN)).toBe(true)
+  })
+
+  it.each([
+    ['view', { bvid: 'BV1x' }],
+    ['dm', { oid: 270001, pid: 170001, segment: 0 }],
+    ['dm', { oid: 270001, segment: 1 }],
+    ['dm', { oid: '270001', pid: null, segment: 1 }],
+    ['replyMain', { oid: 170001, mode: 9, pagination: null }],
+    ['replyMain', { oid: 170001, mode: 3, pagination: 'x'.repeat(501) }],
+    ['replyMain', { oid: 170001, mode: 3, pagination: null, url: 'https://evil.example' }],
+    ['replyReply', { oid: 170001, root: 2, pn: 1, ps: 50 }],
+    ['replyReply', { oid: 170001, root: 0, pn: 1, ps: 10 }],
+    ['subtitle', { cid: 270001, lang: '../token' }],
+    ['subtitle', { cid: 270001, lang: 'zh-CN.json?x=1' }],
+    ['subtitle', { cid: 270001, lang: '' }],
+  ])('rejects %s args %o', (op, args) => {
+    expect(isRequest(req({ op, args }), CHAN)).toBe(false)
+  })
+
+  it.each([
     ['wrong channel', req({ chan: 'b'.repeat(32) })],
     ['wrong namespace', req({ ns: 'other' })],
     ['wrong direction', req({ dir: 'res' })],

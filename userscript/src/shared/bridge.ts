@@ -8,6 +8,8 @@ export const NS = 'bili-archive'
 export const MAX_ERRORS = 20
 const MAX_TEXT = 300
 const MAX_OBSERVED = 20
+const MAX_PAGINATION = 500
+export const REPLY_PS_MAX = 49
 
 export interface PageArgs {
   chan: string
@@ -21,6 +23,11 @@ export interface OpArgs {
   lookup: { bvid: string }
   playurl: { bvid: string; cid: number; qn: number | null }
   track: { id: number; range: string | null }
+  view: { bvid: string }
+  dm: { oid: number; pid: number | null; segment: number }
+  replyMain: { oid: number; mode: number; pagination: string | null }
+  replyReply: { oid: number; root: number; pn: number; ps: number }
+  subtitle: { cid: number; lang: string }
 }
 export type Op = keyof OpArgs
 
@@ -105,14 +112,16 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-const isShortText = (value: unknown): value is string =>
-  typeof value === 'string' && value.length <= MAX_TEXT
+const isShortText = (value: unknown, max = MAX_TEXT): value is string =>
+  typeof value === 'string' && value.length <= max
 
 const RANGE = /^bytes=\d{1,15}-(?:\d{1,15})?$/
 const hasKeys = (value: Record<string, unknown>, keys: string[]): boolean =>
   Object.keys(value).sort().join() === [...keys].sort().join()
 
 const isId = (value: unknown): value is number => isCount(value) && value > 0
+const LANG = /^[A-Za-z0-9_-]{1,32}$/
+const REPLY_MODES = [0, 1, 2, 3]
 
 const ARGS: { [O in Op]: Guard<OpArgs[O]> } = {
   lookup: (args): args is OpArgs['lookup'] => isObject(args) && hasKeys(args, ['bvid']) && isBvid(args.bvid),
@@ -127,6 +136,29 @@ const ARGS: { [O in Op]: Guard<OpArgs[O]> } = {
     hasKeys(args, ['id', 'range']) &&
     isId(args.id) &&
     (args.range === null || (typeof args.range === 'string' && RANGE.test(args.range))),
+  view: (args): args is OpArgs['view'] => isObject(args) && hasKeys(args, ['bvid']) && isBvid(args.bvid),
+  dm: (args): args is OpArgs['dm'] =>
+    isObject(args) &&
+    hasKeys(args, ['oid', 'pid', 'segment']) &&
+    isId(args.oid) &&
+    (args.pid === null || isId(args.pid)) &&
+    isId(args.segment),
+  replyMain: (args): args is OpArgs['replyMain'] =>
+    isObject(args) &&
+    hasKeys(args, ['oid', 'mode', 'pagination']) &&
+    isId(args.oid) &&
+    REPLY_MODES.includes(args.mode as number) &&
+    (args.pagination === null || isShortText(args.pagination, MAX_PAGINATION)),
+  replyReply: (args): args is OpArgs['replyReply'] =>
+    isObject(args) &&
+    hasKeys(args, ['oid', 'root', 'pn', 'ps']) &&
+    isId(args.oid) &&
+    isId(args.root) &&
+    isId(args.pn) &&
+    isId(args.ps) &&
+    (args.ps as number) <= REPLY_PS_MAX,
+  subtitle: (args): args is OpArgs['subtitle'] =>
+    isObject(args) && hasKeys(args, ['cid', 'lang']) && isId(args.cid) && typeof args.lang === 'string' && LANG.test(args.lang),
 }
 
 function isEnvelope(value: unknown, chan: string, dir: string): value is Record<string, unknown> {
@@ -165,7 +197,7 @@ function isCounter(value: unknown): value is RuleCounter {
 }
 
 const isTextList = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.length <= MAX_OBSERVED && value.every(isShortText)
+  Array.isArray(value) && value.length <= MAX_OBSERVED && value.every((v) => isShortText(v))
 
 function isObserved(value: unknown): value is Observed {
   return (
