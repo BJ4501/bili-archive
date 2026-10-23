@@ -3,6 +3,7 @@
 import { newChannelId } from '../shared/bridge'
 import { MB } from '../shared/range'
 import { bvidFromLocation, type RuleName } from '../shared/rules'
+import { isBypassed, tabStore } from './bypass'
 import { compatDm, compatPlayurl, compatReplyMain, compatReplyReply, compatSubtitle, compatView, type CompatReply } from './compat'
 import { isActive, type Config } from './config'
 import { startHost, type Handlers } from './host'
@@ -29,7 +30,7 @@ function handlers(config: Config, state: SandboxState, { nas, lookups, media }: 
     return { data: value }
   }
   return {
-    lookup: async ({ bvid }) => ({ data: await lookups.get(bvid) }),
+    lookup: async ({ bvid }) => ({ data: isBypassed(tabStore(), bvid) ? { state: 'missing' } : await lookups.get(bvid) }),
     playurl: (args) => checked('playurl')(compatPlayurl(nas, config, args)),
     view: (args) => checked('view')(compatView(nas, args)),
     replyMain: (args) => checked('replyMain')(compatReplyMain(nas, args)),
@@ -54,7 +55,7 @@ function main(): void {
   })
   const config = loadConfig()
   state.hide(config.token)
-  const active = isActive(config)
+  const active = isActive(config) && !isBypassed(tabStore(), bvidFromLocation(location.href))
   const nas = active ? new NasClient(config) : null
   const services: Services | null = nas && {
     nas,
@@ -63,9 +64,10 @@ function main(): void {
   }
   const identify = (bvid: string | null) => {
     state.bvid = bvid
-    state.lookup = services && bvid ? { state: 'pending' } : null
+    state.bypass = isActive(config) && isBypassed(tabStore(), bvid)
+    state.lookup = services && bvid && !state.bypass ? { state: 'pending' } : null
     state.changed()
-    if (!services || !bvid) return
+    if (!services || !bvid || state.bypass) return
     void services.lookups.get(bvid).then((result) => {
       if (state.bvid !== bvid) return
       state.lookup = result

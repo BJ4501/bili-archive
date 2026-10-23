@@ -15,6 +15,7 @@ export class SandboxState {
   hello: Hello | null = null
   pageDiag: PageDiag | null = null
   bvid: string | null = null
+  bypass = false
   lookup: LookupState = null
   play: Play | null = null
   readonly invalidRules = new Set<RuleName>()

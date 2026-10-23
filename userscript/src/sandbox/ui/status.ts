@@ -9,6 +9,7 @@ export interface StatusInput {
   configured: boolean
   takeover: 'auto' | 'off'
   bvid: string | null
+  bypass: boolean
   lookup: LookupState
   play: Play | null
   invalid: boolean
@@ -27,6 +28,7 @@ export interface StatusView {
 export const WARN_INJECT = '页面脚本注入失败（可能被 CSP 拦截）'
 export const WARN_LATE = '接管可能不完整'
 export const WARN_INVALID = 'NAS 响应结构校验失败，已透传'
+export const WARN_BYPASS = '本页已切换为 B 站源（菜单“本页恢复 NAS 接管”可恢复）'
 
 type Origin = { source: Source; label: string; detail: string }
 
@@ -49,6 +51,7 @@ function fallbackOf(play: Play): Origin | null {
 function sourceOf(input: StatusInput): Origin {
   if (!input.configured) return { source: 'unconfigured', label: '未配置', detail: '在菜单“设置”中填写 NAS 地址和 Token' }
   if (input.takeover === 'off') return { source: 'off', label: 'B 站', detail: '接管已关闭' }
+  if (input.bvid && input.bypass) return { source: 'bili', label: 'B 站', detail: WARN_BYPASS }
   const lookup = input.lookup
   if (!input.bvid || !lookup) return { source: 'bili', label: 'B 站', detail: '本页不是可识别的视频页' }
   switch (lookup.state) {

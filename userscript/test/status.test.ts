@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { WARN_INJECT, WARN_INVALID, WARN_LATE, statusView, type StatusInput } from '../src/sandbox/ui/status'
+import { WARN_BYPASS, WARN_INJECT, WARN_INVALID, WARN_LATE, statusView, type StatusInput } from '../src/sandbox/ui/status'
 
 const base: StatusInput = {
   configured: true,
   takeover: 'auto',
   bvid: 'BV1GJ411x7h7',
+  bypass: false,
   lookup: { state: 'pending' },
   play: null,
   invalid: false,
@@ -15,6 +16,11 @@ const base: StatusInput = {
 const data = { aid: 1, bvid: 'BV1GJ411x7h7', duration: 4, remote_status: 'normal', archive_status: 'complete', title: 't', desc: '', pages: [] }
 
 describe('statusView', () => {
+  it('explains a page switched to the bilibili source', () => {
+    expect(statusView({ ...base, bypass: true, lookup: null }).title).toContain(WARN_BYPASS)
+  })
+
+
   it.each([
     [{ configured: false }, 'unconfigured', '未配置'],
     [{ takeover: 'off' as const }, 'off', 'B 站'],
@@ -22,6 +28,7 @@ describe('statusView', () => {
     [{}, 'pending', '查询中'],
     [{ lookup: { state: 'archived' as const, data } }, 'nas', 'NAS'],
     [{ lookup: { state: 'missing' as const } }, 'bili', 'B 站'],
+    [{ bypass: true, lookup: null }, 'bili', 'B 站'],
     [{ lookup: { state: 'error' as const, message: 'Token 无效或已撤销' } }, 'error', 'B 站'],
   ])('%o -> %s', (extra, source, label) => {
     const view = statusView({ ...base, ...extra })

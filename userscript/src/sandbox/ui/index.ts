@@ -30,6 +30,7 @@ export function startUi(state: SandboxState, config: Config): Ui {
           configured: isConfigured(config),
           takeover: config.takeover,
           bvid: state.bvid,
+          bypass: state.bypass,
           lookup: state.lookup,
           play: state.play,
           invalid: state.invalidRules.size > 0,

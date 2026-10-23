@@ -23,3 +23,14 @@ export function setBypassed(store: Store, bvid: string, on: boolean): void {
   const rest = read(store).filter((b) => b !== bvid)
   store.setItem(BYPASS_KEY, JSON.stringify(on ? [...rest, bvid] : rest))
 }
+
+/** sessionStorage, or a store that keeps nothing where it is unavailable. */
+export function tabStore(): Store {
+  try {
+    const store = window.sessionStorage
+    store.getItem(BYPASS_KEY)
+    return store
+  } catch {
+    return { getItem: () => null, setItem: () => undefined }
+  }
+}
