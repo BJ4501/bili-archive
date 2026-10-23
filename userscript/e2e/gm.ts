@@ -93,6 +93,7 @@ export class Gm {
   readonly values = new Map<string, unknown>()
   readonly requests: GmRecord[] = []
   readonly blocked: string[] = []
+  private readonly delays: { match: RegExp; ms: number }[] = []
   private readonly product = readFileSync(USERSCRIPT, 'utf-8')
   private disposable: { dispose(): Promise<void> } | null = null
 
@@ -106,6 +107,8 @@ export class Gm {
         this.requests.push({ method: request.method, url: request.url, headers: request.headers, status: 'blocked' })
         return { status: 0, statusText: `@connect refused ${url.hostname}`, headers: '', finalUrl: request.url, b64: null, text: null }
       }
+      const delay = this.delays.find((d) => d.match.test(request.url))
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay.ms))
       try {
         const result = await perform(request)
         this.requests.push({ method: request.method, url: request.url, headers: request.headers, status: result.status })
@@ -118,6 +121,11 @@ export class Gm {
     await this.context.exposeBinding(STORE_BINDING, (_source, key: string, value: unknown) => {
       this.values.set(key, value)
     })
+  }
+
+  /** Holds GM requests whose URL matches before they are performed (slow NAS). */
+  delay(match: RegExp, ms: number): void {
+    this.delays.push({ match, ms })
   }
 
   /** Shim + build output for the current GM storage. */

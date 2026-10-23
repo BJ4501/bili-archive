@@ -149,6 +149,13 @@ export class Sim {
     return sim
   }
 
+  /** Removes and returns the recorded external requests a test expects (e.g. Worker hook off). */
+  takeExternal(match: (url: string) => boolean): string[] {
+    const taken = this.external.filter(match)
+    this.external.splice(0, this.external.length, ...this.external.filter((url) => !match(url)))
+    return taken
+  }
+
   url(bvid: string, query = ''): string {
     return `${ORIGIN}/video/${bvid}/${query ? `?${query.replace(/^\?/, '')}` : ''}`
   }
