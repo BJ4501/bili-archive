@@ -6,10 +6,11 @@ import { aidToBvid } from './bvid'
 const BVID = 'BV1[1-9A-HJ-NP-Za-km-z]{9}'
 const API = 'https:\\/\\/api\\.bilibili\\.com'
 const END = '(?:\\?|$)'
+const ORIGIN = 'https://www.bilibili.com'
 
 export const RULES = {
-  version: '2026.10.23-1',
-  matches: ['https://www.bilibili.com/video/*', 'https://www.bilibili.com/list/*'],
+  version: '2026.10.23-2',
+  matches: ['https://www.bilibili.com/video/*', 'https://www.bilibili.com/list/*', 'https://www.bilibili.com/404*'],
   bvid: new RegExp(`^${BVID}$`),
   page: {
     video: new RegExp(`^/video/(${BVID})(?:[/?#]|$)`),
@@ -37,6 +38,14 @@ export const RULES = {
   initialState: {
     bvid: [['bvid'], ['videoData', 'bvid']],
     cid: [['videoData', 'cid'], ['cid']],
+  },
+  // F-US-11: not verified live (PRD §9). Assumed: the video page renders __INITIAL_STATE__.error
+  // with a non-zero code, optionally followed by a client-side jump to a landing page.
+  dead: {
+    errorPath: ['error'],
+    landing: /^\/404(?:\.html)?\/?$/,
+    bvidInText: new RegExp(BVID),
+    markTtlMs: 60_000,
   },
   dom: {
     title: ['h1.video-title'],
@@ -80,6 +89,38 @@ export function readInitialState(state: unknown): { bvid: string | null; cid: nu
   const bvid = RULES.initialState.bvid.map((p) => at(state, p)).find(isBvid) ?? null
   const cid = RULES.initialState.cid.map((p) => at(state, p)).find((v) => Number.isSafeInteger(v) && (v as number) > 0)
   return { bvid, cid: (cid as number | undefined) ?? null }
+}
+
+export interface DeadState {
+  code: number
+  message: string
+}
+
+/** F-US-11: the error a server-rendered page reports for a deleted/hidden video, if any. */
+export function readDeadState(state: unknown): DeadState | null {
+  const error = at(state, RULES.dead.errorPath)
+  if (typeof error !== 'object' || error === null) return null
+  const { code, message } = error as { code?: unknown; message?: unknown }
+  if (typeof code !== 'number' || !Number.isSafeInteger(code) || code === 0) return null
+  return { code, message: typeof message === 'string' ? message.slice(0, 100) : '' }
+}
+
+export function isLandingPage(href: string): boolean {
+  const url = new URL(href)
+  return url.origin === ORIGIN && RULES.dead.landing.test(url.pathname)
+}
+
+/** F-US-11 server-side jump: a bvid in the landing URL's parameters or in the referrer. */
+export function bvidFromLanding(href: string, referrer: string): string | null {
+  for (const value of new URL(href).searchParams.values()) {
+    const found = RULES.dead.bvidInText.exec(value)?.[0]
+    if (found && isBvid(found)) return found
+  }
+  try {
+    return new URL(referrer).origin === ORIGIN ? bvidFromLocation(referrer) : null
+  } catch {
+    return null
+  }
 }
 
 export function isBvid(value: unknown): value is string {

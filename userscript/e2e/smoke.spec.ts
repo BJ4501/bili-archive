@@ -249,6 +249,7 @@ test('the backend serves the built userscript with its update URL', async ({ req
   for (const line of [
     '// @match        https://www.bilibili.com/video/*',
     '// @match        https://www.bilibili.com/list/*',
+    '// @match        https://www.bilibili.com/404*',
     '// @run-at       document-start',
     '// @grant        unsafeWindow',
     '// @grant        GM_xmlhttpRequest',

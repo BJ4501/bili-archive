@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { RULES, RULE_NAMES, bvidFromLocation, classifyUrl, isBvid, readInitialState } from '../src/shared/rules'
+import {
+  RULES,
+  RULE_NAMES,
+  bvidFromLanding,
+  bvidFromLocation,
+  classifyUrl,
+  isBvid,
+  isLandingPage,
+  readDeadState,
+  readInitialState,
+} from '../src/shared/rules'
 
 const API = 'https://api.bilibili.com'
 
@@ -80,6 +90,7 @@ describe('RULES', () => {
     expect(RULES.matches).toEqual([
       'https://www.bilibili.com/video/*',
       'https://www.bilibili.com/list/*',
+      'https://www.bilibili.com/404*',
     ])
   })
 
@@ -99,5 +110,39 @@ describe('readInitialState', () => {
 
   it.each([undefined, null, 'x', { bvid: 'nope', videoData: null }, { error: { code: 404 } }])('nothing from %o', (state) => {
     expect(readInitialState(state)).toEqual({ bvid: null, cid: null })
+  })
+})
+
+describe('dead video pages (F-US-11)', () => {
+  const BV = 'BV1GJ411x7h7'
+
+  it('reads a non-zero error from __INITIAL_STATE__', () => {
+    expect(readDeadState({ error: { code: 404, message: '啥都木有' } })).toEqual({ code: 404, message: '啥都木有' })
+    expect(readDeadState({ error: { code: -404 } })).toEqual({ code: -404, message: '' })
+  })
+
+  it.each([[{ error: {} }], [{ error: { code: 0 } }], [{ error: { code: '404' } }], [{}], [null], [undefined]])(
+    'treats %j as alive',
+    (state) => {
+      expect(readDeadState(state)).toBeNull()
+    },
+  )
+
+  it('recognizes the landing page on www.bilibili.com only', () => {
+    expect(isLandingPage('https://www.bilibili.com/404')).toBe(true)
+    expect(isLandingPage('https://www.bilibili.com/404.html?x=1')).toBe(true)
+    expect(isLandingPage(`https://www.bilibili.com/video/${BV}/`)).toBe(false)
+    expect(isLandingPage('https://www.bilibili.com/4040')).toBe(false)
+    expect(isLandingPage('https://evil.example/404')).toBe(false)
+  })
+
+  it('takes the bvid from landing URL parameters, then from a bilibili referrer', () => {
+    expect(bvidFromLanding(`https://www.bilibili.com/404?bvid=${BV}`, '')).toBe(BV)
+    const from = encodeURIComponent(`https://www.bilibili.com/video/${BV}/?p=2`)
+    expect(bvidFromLanding(`https://www.bilibili.com/404?from_url=${from}`, '')).toBe(BV)
+    expect(bvidFromLanding('https://www.bilibili.com/404', `https://www.bilibili.com/video/${BV}/`)).toBe(BV)
+    expect(bvidFromLanding('https://www.bilibili.com/404', 'https://www.bilibili.com/video/av170001/')).toBe('BV17x411w7KC')
+    expect(bvidFromLanding('https://www.bilibili.com/404', `https://evil.example/video/${BV}/`)).toBeNull()
+    expect(bvidFromLanding('https://www.bilibili.com/404?bvid=BV1xx', 'not a url')).toBeNull()
   })
 })
