@@ -88,7 +88,7 @@ def test_seeded_danmaku_comments_ops(
     levels = {e["level"] for e in api.get("/api/logs").json()["items"]}
     assert {"INFO", "WARNING", "ERROR"} <= levels
     tokens = api.get("/api/tokens").json()
-    assert sorted(t["revoked_at"] is None for t in tokens["items"]) == [False, True]
+    assert sorted(t["revoked_at"] is None for t in tokens["items"]) == [False, True, True]
     folders = api.get("/api/folders", params={"remote": "false"}).json()["folders"]
     assert len(folders) == 2 and not any(f["monitored"] for f in folders)
 
@@ -177,3 +177,14 @@ def test_unarchived_video_is_unknown(
     assert bvid not in info["videos"].values()
     resp = api.get("/compat/lookup", params={"bvid": bvid}, headers=auth)
     assert resp.status_code == 404
+
+
+def test_seeded_read_only_token(demo: tuple[Path, Path, dict[str, Any]], tmp_path: Path) -> None:
+    config, data, info = demo
+    auth = {"Authorization": f"Bearer {info['read_only_token']}"}
+    with TestClient(build_app(config, data, tmp_path / "no-dist")) as api:
+        lookup = api.get("/compat/lookup", params={"bvid": info["videos"]["main"]}, headers=auth)
+        bvid = info["unarchived"]["bvid"]
+        enqueue = api.post("/compat/enqueue", params={"bvid": bvid}, headers=auth)
+    assert lookup.status_code == 200
+    assert enqueue.status_code == 403

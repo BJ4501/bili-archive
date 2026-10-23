@@ -60,6 +60,7 @@ DEMO_SECRET = "e2e-demo-secret-key-0123456789abcdef"
 DEMO_PASSWORD = "demo-admin-pass"
 DEMO_TOKEN = "ba_demo-script-token"
 REVOKED_TOKEN = "ba_demo-revoked-token"
+READ_ONLY_TOKEN = "ba_demo-read-only-token"
 XSS = "<img src=x onerror=window.__xss=1>"
 NOW = datetime.now(UTC).replace(microsecond=0)
 LONG_SECONDS = 760
@@ -564,6 +565,12 @@ class Seeder:
                         created_at=NOW - timedelta(days=10),
                         revoked_at=NOW - timedelta(days=1),
                     ),
+                    ApiToken(
+                        name="只读脚本",
+                        scopes=[SCOPE_READ],
+                        hash=hash_token(READ_ONLY_TOKEN),
+                        created_at=NOW - timedelta(days=4),
+                    ),
                 ]
             )
 
@@ -596,6 +603,7 @@ def summary(password: str) -> dict[str, Any]:
         "password": password,
         "token": DEMO_TOKEN,
         "revoked_token": REVOKED_TOKEN,
+        "read_only_token": READ_ONLY_TOKEN,
         "xss": XSS,
         "videos": {
             "main": av2bv(AID_MAIN),
