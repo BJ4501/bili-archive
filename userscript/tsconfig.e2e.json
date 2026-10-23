@@ -13,5 +13,5 @@
     "noEmit": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["playwright.config.ts", "vitest.config.ts", "e2e/**/*.ts"]
+  "include": ["playwright.config.ts", "vitest.config.ts", "e2e/**/*.ts", "e2e-tm/**/*.ts", "playwright.tm.config.ts"]
 }

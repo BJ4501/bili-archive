@@ -52,7 +52,7 @@ export class Userscript {
   }
 }
 
-const MESSAGE_RECORDER = `(() => {
+export const MESSAGE_RECORDER = `(() => {
   const log = [];
   Object.defineProperty(window, '__baTestMessages', { value: log });
   const plain = (value) => JSON.stringify(value, (k, v) =>
