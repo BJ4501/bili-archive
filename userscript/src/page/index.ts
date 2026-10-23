@@ -6,6 +6,7 @@ import { openChannel } from './channel'
 import { Diagnostics } from './diag'
 import { hookFetch, hookXhr } from './net'
 import { observeWorkers } from './observe'
+import { trapPlayinfo } from './playinfo'
 
 const own = (name: string): boolean => Object.prototype.hasOwnProperty.call(window, name)
 
@@ -19,6 +20,11 @@ export function main(args: PageArgs): void {
     late: { playinfo: own(RULES.initVars.playinfo), initialState: own(RULES.initVars.initialState) },
   })
   if (!args.active) return
+  try {
+    trapPlayinfo()
+  } catch (error) {
+    diag.error('playinfo', error)
+  }
   const steps: [string, () => void][] = [
     ['fetch', () => hookFetch(diag, {})],
     ['xhr', () => hookXhr(diag, {})],

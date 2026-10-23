@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RULES, RULE_NAMES, bvidFromLocation, classifyUrl, isBvid } from '../src/shared/rules'
+import { RULES, RULE_NAMES, bvidFromLocation, classifyUrl, isBvid, readInitialState } from '../src/shared/rules'
 
 const API = 'https://api.bilibili.com'
 
@@ -87,5 +87,17 @@ describe('RULES', () => {
     expect(isBvid('BV1GJ411x7h7')).toBe(true)
     expect(isBvid('BV1GJ411x7hI')).toBe(false)
     expect(isBvid(42)).toBe(false)
+  })
+})
+
+describe('readInitialState', () => {
+  it('reads bvid and cid from the server-rendered state', () => {
+    const state = { aid: 170001, bvid: 'BV17x411w7KC', p: 1, videoData: { bvid: 'BV17x411w7KC', cid: 270001 } }
+    expect(readInitialState(state)).toEqual({ bvid: 'BV17x411w7KC', cid: 270001 })
+    expect(readInitialState({ videoData: { bvid: 'BV17x411w7KC' }, cid: 5 })).toEqual({ bvid: 'BV17x411w7KC', cid: 5 })
+  })
+
+  it.each([undefined, null, 'x', { bvid: 'nope', videoData: null }, { error: { code: 404 } }])('nothing from %o', (state) => {
+    expect(readInitialState(state)).toEqual({ bvid: null, cid: null })
   })
 })

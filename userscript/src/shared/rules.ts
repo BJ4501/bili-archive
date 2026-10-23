@@ -34,6 +34,10 @@ export const RULES = {
     playinfo: '__playinfo__',
     initialState: '__INITIAL_STATE__',
   },
+  initialState: {
+    bvid: [['bvid'], ['videoData', 'bvid']],
+    cid: [['videoData', 'cid'], ['cid']],
+  },
   playurl: {
     urlFields: [
       ['baseUrl', 'base_url'],
@@ -52,6 +56,22 @@ export const RULE_NAMES: readonly RuleName[] = [
   'track',
   'subtitle',
 ]
+
+function at(value: unknown, path: readonly string[]): unknown {
+  let current = value
+  for (const key of path) {
+    if (typeof current !== 'object' || current === null) return undefined
+    current = (current as Record<string, unknown>)[key]
+  }
+  return current
+}
+
+/** F-US-4: bvid and cid of the server-rendered video, read from __INITIAL_STATE__ only. */
+export function readInitialState(state: unknown): { bvid: string | null; cid: number | null } {
+  const bvid = RULES.initialState.bvid.map((p) => at(state, p)).find(isBvid) ?? null
+  const cid = RULES.initialState.cid.map((p) => at(state, p)).find((v) => Number.isSafeInteger(v) && (v as number) > 0)
+  return { bvid, cid: (cid as number | undefined) ?? null }
+}
 
 export function isBvid(value: unknown): value is string {
   return typeof value === 'string' && RULES.bvid.test(value)
