@@ -20,8 +20,8 @@ export function main(args: PageArgs): void {
   })
   if (!args.active) return
   const steps: [string, () => void][] = [
-    ['fetch', () => hookFetch(diag)],
-    ['xhr', () => hookXhr(diag)],
+    ['fetch', () => hookFetch(diag, {})],
+    ['xhr', () => hookXhr(diag, {})],
     ['observe', () => observeWorkers(diag)],
   ]
   for (const [where, step] of steps) {
