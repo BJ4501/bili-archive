@@ -1,5 +1,6 @@
 // F-US-12: what the badge says about the current page.
 
+import type { Play } from '../../shared/bridge'
 import type { LookupState } from '../state'
 
 export type Source = 'unconfigured' | 'off' | 'pending' | 'nas' | 'bili' | 'error'
@@ -9,6 +10,8 @@ export interface StatusInput {
   takeover: 'auto' | 'off'
   bvid: string | null
   lookup: LookupState
+  play: Play | null
+  invalid: boolean
   injected: boolean | null
   late: boolean
   scriptsInDom: number
@@ -23,8 +26,27 @@ export interface StatusView {
 
 export const WARN_INJECT = '页面脚本注入失败（可能被 CSP 拦截）'
 export const WARN_LATE = '接管可能不完整'
+export const WARN_INVALID = 'NAS 响应结构校验失败，已透传'
 
-function sourceOf(input: StatusInput): { source: Source; label: string; detail: string } {
+type Origin = { source: Source; label: string; detail: string }
+
+function fallbackOf(play: Play): Origin | null {
+  switch (play.reason) {
+    case 'timeout':
+      return { source: 'bili', label: 'B 站', detail: 'NAS 查询超时，本次使用 B 站源' }
+    case 'invalid':
+      return { source: 'bili', label: 'B 站', detail: WARN_INVALID }
+    case 'error':
+      return { source: 'error', label: 'B 站', detail: 'NAS 请求失败，本次使用 B 站源' }
+    case 'nomedia':
+    case 'missing':
+      return { source: 'bili', label: 'B 站', detail: `${play.bvid} 本 P 没有本地媒体` }
+    case 'archived':
+      return null
+  }
+}
+
+function sourceOf(input: StatusInput): Origin {
   if (!input.configured) return { source: 'unconfigured', label: '未配置', detail: '在菜单“设置”中填写 NAS 地址和 Token' }
   if (input.takeover === 'off') return { source: 'off', label: 'B 站', detail: '接管已关闭' }
   const lookup = input.lookup
@@ -32,8 +54,11 @@ function sourceOf(input: StatusInput): { source: Source; label: string; detail: 
   switch (lookup.state) {
     case 'pending':
       return { source: 'pending', label: '查询中', detail: `正在向 NAS 查询 ${input.bvid}` }
-    case 'archived':
-      return { source: 'nas', label: 'NAS', detail: `${input.bvid} 已收录` }
+    case 'archived': {
+      const play = input.play?.bvid === input.bvid ? input.play : null
+      const fallback = play && play.source === 'bili' ? fallbackOf(play) : null
+      return fallback ?? { source: 'nas', label: 'NAS', detail: `${input.bvid} 已收录` }
+    }
     case 'missing':
       return { source: 'bili', label: 'B 站', detail: `${input.bvid} NAS 未收录` }
     case 'error':
@@ -46,6 +71,7 @@ export function statusView(input: StatusInput): StatusView {
   const warnings: string[] = []
   if (input.injected === false) warnings.push(WARN_INJECT)
   if (input.late) warnings.push(WARN_LATE)
+  if (input.invalid) warnings.push(WARN_INVALID)
   const lines = [`来源：${label}`, detail, ...warnings, `注入时 document.scripts.length = ${input.scriptsInDom}`]
   return { source, label, warnings, title: lines.join('\n') }
 }

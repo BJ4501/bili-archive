@@ -23,6 +23,8 @@ export function buildDiagnostics(state: SandboxState, config: Config, href: stri
     },
     bvid: state.bvid,
     lookup: state.lookup ? { state: state.lookup.state, ...(state.lookup.state === 'error' ? { message: state.lookup.message } : {}) } : null,
+    play: state.play,
+    invalid: [...state.invalidRules],
     rules: page?.counters ?? {},
     observed: page?.observed ?? null,
     errors: [...(page?.errors ?? []).map((e) => ({ ...e, side: 'page' })), ...state.errors.map((e) => ({ ...e, side: 'sandbox' }))]

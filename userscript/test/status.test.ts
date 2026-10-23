@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { WARN_INJECT, WARN_LATE, statusView, type StatusInput } from '../src/sandbox/ui/status'
+import { WARN_INJECT, WARN_INVALID, WARN_LATE, statusView, type StatusInput } from '../src/sandbox/ui/status'
 
 const base: StatusInput = {
   configured: true,
   takeover: 'auto',
   bvid: 'BV1GJ411x7h7',
   lookup: { state: 'pending' },
+  play: null,
+  invalid: false,
   injected: true,
   late: false,
   scriptsInDom: 0,
@@ -33,9 +35,25 @@ describe('statusView', () => {
     expect(statusView({ ...base, lookup: { state: 'error', message: 'Token 无效' } }).title).toContain('Token 无效')
   })
 
-  it('warns about late or failed injection and reports scriptsInDom', () => {
-    const view = statusView({ ...base, injected: false, late: true, scriptsInDom: 3 })
-    expect(view.warnings).toEqual([WARN_INJECT, WARN_LATE])
+  it('reports a playurl that fell back to bilibili for the current video only', () => {
+    const archived = { ...base, lookup: { state: 'archived' as const, data } }
+    const play = (reason: 'timeout' | 'invalid' | 'error' | 'nomedia' | 'archived', source: 'nas' | 'bili' = 'bili') => ({
+      bvid: base.bvid!,
+      cid: 1,
+      source,
+      reason,
+    })
+    expect(statusView({ ...archived, play: play('timeout') })).toMatchObject({ source: 'bili', label: 'B 站' })
+    expect(statusView({ ...archived, play: play('timeout') }).title).toContain('NAS 查询超时')
+    expect(statusView({ ...archived, play: play('error') }).source).toBe('error')
+    expect(statusView({ ...archived, play: play('nomedia') }).title).toContain('没有本地媒体')
+    expect(statusView({ ...archived, play: play('archived', 'nas') }).source).toBe('nas')
+    expect(statusView({ ...archived, play: { ...play('timeout'), bvid: 'BV17x411w7KC' } }).source).toBe('nas')
+  })
+
+  it('warns about late or failed injection, invalid responses and reports scriptsInDom', () => {
+    const view = statusView({ ...base, injected: false, late: true, invalid: true, scriptsInDom: 3 })
+    expect(view.warnings).toEqual([WARN_INJECT, WARN_LATE, WARN_INVALID])
     expect(view.title).toContain('document.scripts.length = 3')
   })
 })
