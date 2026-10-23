@@ -38,9 +38,15 @@ export class NasClient {
     return `${this.config.baseUrl}${path}${query ? `?${query}` : ''}`
   }
 
-  private send(url: string, responseType: 'text' | 'arraybuffer', headers: Record<string, string>, timeoutMs: number) {
+  private send(
+    url: string,
+    responseType: 'text' | 'arraybuffer',
+    headers: Record<string, string>,
+    timeoutMs: number,
+    method: 'GET' | 'POST' = 'GET',
+  ) {
     return gmRequest({
-      method: 'GET',
+      method,
       url,
       headers: { Authorization: `Bearer ${this.config.token}`, ...headers },
       responseType,
@@ -48,19 +54,34 @@ export class NasClient {
     })
   }
 
-  /** `null` for 404 (not archived); throws NasError for other failures. */
-  async json<T>(path: string, params: Record<string, string | number>): Promise<Envelope<T> | null> {
-    const result = await this.send(this.url(path, params), 'text', {}, JSON_TIMEOUT_MS)
+  /** Parsed JSON body; `null` for 404 (not archived); throws NasError for other failures. */
+  async raw(path: string, params: Record<string, string | number> = {}, method: 'GET' | 'POST' = 'GET'): Promise<unknown> {
+    const result = await this.send(this.url(path, params), 'text', {}, JSON_TIMEOUT_MS, method)
     if (result.status === 404) return null
-    if (result.status !== 200) throw new NasError(result.status, statusMessage(result))
-    let parsed: unknown
+    if (result.status !== 200 && result.status !== 202) throw new NasError(result.status, statusMessage(result))
     try {
-      parsed = JSON.parse(String(result.body))
+      return JSON.parse(String(result.body)) as unknown
     } catch {
       throw new NasError(result.status, 'NAS 返回的不是 JSON')
     }
-    if (!isEnvelope<T>(parsed) || parsed.code !== 0) throw new NasError(result.status, 'NAS 响应格式不正确')
+  }
+
+  /** `{code, message, ttl, data}` answer; `null` for 404. */
+  async json<T>(path: string, params: Record<string, string | number>, method: 'GET' | 'POST' = 'GET'): Promise<Envelope<T> | null> {
+    const parsed = await this.raw(path, params, method)
+    if (parsed === null) return null
+    if (!isEnvelope<T>(parsed) || parsed.code !== 0) throw new NasError(200, 'NAS 响应格式不正确')
     return parsed
+  }
+
+  /** Binary answer (danmaku protobuf): 200 with bytes, 304 empty, `null` for 404. */
+  async binary(path: string, params: Record<string, string | number>): Promise<{ status: 200 | 304; buf: ArrayBuffer } | null> {
+    const result = await this.send(this.url(path, params), 'arraybuffer', {}, JSON_TIMEOUT_MS)
+    if (result.status === 404) return null
+    if (result.status === 304) return { status: 304, buf: new ArrayBuffer(0) }
+    if (result.status !== 200) throw new NasError(result.status, statusMessage(result))
+    if (!(result.body instanceof ArrayBuffer)) throw new NasError(result.status, 'NAS 响应不是二进制')
+    return { status: 200, buf: result.body }
   }
 
   async media(trackId: number, range: string | null): Promise<MediaResult> {
