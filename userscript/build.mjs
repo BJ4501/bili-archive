@@ -1,5 +1,5 @@
 // Builds dist/bili-archive.user.js: metadata header (F-US-1) + sandbox bundle with the page
-// hook bundle embedded as a string.
+// hook bundle (which embeds the worker hook bundle) embedded as a string.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { build } from 'esbuild'
 
@@ -50,9 +50,10 @@ export function header(version, matches) {
 async function main() {
   const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'))
   const rules = await loadRules()
+  const worker = await bundle('src/worker/index.ts')
   const page = await bundle('src/page/index.ts', {
     globalName: '__baPage',
-    define: { __VERSION__: JSON.stringify(pkg.version) },
+    define: { __VERSION__: JSON.stringify(pkg.version), __WORKER_SOURCE__: JSON.stringify(worker) },
   })
   const sandbox = await bundle('src/sandbox/index.ts', {
     define: { __VERSION__: JSON.stringify(pkg.version), __PAGE_SOURCE__: JSON.stringify(page) },

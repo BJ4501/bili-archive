@@ -27,4 +27,5 @@ declare function GM_registerMenuCommand(name: string, callback: () => void): unk
 declare const unsafeWindow: Window
 
 declare const __PAGE_SOURCE__: string
+declare const __WORKER_SOURCE__: string
 declare const __VERSION__: string

@@ -12,6 +12,7 @@ import { PlayinfoStash, trapPlayinfo } from './playinfo'
 import { PageLookups, playurlHandler } from './playurl'
 import { Identity } from './route'
 import { trackHandler } from './track'
+import { workerFactory } from './worker'
 
 const PLAYURL_TIMEOUT_MS = 30_000
 const own = (name: string): boolean => Object.prototype.hasOwnProperty.call(window, name)
@@ -69,7 +70,7 @@ export function main(args: PageArgs): void {
   const steps: [string, () => void][] = [
     ['fetch', () => hookFetch(diag, taken)],
     ['xhr', () => hookXhr(diag, taken)],
-    ['observe', () => observeWorkers(diag)],
+    ['observe', () => observeWorkers(diag, taken.track && args.workerHook ? workerFactory(__WORKER_SOURCE__, taken.track, diag) : undefined)],
     ['route', () => identity.watch()],
   ]
   for (const [where, step] of steps) {
