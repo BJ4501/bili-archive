@@ -8,7 +8,7 @@ const API = 'https:\\/\\/api\\.bilibili\\.com'
 const END = '(?:\\?|$)'
 
 export const RULES = {
-  version: '2026.10.22-2',
+  version: '2026.10.23-1',
   matches: ['https://www.bilibili.com/video/*', 'https://www.bilibili.com/list/*'],
   bvid: new RegExp(`^${BVID}$`),
   page: {
@@ -37,6 +37,10 @@ export const RULES = {
   initialState: {
     bvid: [['bvid'], ['videoData', 'bvid']],
     cid: [['videoData', 'cid'], ['cid']],
+  },
+  subtitle: {
+    path: ['subtitle', 'subtitles'],
+    aiPrefix: 'ai-',
   },
   playurl: {
     urlFields: [
