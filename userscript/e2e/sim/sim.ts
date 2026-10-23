@@ -1,5 +1,6 @@
 // Simulated bilibili for the userscript e2e tests. Every browser request is answered locally:
 //   https://www.bilibili.com/video/<bvid>/ , /list/...?bvid=  -> static/page.html (SSR-like)
+//   https://www.bilibili.com/404                              -> dead video landing page (assumed, F-US-11)
 //   https://www.bilibili.com/sim/*                             -> static files + dash.js from node_modules
 //   https://api.bilibili.com/x/...                             -> "original" API data (title prefixed 模拟)
 //   https://upos-sz-mirrorsim.bilivideo.com/...                -> NAS /media/track/{id} (Bearer added here)
@@ -51,6 +52,11 @@ export interface SimVideo {
   pages: SimPage[]
   error: { code: number; message: string } | null
 }
+
+/** How a dead video page reaches the (assumed) landing page: not at all, by script, by HTTP 302. */
+export type LandingMode = 'none' | 'client' | 'server'
+export const LANDING_PATH = '/404'
+const CLIENT_JUMP_MS = 300
 
 export interface Write {
   path: string
@@ -110,6 +116,7 @@ export class Sim {
   readonly cdn: string[] = []
   readonly writes: Write[] = []
   lateScript: string | null = null
+  landing: LandingMode = 'none'
   private template = ''
 
   private constructor(
@@ -154,6 +161,19 @@ export class Sim {
     const video = this.videos.get(bvid)
     if (!video) throw new Error(`sim: unknown video ${bvid}`)
     video.error = null
+  }
+
+  /** Serves a video like bilibili serves a deleted one. */
+  kill(bvid: string): void {
+    const video = this.videos.get(bvid)
+    if (!video) throw new Error(`sim: unknown video ${bvid}`)
+    video.error = { code: 404, message: '啥都木有' }
+  }
+
+  isDead(pathname: string, search: URLSearchParams): boolean {
+    const bvid = /^\/video\/(BV\w+)/.exec(pathname)?.[1] ?? search.get('bvid') ?? ''
+    const video = this.videos.get(bvid)
+    return !video || !!video.error || search.has('sim_error')
   }
 
   /** Removes and returns the recorded external requests a test expects (e.g. Worker hook off). */
@@ -201,13 +221,19 @@ export class Sim {
   }
 
   html(pathname: string, search: URLSearchParams): string {
+    if (pathname === LANDING_PATH) {
+      const body = '<div class="sim-error"><h1 class="error-title">出错啦！</h1><p>你所访问的页面不存在</p></div>'
+      return this.render('出错啦！', '', body, { error: { code: 404, message: '' } })
+    }
     const fromPath = /^\/video\/(BV\w+)/.exec(pathname)?.[1]
     const bvid = fromPath ?? search.get('bvid') ?? ''
     const video = this.videos.get(bvid)
     const error = !video || video.error || search.has('sim_error')
     if (error) {
       const state = { bvid, aid: null, videoData: null, error: video?.error ?? { code: 404, message: '啥都木有' } }
-      return this.render('视频去哪了呢？', '', '<div class="sim-error"><h1 class="error-title">视频去哪了呢？</h1><p>啥都木有</p></div>', state)
+      const jump = this.landing === 'client' ? `<script>setTimeout(function(){location.replace('${LANDING_PATH}')},${CLIENT_JUMP_MS})</script>` : ''
+      const body = `<div class="sim-error"><h1 class="error-title">视频去哪了呢？</h1><p>啥都木有</p></div>${jump}`
+      return this.render('视频去哪了呢？', '', body, state)
     }
     const p = Number(search.get('p') ?? 1)
     const page = video.pages.find((x) => x.page === p) ?? video.pages[0]!
@@ -326,7 +352,7 @@ export class Sim {
   async install(context: BrowserContext): Promise<void> {
     // Playwright: the most recently registered matching route wins -> catch-all first.
     await context.route('**/*', (route) => this.catchAll(route))
-    await context.route(/^https:\/\/www\.bilibili\.com\/(video|list)\//, (route) => this.page(route))
+    await context.route(/^https:\/\/www\.bilibili\.com\/(video\/|list\/|404(?:[?#]|$))/, (route) => this.page(route))
     await context.route(`${ORIGIN}/sim/**`, (route) => this.static(route))
     await context.route('https://api.bilibili.com/**', (route) => this.apiRoute(route))
     await context.route(`${CDN}/**`, (route) => this.cdnRoute(route))
@@ -342,6 +368,10 @@ export class Sim {
 
   private async page(route: Route): Promise<void> {
     const url = new URL(route.request().url())
+    if (this.landing === 'server' && url.pathname !== LANDING_PATH && this.isDead(url.pathname, url.searchParams)) {
+      const location = `${ORIGIN}${LANDING_PATH}?from_url=${encodeURIComponent(url.href)}`
+      return route.fulfill({ status: 302, headers: { location } })
+    }
     await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: this.html(url.pathname, url.searchParams) })
   }
 
