@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.e2e.json",
     "test": "vitest run",
     "e2e": "tsc --noEmit -p tsconfig.e2e.json && playwright test",
-    "e2e:tm": "tsc --noEmit -p tsconfig.e2e.json && playwright test -c playwright.tm.config.ts"
+    "e2e:tm": "tsc --noEmit -p tsconfig.e2e.json && playwright test -c playwright.tm.config.ts",
+    "screenshots": "tsc --noEmit -p tsconfig.e2e.json && playwright test -c playwright.screenshots.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
