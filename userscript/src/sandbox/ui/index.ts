@@ -3,12 +3,13 @@ import type { SandboxState } from '../state'
 import { dismissNotice, noticeDismissed, saveConfig } from '../store'
 import { createBadge } from './badge'
 import { mountRoot } from './dom'
-import { openSettings, openText, showInstallNotice } from './panel'
+import { openSettings, openText, showInstallNotice, showToast } from './panel'
 import { statusView } from './status'
 
 export interface Ui {
   settings(): void
   text(title: string, text: string, note: string): void
+  toast(text: string, kind?: 'ok' | 'error'): void
 }
 
 export function startUi(state: SandboxState, config: Config): Ui {
@@ -44,5 +45,6 @@ export function startUi(state: SandboxState, config: Config): Ui {
   return {
     settings,
     text: (title, text, note) => void root.then((r) => openText(r, title, text, note)),
+    toast: (text, kind) => void root.then((r) => showToast(r, text, kind)),
   }
 }

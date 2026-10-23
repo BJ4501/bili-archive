@@ -34,6 +34,8 @@ const STYLE = `
   border-radius: 8px; box-shadow: 0 4px 24px rgba(0,0,0,.3); padding: 16px 20px; }
 .panel { left: 50%; top: 10vh; transform: translateX(-50%); width: 440px; max-height: 80vh; overflow: auto; }
 .notice { right: 16px; top: 16px; width: 360px; }
+.toast { left: 12px; bottom: 48px; max-width: 360px; padding: 8px 14px; cursor: pointer; }
+.toast[data-kind="error"] { color: #d9534f; }
 h2 { font-size: 16px; margin: 0 0 12px; }
 label { display: block; margin: 10px 0 2px; }
 label.inline { display: flex; gap: 6px; align-items: center; }

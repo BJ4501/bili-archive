@@ -115,3 +115,13 @@ export function showInstallNotice(root: ShadowRoot, openSettingsPanel: () => voi
   ok.addEventListener('click', close)
   root.append(card)
 }
+
+const TOAST_MS = 8000
+
+export function showToast(root: ShadowRoot, text: string, kind: 'ok' | 'error' = 'ok'): void {
+  closeOthers(root, 'toast')
+  const card = h('div', { class: 'card toast', role: 'status', 'data-testid': 'ba-toast', 'data-kind': kind }, text)
+  card.addEventListener('click', () => card.remove())
+  root.append(card)
+  setTimeout(() => card.remove(), TOAST_MS)
+}
