@@ -12,12 +12,14 @@ const MAX_OBSERVED = 20
 export interface PageArgs {
   chan: string
   active: boolean
+  mode: 'proxy' | 'direct'
   workerHook: boolean
   version: string
 }
 
 export interface OpArgs {
   lookup: { bvid: string }
+  playurl: { bvid: string; cid: number; qn: number | null }
   track: { id: number; range: string | null }
 }
 export type Op = keyof OpArgs
@@ -73,9 +75,29 @@ export interface PageDiag {
   errors: PageError[]
 }
 
+/** F-US-3: the page's bvid after an SPA route change. */
+export interface Route {
+  bvid: string | null
+}
+
+export const PLAY_REASONS = ['archived', 'missing', 'nomedia', 'timeout', 'invalid', 'error'] as const
+export type PlayReason = (typeof PLAY_REASONS)[number]
+
+/** F-US-4/5/12: where the player's playurl answer came from. */
+export interface Play {
+  bvid: string
+  cid: number
+  source: 'nas' | 'bili'
+  reason: PlayReason
+}
+
+type Evt<T extends string, D> = { ns: typeof NS; chan: string; dir: 'evt'; type: T; data: D }
+
 export type EventMessage =
-  | { ns: typeof NS; chan: string; dir: 'evt'; type: 'hello'; data: Hello }
-  | { ns: typeof NS; chan: string; dir: 'evt'; type: 'diag'; data: PageDiag }
+  | Evt<'hello', Hello>
+  | Evt<'diag', PageDiag>
+  | Evt<'route', Route>
+  | Evt<'play', Play>
 
 type Guard<T> = (value: unknown) => value is T
 
@@ -90,13 +112,20 @@ const RANGE = /^bytes=\d{1,15}-(?:\d{1,15})?$/
 const hasKeys = (value: Record<string, unknown>, keys: string[]): boolean =>
   Object.keys(value).sort().join() === [...keys].sort().join()
 
+const isId = (value: unknown): value is number => isCount(value) && value > 0
+
 const ARGS: { [O in Op]: Guard<OpArgs[O]> } = {
   lookup: (args): args is OpArgs['lookup'] => isObject(args) && hasKeys(args, ['bvid']) && isBvid(args.bvid),
+  playurl: (args): args is OpArgs['playurl'] =>
+    isObject(args) &&
+    hasKeys(args, ['bvid', 'cid', 'qn']) &&
+    isBvid(args.bvid) &&
+    isId(args.cid) &&
+    (args.qn === null || isId(args.qn)),
   track: (args): args is OpArgs['track'] =>
     isObject(args) &&
     hasKeys(args, ['id', 'range']) &&
-    isCount(args.id) &&
-    args.id > 0 &&
+    isId(args.id) &&
     (args.range === null || (typeof args.range === 'string' && RANGE.test(args.range))),
 }
 
@@ -164,11 +193,32 @@ function isPageDiag(value: unknown): value is PageDiag {
   )
 }
 
+function isRoute(value: unknown): value is Route {
+  return isObject(value) && hasKeys(value, ['bvid']) && (value.bvid === null || isBvid(value.bvid))
+}
+
+function isPlay(value: unknown): value is Play {
+  return (
+    isObject(value) &&
+    hasKeys(value, ['bvid', 'cid', 'source', 'reason']) &&
+    isBvid(value.bvid) &&
+    isId(value.cid) &&
+    (value.source === 'nas' || value.source === 'bili') &&
+    (PLAY_REASONS as readonly unknown[]).includes(value.reason)
+  )
+}
+
+const EVENTS: Record<EventMessage['type'], Guard<unknown>> = {
+  hello: isHello,
+  diag: isPageDiag,
+  route: isRoute,
+  play: isPlay,
+}
+
 export function isEvent(value: unknown, chan: string): value is EventMessage {
-  if (!isEnvelope(value, chan, 'evt')) return false
-  if (value.type === 'hello') return isHello(value.data)
-  if (value.type === 'diag') return isPageDiag(value.data)
-  return false
+  if (!isEnvelope(value, chan, 'evt') || typeof value.type !== 'string') return false
+  if (!Object.prototype.hasOwnProperty.call(EVENTS, value.type)) return false
+  return EVENTS[value.type as EventMessage['type']](value.data)
 }
 
 type Fill = (bytes: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer>

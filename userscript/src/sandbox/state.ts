@@ -1,4 +1,5 @@
-import { MAX_ERRORS, clip, type EventMessage, type Hello, type PageDiag, type PageError } from '../shared/bridge'
+import { MAX_ERRORS, clip, type EventMessage, type Hello, type PageDiag, type PageError, type Play } from '../shared/bridge'
+import type { RuleName } from '../shared/rules'
 import type { LookupResult } from './lookup'
 
 export interface StartInfo {
@@ -15,6 +16,8 @@ export class SandboxState {
   pageDiag: PageDiag | null = null
   bvid: string | null = null
   lookup: LookupState = null
+  play: Play | null = null
+  readonly invalidRules = new Set<RuleName>()
   readonly errors: PageError[] = []
   private readonly secrets: string[] = []
   private readonly listeners = new Set<() => void>()
@@ -46,9 +49,16 @@ export class SandboxState {
     this.changed()
   }
 
-  pageEvent(event: EventMessage): void {
+  /** §2.8: a NAS response failed its structure check; the request was passed through. */
+  invalid(rule: RuleName, reason: string): void {
+    this.invalidRules.add(rule)
+    this.error(`invalid:${rule}`, reason)
+  }
+
+  pageEvent(event: Exclude<EventMessage, { type: 'route' }>): void {
     if (event.type === 'hello') this.hello = event.data
-    else this.pageDiag = event.data
+    else if (event.type === 'diag') this.pageDiag = event.data
+    else this.play = event.data
     this.changed()
   }
 

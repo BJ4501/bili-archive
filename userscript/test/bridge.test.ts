@@ -34,6 +34,19 @@ describe('isRequest', () => {
     expect(isRequest(req({ op: 'track', args: { id: 7, range: 'bytes=0-1048575' } }), CHAN)).toBe(true)
     expect(isRequest(req({ op: 'track', args: { id: 7, range: 'bytes=100-' } }), CHAN)).toBe(true)
     expect(isRequest(req({ op: 'track', args: { id: 7, range: null } }), CHAN)).toBe(true)
+    expect(isRequest(req({ op: 'playurl', args: { bvid: BVID, cid: 270001, qn: 80 } }), CHAN)).toBe(true)
+    expect(isRequest(req({ op: 'playurl', args: { bvid: BVID, cid: 270001, qn: null } }), CHAN)).toBe(true)
+  })
+
+  it.each([
+    { bvid: BVID, cid: 0, qn: null },
+    { bvid: BVID, cid: '270001', qn: null },
+    { bvid: BVID, cid: 270001 },
+    { bvid: BVID, cid: 270001, qn: 0 },
+    { bvid: 'BV1x', cid: 270001, qn: null },
+    { bvid: BVID, cid: 270001, qn: null, mode: 'direct' },
+  ])('rejects playurl args %o', (args) => {
+    expect(isRequest(req({ op: 'playurl', args }), CHAN)).toBe(false)
   })
 
   it.each([
@@ -88,10 +101,26 @@ describe('isResponse', () => {
 })
 
 describe('isEvent', () => {
-  it('accepts hello and diag events', () => {
+  it('accepts hello, diag, route and play events', () => {
     const hello = { scriptsInDom: 2, readyState: 'loading', late: { playinfo: true, initialState: false } }
     expect(isEvent(evt('hello', hello), CHAN)).toBe(true)
     expect(isEvent(evt('diag', diag()), CHAN)).toBe(true)
+    expect(isEvent(evt('route', { bvid: BVID }), CHAN)).toBe(true)
+    expect(isEvent(evt('route', { bvid: null }), CHAN)).toBe(true)
+    expect(isEvent(evt('play', { bvid: BVID, cid: 1, source: 'nas', reason: 'archived' }), CHAN)).toBe(true)
+    expect(isEvent(evt('play', { bvid: BVID, cid: 1, source: 'bili', reason: 'timeout' }), CHAN)).toBe(true)
+  })
+
+  it.each([
+    ['route', { bvid: 'x' }],
+    ['route', {}],
+    ['play', { bvid: BVID, cid: 1, source: 'cdn', reason: 'archived' }],
+    ['play', { bvid: BVID, cid: 1, source: 'nas', reason: 'because' }],
+    ['play', { bvid: BVID, cid: 0, source: 'nas', reason: 'archived' }],
+    ['play', { bvid: BVID, cid: 1, source: 'nas', reason: 'archived', html: '<b>' }],
+    ['toString', {}],
+  ])('rejects %s %o', (type, data) => {
+    expect(isEvent(evt(type, data), CHAN)).toBe(false)
   })
 
   it('rejects unknown types and malformed payloads', () => {

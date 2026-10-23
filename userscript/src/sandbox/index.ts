@@ -3,7 +3,8 @@
 import { newChannelId } from '../shared/bridge'
 import { MB } from '../shared/range'
 import { bvidFromLocation } from '../shared/rules'
-import { isActive } from './config'
+import { compatPlayurl } from './compat'
+import { isActive, type Config } from './config'
 import { startHost, type Handlers } from './host'
 import { injectPage } from './inject'
 import { LookupCache } from './lookup'
@@ -14,9 +15,20 @@ import { SandboxState } from './state'
 import { loadConfig } from './store'
 import { startUi } from './ui'
 
-function handlers(lookups: LookupCache, media: MediaProxy): Handlers {
+interface Services {
+  nas: NasClient
+  lookups: LookupCache
+  media: MediaProxy
+}
+
+function handlers(config: Config, state: SandboxState, { nas, lookups, media }: Services): Handlers {
   return {
     lookup: async ({ bvid }) => ({ data: await lookups.get(bvid) }),
+    playurl: async (args) => {
+      const reply = await compatPlayurl(nas, config, args)
+      if (reply.state === 'invalid') state.invalid('playurl', reply.reason)
+      return { data: reply }
+    },
     track: async ({ id, range }) => {
       const { buf, ...data } = await media.get(id, range)
       return { data, buf }
@@ -33,30 +45,46 @@ function main(): void {
   state.hide(config.token)
   const active = isActive(config)
   const nas = active ? new NasClient(config) : null
-  const lookups = nas ? new LookupCache(nas) : null
-  const media = nas ? new MediaProxy((id, range) => nas.media(id, range), config.chunkMB * MB) : null
+  const services: Services | null = nas && {
+    nas,
+    lookups: new LookupCache(nas),
+    media: new MediaProxy((id, range) => nas.media(id, range), config.chunkMB * MB),
+  }
+  const identify = (bvid: string | null) => {
+    state.bvid = bvid
+    state.lookup = services && bvid ? { state: 'pending' } : null
+    state.changed()
+    if (!services || !bvid) return
+    void services.lookups.get(bvid).then((result) => {
+      if (state.bvid !== bvid) return
+      state.lookup = result
+      state.changed()
+    })
+  }
   const chan = newChannelId()
   startHost({
     chan,
-    handlers: lookups && media ? handlers(lookups, media) : null,
-    onEvent: (event) => state.pageEvent(event),
+    handlers: services && handlers(config, state, services),
+    onEvent: (event) => {
+      if (event.type === 'route') identify(event.data.bvid)
+      else state.pageEvent(event)
+    },
     onError: (where, error) => state.error(where, error),
   })
   try {
-    state.injected = injectPage(__PAGE_SOURCE__, { chan, active, workerHook: config.workerHook, version: __VERSION__ })
+    state.injected = injectPage(__PAGE_SOURCE__, {
+      chan,
+      active,
+      mode: config.mode,
+      workerHook: config.workerHook,
+      version: __VERSION__,
+    })
   } catch (error) {
     state.injected = false
     state.error('inject', error)
   }
   if (!state.injected) state.error('inject', '页面脚本未执行（可能被 CSP 拦截）')
-  state.bvid = bvidFromLocation(location.href)
-  if (lookups && state.bvid) {
-    state.lookup = { state: 'pending' }
-    void lookups.get(state.bvid).then((result) => {
-      state.lookup = result
-      state.changed()
-    })
-  }
+  identify(bvidFromLocation(location.href))
   const ui = startUi(state, config)
   registerMenu(state, config, ui)
 }
