@@ -83,7 +83,7 @@ function main(): void {
     handlers: services && handlers(config, state, services),
     onEvent: (event) => {
       if (event.type === 'route') identify(event.data.bvid)
-      else state.pageEvent(event)
+      else if (event.type !== 'dead') state.pageEvent(event)
     },
     onError: (where, error) => state.error(where, error),
   })

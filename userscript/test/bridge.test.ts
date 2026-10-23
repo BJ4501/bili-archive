@@ -132,7 +132,7 @@ describe('isResponse', () => {
 })
 
 describe('isEvent', () => {
-  it('accepts hello, diag, route and play events', () => {
+  it('accepts hello, diag, route, play and dead events', () => {
     const hello = { scriptsInDom: 2, readyState: 'loading', late: { playinfo: true, initialState: false } }
     expect(isEvent(evt('hello', hello), CHAN)).toBe(true)
     expect(isEvent(evt('diag', diag()), CHAN)).toBe(true)
@@ -140,6 +140,7 @@ describe('isEvent', () => {
     expect(isEvent(evt('route', { bvid: null }), CHAN)).toBe(true)
     expect(isEvent(evt('play', { bvid: BVID, cid: 1, source: 'nas', reason: 'archived' }), CHAN)).toBe(true)
     expect(isEvent(evt('play', { bvid: BVID, cid: 1, source: 'bili', reason: 'timeout' }), CHAN)).toBe(true)
+    expect(isEvent(evt('dead', { bvid: BVID, code: 404, message: '啥都木有' }), CHAN)).toBe(true)
   })
 
   it.each([
@@ -149,6 +150,10 @@ describe('isEvent', () => {
     ['play', { bvid: BVID, cid: 1, source: 'nas', reason: 'because' }],
     ['play', { bvid: BVID, cid: 0, source: 'nas', reason: 'archived' }],
     ['play', { bvid: BVID, cid: 1, source: 'nas', reason: 'archived', html: '<b>' }],
+    ['dead', { bvid: null, code: 404, message: '' }],
+    ['dead', { bvid: BVID, code: '404', message: '' }],
+    ['dead', { bvid: BVID, code: 404, message: 'x'.repeat(101) }],
+    ['dead', { bvid: BVID, code: 404, message: '', href: 'javascript:alert(1)' }],
     ['toString', {}],
   ])('rejects %s %o', (type, data) => {
     expect(isEvent(evt(type, data), CHAN)).toBe(false)

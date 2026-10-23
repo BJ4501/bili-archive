@@ -56,7 +56,7 @@ export class SandboxState {
     this.error(`invalid:${rule}`, reason)
   }
 
-  pageEvent(event: Exclude<EventMessage, { type: 'route' }>): void {
+  pageEvent(event: Exclude<EventMessage, { type: 'route' | 'dead' }>): void {
     if (event.type === 'hello') this.hello = event.data
     else if (event.type === 'diag') this.pageDiag = event.data
     else this.play = event.data

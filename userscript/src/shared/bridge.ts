@@ -98,6 +98,13 @@ export interface Play {
   reason: PlayReason
 }
 
+/** F-US-11: the page's __INITIAL_STATE__ reports the video as gone. */
+export interface Dead {
+  bvid: string
+  code: number
+  message: string
+}
+
 type Evt<T extends string, D> = { ns: typeof NS; chan: string; dir: 'evt'; type: T; data: D }
 
 export type EventMessage =
@@ -105,6 +112,7 @@ export type EventMessage =
   | Evt<'diag', PageDiag>
   | Evt<'route', Route>
   | Evt<'play', Play>
+  | Evt<'dead', Dead>
 
 type Guard<T> = (value: unknown) => value is T
 
@@ -240,11 +248,23 @@ function isPlay(value: unknown): value is Play {
   )
 }
 
+function isDead(value: unknown): value is Dead {
+  return (
+    isObject(value) &&
+    hasKeys(value, ['bvid', 'code', 'message']) &&
+    isBvid(value.bvid) &&
+    typeof value.code === 'number' &&
+    Number.isSafeInteger(value.code) &&
+    isShortText(value.message, 100)
+  )
+}
+
 const EVENTS: Record<EventMessage['type'], Guard<unknown>> = {
   hello: isHello,
   diag: isPageDiag,
   route: isRoute,
   play: isPlay,
+  dead: isDead,
 }
 
 export function isEvent(value: unknown, chan: string): value is EventMessage {
