@@ -6,6 +6,7 @@ import type { PlayurlReply } from '../sandbox/compat'
 import type { LookupResult } from '../sandbox/lookup'
 import { archiveHandlers } from './archive'
 import { openChannel, type Channel } from './channel'
+import { watchDead } from './dead'
 import { Diagnostics } from './diag'
 import { hookFetch, hookXhr, type Handlers } from './net'
 import { observeWorkers } from './observe'
@@ -77,6 +78,7 @@ export function main(args: PageArgs): void {
   identity.listen((bvid) => channel.emit('route', { bvid }))
   const taken = handlers(args, channel, diag, identity, stash)
   const steps: [string, () => void][] = [
+    ['dead', () => watchDead(window, () => identity.bvid, (dead) => channel.emit('dead', dead))],
     ['fetch', () => hookFetch(diag, taken)],
     ['xhr', () => hookXhr(diag, taken)],
     ['observe', () => observeWorkers(diag, taken.track && args.workerHook ? workerFactory(__WORKER_SOURCE__, taken.track, diag) : undefined)],
