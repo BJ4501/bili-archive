@@ -80,6 +80,7 @@ describe('isRequest', () => {
     ['dm', { oid: 270001, segment: 1 }],
     ['dm', { oid: '270001', pid: null, segment: 1 }],
     ['replyMain', { oid: 170001, mode: 9, pagination: null }],
+    ['replyMain', { oid: 170001, mode: 1, pagination: null }],
     ['replyMain', { oid: 170001, mode: 3, pagination: 'x'.repeat(501) }],
     ['replyMain', { oid: 170001, mode: 3, pagination: null, url: 'https://evil.example' }],
     ['replyReply', { oid: 170001, root: 2, pn: 1, ps: 50 }],

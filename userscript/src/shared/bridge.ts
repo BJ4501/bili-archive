@@ -121,7 +121,7 @@ const hasKeys = (value: Record<string, unknown>, keys: string[]): boolean =>
 
 const isId = (value: unknown): value is number => isCount(value) && value > 0
 const LANG = /^[A-Za-z0-9_-]{1,32}$/
-const REPLY_MODES = [0, 1, 2, 3]
+const REPLY_MODES = [2, 3]
 
 const ARGS: { [O in Op]: Guard<OpArgs[O]> } = {
   lookup: (args): args is OpArgs['lookup'] => isObject(args) && hasKeys(args, ['bvid']) && isBvid(args.bvid),
