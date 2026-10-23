@@ -1,22 +1,24 @@
 // Sandbox entry (F-US-1): owns the GM API, the config and the NAS token; injects the page hook.
 
 import { newChannelId } from '../shared/bridge'
+import { MB } from '../shared/range'
 import { bvidFromLocation } from '../shared/rules'
 import { isActive } from './config'
 import { startHost, type Handlers } from './host'
 import { injectPage } from './inject'
 import { LookupCache } from './lookup'
+import { MediaProxy } from './media'
 import { registerMenu } from './menu'
 import { NasClient } from './nas'
 import { SandboxState } from './state'
 import { loadConfig } from './store'
 import { startUi } from './ui'
 
-function handlers(nas: NasClient, lookups: LookupCache): Handlers {
+function handlers(lookups: LookupCache, media: MediaProxy): Handlers {
   return {
     lookup: async ({ bvid }) => ({ data: await lookups.get(bvid) }),
     track: async ({ id, range }) => {
-      const { buf, ...data } = await nas.media(id, range)
+      const { buf, ...data } = await media.get(id, range)
       return { data, buf }
     },
   }
@@ -32,10 +34,11 @@ function main(): void {
   const active = isActive(config)
   const nas = active ? new NasClient(config) : null
   const lookups = nas ? new LookupCache(nas) : null
+  const media = nas ? new MediaProxy((id, range) => nas.media(id, range), config.chunkMB * MB) : null
   const chan = newChannelId()
   startHost({
     chan,
-    handlers: nas && lookups ? handlers(nas, lookups) : null,
+    handlers: lookups && media ? handlers(lookups, media) : null,
     onEvent: (event) => state.pageEvent(event),
     onError: (where, error) => state.error(where, error),
   })
