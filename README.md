@@ -31,6 +31,10 @@ docker compose build                       # 本机架构
 scripts/build-multiarch.sh 1.0.0 --push    # amd64 + arm64，需要 docker buildx（arm64 交叉构建需 QEMU/binfmt）
 ```
 
+## 油猴脚本
+
+装好 Tampermonkey（Chrome 需在扩展详情里打开“允许用户脚本”）后访问 `http://<NAS 地址>:8686/userscript/bili-archive.user.js` 安装，在 NAS 后台“脚本 Token”创建 `us:read` Token，再在脚本菜单“设置”里填 NAS 地址和 Token。B 站视频页上已归档的视频会改用 NAS 的视频、弹幕、评论和字幕。真机验收步骤见 [docs/M2-ACCEPTANCE.md](docs/M2-ACCEPTANCE.md)。
+
 ## 风控提示
 
 - **请部署在家用网络。** 数据中心/VPS 的出口 IP 经常被 B 站直接 412 拦截。
@@ -56,6 +60,16 @@ npm run build                    # 产物在 web/dist；后端设置 WEB_DIST_DI
 npx playwright install chromium  # 首次运行 e2e 前
 npm run e2e                      # 需先 build；自动写入演示数据并在 18686 端口启动隔离后端
 npm run screenshots -- <base-url> <管理员密码> ../docs/web-assets [bvid]  # 1440x900 截图：库、播放页、管理统计
+```
+
+油猴脚本（`userscript/`，Node ≥ 20.19）：
+
+```sh
+cd userscript
+npm ci && npm test && npm run build   # 产物 userscript/dist/bili-archive.user.js；后端 USERSCRIPT_PATH 指向它
+npm run e2e                           # 模拟 B 站页 + GM shim，18687 端口隔离后端
+npm run e2e:tm                        # 真实 Tampermonkey（需 spikes/tampermonkey/data/tm-ext 和 X 显示，默认 DISPLAY=:5），非门禁
+npm run screenshots                   # docs/m2-assets 截图
 ```
 
 演示数据可单独生成：`cd server && .venv/bin/python -m tests.seed_demo <config_dir> <data_dir>`（管理员密码 `demo-admin-pass`）。
