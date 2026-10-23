@@ -1,5 +1,6 @@
 import { MAX_ERRORS, clip, type EventMessage, type Hello, type PageDiag, type PageError, type Play } from '../shared/bridge'
 import type { RuleName } from '../shared/rules'
+import type { DeadSource } from './dead'
 import type { LookupResult } from './lookup'
 
 export interface StartInfo {
@@ -8,6 +9,14 @@ export interface StartInfo {
 }
 
 export type LookupState = LookupResult | { state: 'pending' } | null
+
+/** F-US-11: the dead video this page (video page or landing page) is about. */
+export interface DeadPage {
+  bvid: string
+  source: DeadSource
+  code: number | null
+  lookup: Exclude<LookupState, null>
+}
 
 export class SandboxState {
   readonly start: StartInfo
@@ -18,6 +27,7 @@ export class SandboxState {
   bypass = false
   lookup: LookupState = null
   play: Play | null = null
+  dead: DeadPage | null = null
   readonly invalidRules = new Set<RuleName>()
   readonly errors: PageError[] = []
   private readonly secrets: string[] = []
