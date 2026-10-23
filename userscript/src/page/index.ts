@@ -7,6 +7,7 @@ import { Diagnostics } from './diag'
 import { hookFetch, hookXhr } from './net'
 import { observeWorkers } from './observe'
 import { trapPlayinfo } from './playinfo'
+import { Identity } from './route'
 
 const own = (name: string): boolean => Object.prototype.hasOwnProperty.call(window, name)
 
@@ -25,10 +26,12 @@ export function main(args: PageArgs): void {
   } catch (error) {
     diag.error('playinfo', error)
   }
+  const identity = new Identity((bvid) => channel.emit('route', { bvid }))
   const steps: [string, () => void][] = [
     ['fetch', () => hookFetch(diag, {})],
     ['xhr', () => hookXhr(diag, {})],
     ['observe', () => observeWorkers(diag)],
+    ['route', () => identity.watch()],
   ]
   for (const [where, step] of steps) {
     try {
