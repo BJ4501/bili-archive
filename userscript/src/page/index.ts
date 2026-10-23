@@ -4,6 +4,7 @@ import { readyEventName, type PageArgs } from '../shared/bridge'
 import { RULES, readInitialState } from '../shared/rules'
 import type { PlayurlReply } from '../sandbox/compat'
 import type { LookupResult } from '../sandbox/lookup'
+import { archiveHandlers } from './archive'
 import { openChannel, type Channel } from './channel'
 import { Diagnostics } from './diag'
 import { hookFetch, hookXhr, type Handlers } from './net'
@@ -29,9 +30,17 @@ function pageLookups(channel: Channel): PageLookups {
 
 function handlers(args: PageArgs, channel: Channel, diag: Diagnostics, identity: Identity, stash: PlayinfoStash): Handlers {
   const lookups = pageLookups(channel)
+  const fetchOriginal = window.fetch.bind(window)
   if (identity.bvid) void lookups.get(identity.bvid)
   identity.listen((bvid) => bvid && void lookups.get(bvid))
   return {
+    ...archiveHandlers({
+      lookups,
+      currentBvid: () => identity.bvid,
+      request: (op, opArgs, timeoutMs) => channel.request(op, opArgs, timeoutMs),
+      original: (url) => fetchOriginal(url, { credentials: 'include' }).then((r) => r.json() as Promise<unknown>),
+      counter: diag,
+    }),
     playurl: playurlHandler({
       lookups,
       playurl: async (args) => {

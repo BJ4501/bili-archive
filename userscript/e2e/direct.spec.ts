@@ -19,8 +19,9 @@ test('direct mode plays signed NAS URLs without intercepting media requests', as
   await expect(us.badge(page)).toHaveAttribute('data-source', 'nas')
   await expect.poll(() => currentTime(page), { timeout: 15_000 }).toBeGreaterThan(0.5)
   expect(sim.cdn).toEqual([])
-  expect(gm.requests.map((r) => new URL(r.url).pathname)).toEqual(['/compat/lookup', '/compat/playurl'])
-  expect(new URL(gm.requests[1]!.url).searchParams.get('mode')).toBe('direct')
+  expect(gm.requests.filter((r) => r.url.startsWith(`${NAS}/media/`))).toEqual([])
+  const playurls = gm.requests.filter((r) => r.url.startsWith(`${NAS}/compat/playurl?`))
+  expect(playurls.map((r) => new URL(r.url).searchParams.get('mode'))).toEqual(['direct'])
   expect(media.length).toBeGreaterThan(0)
   for (const request of media) {
     expect(new URL(request.url).searchParams.get('sig')).toBeTruthy()

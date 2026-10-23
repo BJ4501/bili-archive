@@ -58,10 +58,10 @@ test('configured script looks up an archived video and shows NAS without leaking
   expect(lookup?.headers.Authorization).toBe(`Bearer ${seed.token}`)
   await expect.poll(() => currentTime(page), { timeout: 15_000 }).toBeGreaterThan(0.5)
   await expect.poll(async () => Object.keys((await diagnostics(page, gm)).rules).sort()).toEqual(
-    ['dmSeg', 'playerV2', 'playurl', 'replyMain', 'track', 'view'].sort(),
+    ['dmSeg', 'playerV2', 'playurl', 'replyMain', 'subtitle', 'track', 'view'].sort(),
   )
   const diag = await diagnostics(page, gm)
-  expect(diag.rules.view).toEqual({ hit: 1, pass: 1, invalid: 0 })
+  expect(diag.rules.view).toEqual({ hit: 1, pass: 0, invalid: 0 })
   expect(diag.lookup).toEqual({ state: 'archived' })
   expect(diag.config).toMatchObject({ baseUrl: NAS, tokenSet: true, mode: 'proxy' })
   expect(diag.script.version).toMatch(/^\d+\.\d+\.\d+$/)
