@@ -96,6 +96,7 @@ export class Gm {
   private readonly delays: { match: RegExp; ms: number }[] = []
   private readonly product = readFileSync(USERSCRIPT, 'utf-8')
   private disposable: { dispose(): Promise<void> } | null = null
+  private reinstall: Promise<void> = Promise.resolve()
 
   constructor(private readonly context: BrowserContext) {}
 
@@ -120,6 +121,9 @@ export class Gm {
     })
     await this.context.exposeBinding(STORE_BINDING, (_source, key: string, value: unknown) => {
       this.values.set(key, value)
+      // GM storage outlives the document: the next navigation (e.g. a client-side jump) sees it.
+      if (this.disposable) this.reinstall = this.reinstall.then(() => this.installEarly())
+      return this.reinstall
     })
   }
 
