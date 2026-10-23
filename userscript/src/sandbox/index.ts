@@ -2,10 +2,11 @@
 
 import { newChannelId } from '../shared/bridge'
 import { MB } from '../shared/range'
-import { bvidFromLocation, type RuleName } from '../shared/rules'
+import { bvidFromLocation, isLandingPage, type RuleName } from '../shared/rules'
 import { isBypassed, tabStore } from './bypass'
 import { compatDm, compatPlayurl, compatReplyMain, compatReplyReply, compatSubtitle, compatView, type CompatReply } from './compat'
 import { isActive, type Config } from './config'
+import { landingBvid, markDead, type DeadSource } from './dead'
 import { startHost, type Handlers } from './host'
 import { injectPage } from './inject'
 import { LookupCache } from './lookup'
@@ -14,7 +15,7 @@ import { enqueueMenu, registerMenu } from './menu'
 import { NasClient } from './nas'
 import { replacePageText, whenParsed } from './pagetext'
 import { SandboxState } from './state'
-import { loadConfig } from './store'
+import { gmStore, loadConfig } from './store'
 import { startUi } from './ui'
 
 interface Services {
@@ -77,13 +78,26 @@ function main(): void {
       if (result.state === 'archived') whenParsed(() => state.bvid === bvid && replacePageText(document, result.data))
     })
   }
+  const showDead = (bvid: string, source: DeadSource, code: number | null) => {
+    if (!services || state.dead?.bvid === bvid) return
+    state.dead = { bvid, source, code, lookup: { state: 'pending' } }
+    state.changed()
+    void services.lookups.get(bvid).then((lookup) => {
+      if (state.dead?.bvid !== bvid) return
+      state.dead = { ...state.dead, lookup }
+      state.changed()
+    })
+  }
   const chan = newChannelId()
   startHost({
     chan,
     handlers: services && handlers(config, state, services),
     onEvent: (event) => {
       if (event.type === 'route') identify(event.data.bvid)
-      else if (event.type !== 'dead') state.pageEvent(event)
+      else if (event.type === 'dead') {
+        markDead(gmStore, event.data.bvid, Date.now())
+        showDead(event.data.bvid, 'state', event.data.code)
+      } else state.pageEvent(event)
     },
     onError: (where, error) => state.error(where, error),
   })
@@ -101,6 +115,10 @@ function main(): void {
   }
   if (!state.injected) state.error('inject', '页面脚本未执行（可能被 CSP 拦截）')
   identify(bvidFromLocation(location.href))
+  if (isLandingPage(location.href)) {
+    const found = landingBvid(gmStore, location.href, document.referrer, Date.now())
+    if (found) showDead(found.bvid, found.source, null)
+  }
   const ui = startUi(state, config)
   registerMenu(state, config, ui)
   if (services) {

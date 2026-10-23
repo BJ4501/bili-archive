@@ -25,6 +25,7 @@ export function buildDiagnostics(state: SandboxState, config: Config, href: stri
     bypass: state.bypass,
     lookup: state.lookup ? { state: state.lookup.state, ...(state.lookup.state === 'error' ? { message: state.lookup.message } : {}) } : null,
     play: state.play,
+    dead: state.dead && { bvid: state.dead.bvid, source: state.dead.source, code: state.dead.code, lookup: state.dead.lookup.state },
     invalid: [...state.invalidRules],
     rules: page?.counters ?? {},
     observed: page?.observed ?? null,

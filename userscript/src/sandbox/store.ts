@@ -1,3 +1,4 @@
+import type { KeyStore } from './dead'
 import { CONFIG_KEY, NOTICE_KEY, parseConfig, serializeConfig, type Config } from './config'
 
 export function loadConfig(): Config {
@@ -14,4 +15,9 @@ export function noticeDismissed(): boolean {
 
 export function dismissNotice(): void {
   GM_setValue(NOTICE_KEY, true)
+}
+
+export const gmStore: KeyStore = {
+  get: (key) => GM_getValue<unknown>(key, null),
+  set: (key, value) => GM_setValue(key, value),
 }

@@ -2,6 +2,7 @@ import { isConfigured, type Config } from '../config'
 import type { SandboxState } from '../state'
 import { dismissNotice, noticeDismissed, saveConfig } from '../store'
 import { createBadge } from './badge'
+import { createDeadBanner, deadView } from './dead'
 import { mountRoot } from './dom'
 import { openSettings, openText, showInstallNotice, showToast } from './panel'
 import { statusView } from './status'
@@ -24,7 +25,9 @@ export function startUi(state: SandboxState, config: Config): Ui {
     )
   void root.then((r) => {
     const badge = createBadge(r, settings)
-    const render = () =>
+    const banner = createDeadBanner(r)
+    const render = () => {
+      banner.update(state.dead && deadView(state.dead, config.baseUrl))
       badge.update(
         statusView({
           configured: isConfigured(config),
@@ -39,6 +42,7 @@ export function startUi(state: SandboxState, config: Config): Ui {
           scriptsInDom: state.start.scriptsInDom,
         }),
       )
+    }
     state.onChange(render)
     render()
     if (!noticeDismissed()) showInstallNotice(r, settings, dismissNotice)

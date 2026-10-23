@@ -57,6 +57,13 @@ describe('buildDiagnostics', () => {
     expect(report.config).toMatchObject({ tokenSet: true, baseUrl: 'http://nas:8686' })
   })
 
+  it('reports the dead video the page is about', () => {
+    const state = sampleState()
+    state.dead = { bvid: 'BV1GJ411x7h7', source: 'mark', code: null, lookup: { state: 'missing' } }
+    const report = JSON.parse(buildDiagnostics(state, config, 'https://www.bilibili.com/404', 'UA'))
+    expect(report.dead).toEqual({ bvid: 'BV1GJ411x7h7', source: 'mark', code: null, lookup: 'missing' })
+  })
+
   it('never contains the token', () => {
     const text = buildDiagnostics(sampleState(), config, 'https://www.bilibili.com/', 'UA')
     expect(text).not.toContain(TOKEN)
