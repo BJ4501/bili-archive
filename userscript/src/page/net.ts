@@ -26,7 +26,8 @@ export interface Answer {
 export type Handler = (request: NetRequest) => Promise<Answer | null> | null
 export type Handlers = Partial<Record<RuleName, Handler>>
 
-const STATUS_TEXT: Record<number, string> = { 200: 'OK', 206: 'Partial Content' }
+const STATUS_TEXT: Record<number, string> = { 200: 'OK', 206: 'Partial Content', 304: 'Not Modified', 404: 'Not Found' }
+const NULL_BODY = new Set([204, 205, 304])
 
 export function absoluteUrl(input: string | URL): string {
   try {
@@ -96,7 +97,7 @@ export function hookFetch(counter: Counter, handlers: Handlers): void {
           counter.count(taken.rule, 'pass')
           return original.call(this, input, init)
         }
-        const response = new Response(answer.body, {
+        const response = new Response(NULL_BODY.has(answer.status) ? null : answer.body, {
           status: answer.status,
           statusText: STATUS_TEXT[answer.status] ?? '',
           headers: answer.headers,
