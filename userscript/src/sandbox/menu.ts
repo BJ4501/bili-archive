@@ -1,5 +1,7 @@
 import { setBypassed, tabStore } from './bypass'
 import { isActive, type Config } from './config'
+import { enqueue } from './enqueue'
+import type { NasClient } from './nas'
 import { buildDiagnostics } from './diagnostics'
 import type { SandboxState } from './state'
 import type { Ui } from './ui'
@@ -21,4 +23,18 @@ export function registerMenu(state: SandboxState, config: Config, ui: Ui): void 
     navigator.clipboard?.writeText(text).catch(() => undefined)
     ui.text('诊断信息', text, '已尝试复制到剪贴板；如未成功请手动全选复制。不含 Token。')
   })
+}
+
+/** Registered once, the first time lookup says the page's video is not archived. */
+export function enqueueMenu(state: SandboxState, nas: NasClient, ui: Ui): () => void {
+  let registered = false
+  return () => {
+    if (registered) return
+    registered = true
+    GM_registerMenuCommand('加入下载', () => {
+      const bvid = state.bvid
+      if (!bvid || state.lookup?.state !== 'missing') return ui.toast('本页视频已收录或不是可识别的视频页', 'error')
+      void enqueue(nas, bvid).then((outcome) => ui.toast(outcome.text, outcome.ok ? 'ok' : 'error'))
+    })
+  }
 }

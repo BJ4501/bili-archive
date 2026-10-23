@@ -10,7 +10,7 @@ import { startHost, type Handlers } from './host'
 import { injectPage } from './inject'
 import { LookupCache } from './lookup'
 import { MediaProxy } from './media'
-import { registerMenu } from './menu'
+import { enqueueMenu, registerMenu } from './menu'
 import { NasClient } from './nas'
 import { replacePageText, whenParsed } from './pagetext'
 import { SandboxState } from './state'
@@ -62,6 +62,7 @@ function main(): void {
     lookups: new LookupCache(nas),
     media: new MediaProxy((id, range) => nas.media(id, range), config.chunkMB * MB),
   }
+  let offerEnqueue: () => void = () => undefined
   const identify = (bvid: string | null) => {
     state.bvid = bvid
     state.bypass = isActive(config) && isBypassed(tabStore(), bvid)
@@ -72,6 +73,7 @@ function main(): void {
       if (state.bvid !== bvid) return
       state.lookup = result
       state.changed()
+      if (result.state === 'missing') offerEnqueue()
       if (result.state === 'archived') whenParsed(() => state.bvid === bvid && replacePageText(document, result.data))
     })
   }
@@ -101,6 +103,10 @@ function main(): void {
   identify(bvidFromLocation(location.href))
   const ui = startUi(state, config)
   registerMenu(state, config, ui)
+  if (services) {
+    offerEnqueue = enqueueMenu(state, services.nas, ui)
+    if (state.lookup?.state === 'missing') offerEnqueue()
+  }
 }
 
 main()
