@@ -15,6 +15,7 @@ const seed = `${quote(python)} -m tests.seed_demo ${quote(CONFIG_DIR)} ${quote(D
 const serve = [
   `exec ${quote(python)} -m tests.e2e_server --port ${E2E_PORT}`,
   `--config ${quote(CONFIG_DIR)} --data ${quote(DATA_DIR)} --userscript ${quote(USERSCRIPT)}`,
+  '--cors-origin https://www.bilibili.com',
 ].join(' ')
 
 export default defineConfig({
@@ -30,7 +31,24 @@ export default defineConfig({
     trace: 'retain-on-failure',
     viewport: { width: 1440, height: 900 },
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
+  projects: [
+    {
+      name: 'chromium',
+      testIgnore: '**/direct.spec.ts',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+    },
+    {
+      // F-US-6 direct mode: the page fetches http://127.0.0.1 NAS URLs itself (needs CORS and
+      // Chrome's Local Network Access checks off, see M0 A3).
+      name: 'chromium-direct',
+      testMatch: '**/direct.spec.ts',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 900 },
+        launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks'] },
+      },
+    },
+  ],
   webServer: {
     command: `rm -rf ${quote(E2E_DIR)} && ${seed} > /dev/null && ${serve}`,
     cwd: serverDir,
