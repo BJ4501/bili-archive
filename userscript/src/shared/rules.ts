@@ -110,12 +110,17 @@ export function isLandingPage(href: string): boolean {
   return url.origin === ORIGIN && RULES.dead.landing.test(url.pathname)
 }
 
-/** F-US-11 server-side jump: a bvid in the landing URL's parameters or in the referrer. */
-export function bvidFromLanding(href: string, referrer: string): string | null {
+/** F-US-11 server-side jump: a bvid in the landing URL's parameters. */
+export function bvidFromLandingUrl(href: string): string | null {
   for (const value of new URL(href).searchParams.values()) {
     const found = RULES.dead.bvidInText.exec(value)?.[0]
     if (found && isBvid(found)) return found
   }
+  return null
+}
+
+/** F-US-11 server-side jump: the bvid of a bilibili video page in document.referrer. */
+export function bvidFromReferrer(referrer: string): string | null {
   try {
     return new URL(referrer).origin === ORIGIN ? bvidFromLocation(referrer) : null
   } catch {

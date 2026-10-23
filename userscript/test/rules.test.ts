@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   RULES,
   RULE_NAMES,
-  bvidFromLanding,
+  bvidFromLandingUrl,
+  bvidFromReferrer,
   bvidFromLocation,
   classifyUrl,
   isBvid,
@@ -136,13 +137,19 @@ describe('dead video pages (F-US-11)', () => {
     expect(isLandingPage('https://evil.example/404')).toBe(false)
   })
 
-  it('takes the bvid from landing URL parameters, then from a bilibili referrer', () => {
-    expect(bvidFromLanding(`https://www.bilibili.com/404?bvid=${BV}`, '')).toBe(BV)
+  it('takes the bvid from landing URL parameters', () => {
+    expect(bvidFromLandingUrl(`https://www.bilibili.com/404?bvid=${BV}`)).toBe(BV)
     const from = encodeURIComponent(`https://www.bilibili.com/video/${BV}/?p=2`)
-    expect(bvidFromLanding(`https://www.bilibili.com/404?from_url=${from}`, '')).toBe(BV)
-    expect(bvidFromLanding('https://www.bilibili.com/404', `https://www.bilibili.com/video/${BV}/`)).toBe(BV)
-    expect(bvidFromLanding('https://www.bilibili.com/404', 'https://www.bilibili.com/video/av170001/')).toBe('BV17x411w7KC')
-    expect(bvidFromLanding('https://www.bilibili.com/404', `https://evil.example/video/${BV}/`)).toBeNull()
-    expect(bvidFromLanding('https://www.bilibili.com/404?bvid=BV1xx', 'not a url')).toBeNull()
+    expect(bvidFromLandingUrl(`https://www.bilibili.com/404?from_url=${from}`)).toBe(BV)
+    expect(bvidFromLandingUrl('https://www.bilibili.com/404?bvid=BV1xx')).toBeNull()
+    expect(bvidFromLandingUrl('https://www.bilibili.com/404')).toBeNull()
+  })
+
+  it('takes the bvid from a bilibili video page referrer', () => {
+    expect(bvidFromReferrer(`https://www.bilibili.com/video/${BV}/`)).toBe(BV)
+    expect(bvidFromReferrer('https://www.bilibili.com/video/av170001/')).toBe('BV17x411w7KC')
+    expect(bvidFromReferrer(`https://evil.example/video/${BV}/`)).toBeNull()
+    expect(bvidFromReferrer('https://www.bilibili.com/')).toBeNull()
+    expect(bvidFromReferrer('')).toBeNull()
   })
 })
