@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 import respx
 from sqlalchemy import delete, select
 
-from bili_archive.archive.rebuild import rebuild_index
 from bili_archive.archive.storage import Storage
 from bili_archive.bili import BiliClient
 from bili_archive.bili.bvid import av2bv
@@ -22,6 +21,7 @@ from bili_archive.db.models import (
     VideoRevision,
 )
 from bili_archive.jobs.budget import Budget
+from bili_archive.usecases.rebuild import rebuild_index
 
 from .fav_fixtures import media as fav_media
 from .fav_fixtures import view_data

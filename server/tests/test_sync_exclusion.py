@@ -7,7 +7,6 @@ from sqlalchemy import select
 
 from bili_archive.archive.exclusions import unexclude
 from bili_archive.archive.folders import FolderSync
-from bili_archive.archive.rebuild import rebuild_index
 from bili_archive.archive.removal import delete_video
 from bili_archive.archive.storage import Storage
 from bili_archive.bili import BiliClient
@@ -24,6 +23,7 @@ from bili_archive.runtime.handlers import default_registry
 from bili_archive.runtime.history import pending_history
 from bili_archive.runtime.system import JobSystem
 from bili_archive.services import AppServices
+from bili_archive.usecases.rebuild import rebuild_index
 
 from .fav_fixtures import BASE_FAV, FolderServer, VideoServer, media, view_data
 from .job_fakes import FakeClock

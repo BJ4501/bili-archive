@@ -9,7 +9,6 @@ import pytest
 import respx
 from sqlalchemy import select, update
 
-from bili_archive.archive.rebuild import DANMAKU_FILE
 from bili_archive.archive.storage import Storage
 from bili_archive.bili import BiliClient
 from bili_archive.bili.dm import (
@@ -46,6 +45,7 @@ from bili_archive.runtime.system import JobSystem
 from bili_archive.runtime.worker import LOGIN_RETRY, Worker
 from bili_archive.services import AppServices
 from bili_archive.settings_store import update_overrides
+from bili_archive.usecases.rebuild import DANMAKU_FILE
 
 from .bili_fixtures import RAW_DIR, envelope
 from .job_fakes import FakeClock, Runtime

@@ -3,7 +3,6 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from bili_archive.archive.rebuild import rebuild_index
 from bili_archive.archive.storage import Storage, stamp, zstd_decompress
 from bili_archive.bili.dm import DmSegMobileReply
 from bili_archive.config import Settings
@@ -11,6 +10,7 @@ from bili_archive.danmaku.history_archive import merge_segments, top_level_field
 from bili_archive.db import Database
 from bili_archive.db.enums import DanmakuSource
 from bili_archive.db.models import Danmaku
+from bili_archive.usecases.rebuild import rebuild_index
 
 from .test_danmaku import elem, segment
 from .test_rebuild import BVID, CID_NEW, T2, write_video

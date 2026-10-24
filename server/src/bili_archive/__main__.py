@@ -8,12 +8,12 @@ import uvicorn
 from pydantic import ValidationError
 
 from .app import create_app
-from .archive.rebuild import rebuild_index
 from .config import Settings, get_settings
 from .db import Database
 from .logredact import install_redaction
 from .migrate import migrate
 from .scheduler import job_system
+from .usecases.rebuild import rebuild_index
 
 
 def _settings() -> Settings:

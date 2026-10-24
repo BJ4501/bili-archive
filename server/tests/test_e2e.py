@@ -15,7 +15,6 @@ from sqlalchemy import func, select
 
 from bili_archive.__main__ import main
 from bili_archive.app import create_app
-from bili_archive.archive.rebuild import rebuild_index
 from bili_archive.config import Settings
 from bili_archive.db import Database
 from bili_archive.db.models import (
@@ -30,6 +29,7 @@ from bili_archive.db.models import (
     VideoRevision,
 )
 from bili_archive.scheduler import job_system
+from bili_archive.usecases.rebuild import rebuild_index
 
 from .bili_fixtures import BILI_JCT, MID, SESSDATA, install_refresh, nav_logged_in
 from .conftest import TEST_SECRET

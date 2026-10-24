@@ -6,9 +6,8 @@ lazy import cannot hide a cycle. Importing ``bili_archive.x.y`` also runs
 ``bili_archive.x.__init__``, which is covered because both collapse to node
 ``x``. ``migrations`` is excluded: it only imports ``db``.
 
-Strongly connected components are found with Tarjan's algorithm. Known cycles
-are allow-listed while the architecture refactor untangles them; the list may
-only shrink.
+Strongly connected components are found with Tarjan's algorithm; the package
+graph must have none.
 """
 
 import ast
@@ -20,9 +19,6 @@ import bili_archive
 ROOT = Path(bili_archive.__file__).parent
 PKG = "bili_archive"
 EXCLUDED = {"migrations", "__init__", "__main__"}
-
-# Known package-level cycles. Shrink only; empty once the refactor is done.
-KNOWN_CYCLE_NODES = {"archive", "comments", "danmaku", "download"}
 
 
 def _nodes() -> set[str]:
@@ -127,9 +123,6 @@ def test_graph_sees_root_modules_and_subpackages() -> None:
     assert "db" in graph["jobs"]
 
 
-def test_package_cycles_match_known_allowlist() -> None:
-    cyclic = set().union(*_sccs(_graph()))
-    unexpected = cyclic - KNOWN_CYCLE_NODES
-    assert not unexpected, f"new package-level import cycle through {sorted(unexpected)}"
-    resolved = KNOWN_CYCLE_NODES - cyclic
-    assert not resolved, f"cycle resolved; shrink KNOWN_CYCLE_NODES by {sorted(resolved)}"
+def test_no_package_level_cycles() -> None:
+    sccs = _sccs(_graph())
+    assert not sccs, f"package-level import cycles: {[sorted(c) for c in sccs]}"
