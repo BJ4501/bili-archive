@@ -27,3 +27,31 @@
 - 存储估算：历史 seg.so 每天返回的是**当日可见的整个弹幕池**，不是增量。按每天 3000 条、每条约 80 B 计算，原始约 240 KB/天，zstd 后约 60–80 KB/天，2 年约 50 MB/cid。
 - 按日历史高度重复：相邻两天的响应大部分 dmid 相同，入库按 dmid 去重不受影响，但原始归档很冗余。后续可以考虑只保存相对前一天有新 dmid 的日期，或按月合并归档（这需要放宽 F-DM-2「原始响应只追加归档」的口径）。
 - 待补管理界面：设置页还没有 `history_danmaku_enabled` 开关，也没有手动回填按钮（本模块不改 web/）。
+
+## M3-02 评论全量模式（F-CM-2 P4、F-JOB-1）
+
+### 实现
+- 迁移 0008：`video.comment_full_fetched_at`（全量走完的时间）。`comment_partial` / `comment_total` 仍表示最近一次抓取（热门刷新会覆盖）；是否已全量只看 `comment_full_fetched_at`。0008 用普通 `ALTER TABLE`，不用 batch：batch 会重建 `video` 表，弄坏 `video_fts` 触发器。
+- `CommentService.fetch_full(aid, offset=…, pages_done=…, part=…, budget=Budget())`：使用 `ReplyMode.TIME`，按 `pagination_str` 翻页，`cursor.is_end`、空页或游标不前进都视为结束。单片上限 60 页或 5 分钟（复用 `danmaku.service.Budget`）。每片单独归档 `comments/{fetched_at}.json.zst`（`mode=2`、`limit=null`、`part=n`、`offset`=本片起始游标），入库时不截断条数。累计达到 2000 页（`FULL_MAX_PAGES`）就停：写 warning 日志，快照和 `comment_partial` 标为 partial，置 `comment_full_fetched_at`，不再续跑。
+- 未登录：账号状态未登录，或接口返回 -101（这时会调用 `check_login`），都直接抛 `NotLoggedInError`。本片已取到的页丢弃，不写快照、不改 `comment_*`；worker defer 30 分钟，payload 里的游标保持不变。
+- Job：`comment_full`，dedup `comment_full:{aid}`，P4，默认 lease。没走完时返回同 key 续跑，payload 带 `offset`、`pages`（累计页数）、`part`。触发入队的 payload 不带游标，合并进排队中的续跑任务时不会覆盖它。
+- 入队条件（`jobs/full_comments.pending_full_comments`）：视频仍在（未取消收藏）某个 `monitored` 且 `full_comment_mode` 的夹里，`comment_full_fetched_at IS NULL`，并且 `remote_status = normal`。`sort_key` 按最新 fav_time 倒序。
+- 触发：① `comment` 非 snapshot 成功后；② PATCH 把 `full_comment_mode` 设为 true 时（不管之前是什么值），以及把已开全量的夹改为 monitored 时，对该夹入队，响应里加 `full_comment_jobs`（新建的任务数）；③ `JobSystem.start` 一次性 sweep；④ 手动接口。关闭开关不会取消已排队的任务。
+- `rebuild-index`：快照 `limit` 为 `null` 时保留全部回复（以前会按 200 条截断）。
+
+### PRD §5.1 增补
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/api/videos/{bvid}/comments/full` | 手动入队 P4 全量评论（`sort_key=MANUAL`），不看收藏夹开关；已经走完的视频会从头再走一遍。202 `{id, status, created, aid}`；未知视频 404；`remote_status` 不是 normal 时 409。 |
+| PATCH | `/api/folders/{media_id}`（响应字段） | 触发全量入队时多返回 `full_comment_jobs`。 |
+
+### 设计取舍
+- 每片落一个独立快照，不把整个走完的结果合成一个文件：这样中途中断不会丢已抓的页，也符合 F-CM-3「只追加归档」。代价是一次全量会产生多个文件，要按 `part` / `offset` 才能看出它们属于同一轮。
+- 不入队已失效（非 normal）的视频：评论区通常已经关闭，入队只会白白重试。手动接口同样返回 409。
+- 续跑之间新增的评论：TIME 序是从新到旧，续跑游标指向更旧的评论，所以中途新发的评论不会出现在这一轮里，由之后的热门刷新补上。
+
+### 遗留
+- **楼中楼**：代码里没有楼中楼接口（只有 `/x/v2/reply/wbi/main`），全量模式只抓主楼。`stored_json` 仍会丢掉预览里的 `replies`。
+- `rebuild-index` 不会恢复 `comment_full_fetched_at`，重建后 sweep 会把全量重走一遍（rpid upsert，入库结果不变）。
+- 请求量估算：TIME 每页 20 条，2000 页上限约 4 万条一级评论；在 0.5 req/s 下最多约 67 分钟令牌时间，分 34 片完成。
+- 设置页没有 `full_comment_jobs` 提示，也没有手动全量按钮（本模块不改 web/）。
