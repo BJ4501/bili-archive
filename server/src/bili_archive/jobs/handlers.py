@@ -20,7 +20,7 @@ from ..db.models import MediaTrack, Page, Video
 from ..download.fetcher import RangeFetcher
 from ..download.service import DownloadService
 from ..settings_store import effective_runtime
-from .history import history_request
+from .history import history_request, pending_history
 from .queue import JobQueue
 from .registry import JobContext, JobRegistry, JobResult, JobSpec
 from .schedules import mark_refreshed
@@ -196,8 +196,9 @@ async def _mark_refreshed(ctx: JobContext, target: RefreshTarget, aid: int) -> N
         await mark_refreshed(session, target, aid, ctx.clock.now())
 
 
-async def danmaku(ctx: JobContext) -> None:
-    """F-DM-1~3: snapshot (P0), first full fetch (P2) and periodic refresh (P3)."""
+async def danmaku(ctx: JobContext) -> JobResult:
+    """F-DM-1~3: snapshot (P0), first full fetch (P2) and periodic refresh (P3); a full fetch
+    queues the P4 history backfill while some page still lacks it."""
     aid, bvid = _video_ref(ctx)
     services = ctx.services
     service = DanmakuService(
@@ -206,7 +207,18 @@ async def danmaku(ctx: JobContext) -> None:
     cids = [int(c) for c in ctx.job.payload.get("cids") or []]
     report = await service.fetch(aid, cids=cids or None, priority=ctx.job.priority)
     log.info("danmaku %s: %s", bvid, report.summary() or "no pages")
+    if ctx.job.payload.get("snapshot"):
+        return JobResult()
     await _mark_refreshed(ctx, RefreshTarget.DANMAKU, aid)
+    return JobResult(await _history_follow_ups(ctx, aid))
+
+
+async def _history_follow_ups(ctx: JobContext, aid: int) -> list[JobRequest]:
+    services = ctx.services
+    if not (await effective_runtime(services.db, services.settings)).history_danmaku_enabled:
+        return []
+    async with services.db.read() as session:
+        return await pending_history(session, aids=[aid])
 
 
 def _history_until(ctx: JobContext) -> date:

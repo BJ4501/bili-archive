@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 import pytest
 import respx
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from bili_archive.archive.rebuild import DANMAKU_FILE
 from bili_archive.archive.storage import Storage
@@ -24,9 +24,10 @@ from bili_archive.danmaku.records import from_segment
 from bili_archive.danmaku.service import Budget, DanmakuService, merge_danmaku
 from bili_archive.db import Database
 from bili_archive.db.enums import DanmakuSource, JobStatus, Priority
-from bili_archive.db.models import Danmaku, Job, Page, Video
-from bili_archive.jobs import JobQueue, JobType, JobView, handlers
+from bili_archive.db.models import Danmaku, FavoriteFolder, FavoriteItem, Job, Page, Video
+from bili_archive.jobs import JobQueue, JobResult, JobType, JobView, handlers
 from bili_archive.jobs.gates import Gates
+from bili_archive.jobs.handlers import danmaku as danmaku_handler
 from bili_archive.jobs.handlers import default_registry
 from bili_archive.jobs.history import history_request
 from bili_archive.jobs.worker import LOGIN_RETRY, Worker
@@ -35,7 +36,8 @@ from bili_archive.settings_store import update_overrides
 
 from .bili_fixtures import RAW_DIR, envelope
 from .job_fakes import FakeClock, Runtime
-from .test_danmaku import elem, segment
+from .test_danmaku import SegServer, elem, segment
+from .test_danmaku import context as danmaku_context
 
 CID = 42861201238
 RECORDED = (RAW_DIR / "dmseg.pb").read_bytes()
@@ -437,3 +439,47 @@ async def test_job_disabled_is_noop(
     await env.run()
     (job,) = await env.jobs()
     assert job.status is JobStatus.SUCCEEDED and history.calls == []
+
+
+# --- triggers --------------------------------------------------------------------
+
+
+@pytest.fixture
+def seg(bili_mock: respx.MockRouter) -> SegServer:
+    server = SegServer().install(bili_mock)
+    server.segments = {1: segment(elem(9, 100, "x"))}
+    return server
+
+
+async def run_danmaku(env: JobEnv, **payload: Any) -> JobResult:
+    env.clock.advance(timedelta(seconds=1))
+    ctx = danmaku_context(env.services, env.clock, **payload)
+    return await danmaku_handler(ctx)
+
+
+async def test_full_danmaku_fetch_queues_history(
+    db: Database, env: JobEnv, seg: SegServer, clock: FakeClock
+) -> None:
+    await seed_video(db)
+    async with db.write() as session:
+        session.add(FavoriteItem(media_id=1, resource_type=2, resource_id=AID,
+                                 fav_time=datetime(2026, 9, 1, tzinfo=UTC)))  # fmt: skip
+        session.add(FavoriteFolder(media_id=1, title="f"))
+
+    assert (await run_danmaku(env, snapshot=True)).follow_ups == []
+    (request,) = (await run_danmaku(env)).follow_ups
+    assert request.type == JobType.DANMAKU_HISTORY and request.key == f"danmaku_history:{AID}"
+    assert request.priority == Priority.BACKFILL and "until" not in request.payload
+    assert request.sort_key == -int(datetime(2026, 9, 1, tzinfo=UTC).timestamp())
+
+    async with db.write() as session:
+        await session.execute(update(Page).values(history_done_at=clock.now()))
+    assert (await run_danmaku(env)).follow_ups == []
+
+
+async def test_full_fetch_skips_history_when_disabled(
+    db: Database, env: JobEnv, seg: SegServer, settings: Settings
+) -> None:
+    await seed_video(db)
+    await update_overrides(db, settings, {"history_danmaku_enabled": False})
+    assert (await run_danmaku(env)).follow_ups == []
