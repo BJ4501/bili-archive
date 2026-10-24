@@ -348,7 +348,8 @@ class IndexRebuilder:
         for fetched_at, path in files.comments:
             snapshot = json.loads(zstd_decompress(await asyncio.to_thread(path.read_bytes)))
             pages = list(snapshot.get("pages") or [])
-            items = collect_replies(pages, int(snapshot.get("limit") or DEFAULT_LIMIT))
+            limit = snapshot.get("limit", DEFAULT_LIMIT)
+            items = collect_replies(pages, None if limit is None else int(limit))
             _, new = await upsert_comments(session, items, fetched_at)
             report.comments_new += new
             report.comment_files += 1

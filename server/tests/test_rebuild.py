@@ -130,6 +130,20 @@ async def test_rebuild_from_handmade_archive(db: Database, settings: Settings) -
     assert again.videos == 1 and (again.revisions, again.tracks, again.danmaku_new) == (0, 0, 0)
 
 
+async def test_rebuild_full_mode_snapshot_keeps_every_reply(
+    db: Database, settings: Settings
+) -> None:
+    storage = Storage(settings.data_dir)
+    await write_video(storage)
+    pages = [{"replies": [reply(300 + n * 10 + i, 1) for i in range(10)]} for n in range(25)]
+    snapshot = {"fetched_at": T2.isoformat(), "mode": 2, "limit": None, "part": 1, "pages": pages}
+    await storage.append_zst(
+        storage.comments_path(BVID, T2 + timedelta(hours=1)), json.dumps(snapshot).encode()
+    )
+    report = await rebuild_index(db, settings.data_dir, [BVID])
+    assert report.comments_new == 2 + 250
+
+
 async def test_rebuild_keeps_db_only_state(db: Database, settings: Settings) -> None:
     storage = Storage(settings.data_dir)
     await write_video(storage)
