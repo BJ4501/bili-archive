@@ -10,7 +10,6 @@ from bili_archive.bili import BiliClient
 from bili_archive.bili.bvid import av2bv
 from bili_archive.comments.service import CommentService
 from bili_archive.config import Settings
-from bili_archive.danmaku.service import Budget
 from bili_archive.db import Database
 from bili_archive.db.enums import ArchiveStatus, DanmakuSource, RemoteStatus
 from bili_archive.db.models import (
@@ -22,6 +21,7 @@ from bili_archive.db.models import (
     Video,
     VideoRevision,
 )
+from bili_archive.jobs.budget import Budget
 
 from .fav_fixtures import media as fav_media
 from .fav_fixtures import view_data

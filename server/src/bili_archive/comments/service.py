@@ -22,10 +22,10 @@ from ..archive.storage import Storage, zstd_compress
 from ..bili.client import BiliClient
 from ..bili.errors import NotLoggedInError
 from ..bili.reply import TYPE_VIDEO, ReplyMode, main_page, next_offset, reply_page
-from ..danmaku.service import Budget
 from ..db import Database
 from ..db.enums import Priority
 from ..db.models import BiliUser, Comment, Video
+from ..jobs.budget import Budget
 from ..jobs.clock import Clock
 
 log = logging.getLogger(__name__)

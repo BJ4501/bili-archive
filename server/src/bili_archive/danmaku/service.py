@@ -28,6 +28,7 @@ from ..bili.errors import BiliApiError, TransportError
 from ..db import Database
 from ..db.enums import DanmakuSource, Priority
 from ..db.models import Danmaku, Page, Video
+from ..jobs.budget import Budget, BudgetSpent
 from ..jobs.clock import Clock
 from .history_archive import archive_history_day
 from .records import DanmakuRecord, from_segment, from_xml
@@ -68,14 +69,6 @@ class PageTarget:
     duration: int | None
 
 
-@dataclass(frozen=True)
-class Budget:
-    """Per-run cap of a P4 job: at most `requests` API calls or `duration`, whichever first."""
-
-    requests: int = 60
-    duration: timedelta = timedelta(minutes=5)
-
-
 @dataclass
 class HistoryReport:
     aid: int
@@ -95,10 +88,6 @@ class HistoryTarget:
     cid: int
     start: date
     backfilled_to: date | None
-
-
-class BudgetSpent(Exception):  # noqa: N818
-    pass
 
 
 class _Meter:

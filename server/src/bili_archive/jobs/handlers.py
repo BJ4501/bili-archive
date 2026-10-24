@@ -15,11 +15,12 @@ from ..archive.storage import Storage
 from ..bili.bvid import av2bv
 from ..bili.errors import NotLoggedInError
 from ..comments.service import CommentService, FullCursor
-from ..danmaku.service import Budget, DanmakuService
+from ..danmaku.service import DanmakuService
 from ..db.enums import Priority, RefreshTarget, RemoteStatus
 from ..db.models import MediaTrack, Page, Video
 from ..download.fetcher import RangeFetcher
 from ..download.service import DownloadService
+from ..jobs.budget import Budget
 from ..settings_store import effective_runtime
 from .full_comments import full_comment_request, pending_full_comments
 from .history import history_request, pending_history

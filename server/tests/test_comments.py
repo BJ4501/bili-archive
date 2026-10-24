@@ -16,9 +16,9 @@ from bili_archive.comments import service as comment_service
 from bili_archive.comments.query import CommentSort, list_comments
 from bili_archive.comments.service import CommentFlag, CommentService, FullCursor, FullPhase
 from bili_archive.config import Settings
-from bili_archive.danmaku.service import Budget
 from bili_archive.db import Database
 from bili_archive.db.models import BiliUser, Comment, Video
+from bili_archive.jobs.budget import Budget
 
 from .bili_fixtures import RAW_DIR, envelope
 from .job_fakes import FakeClock

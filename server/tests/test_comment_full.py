@@ -11,11 +11,11 @@ from bili_archive.bili import BiliClient
 from bili_archive.bili.reply import MAIN_URL, REPLY_URL
 from bili_archive.comments.service import FullCursor, FullPhase
 from bili_archive.config import Settings
-from bili_archive.danmaku.service import Budget
 from bili_archive.db import Database
 from bili_archive.db.enums import JobStatus, Priority, RemoteStatus
 from bili_archive.db.models import FavoriteFolder, FavoriteItem, Job, Video
 from bili_archive.jobs import JobQueue, JobResult, JobType, JobView, handlers
+from bili_archive.jobs.budget import Budget
 from bili_archive.jobs.full_comments import full_comment_request
 from bili_archive.jobs.gates import Gates
 from bili_archive.jobs.handlers import default_registry

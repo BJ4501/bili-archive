@@ -21,7 +21,7 @@ from bili_archive.bili.dm import (
 from bili_archive.bili.errors import BiliApiError, NotLoggedInError
 from bili_archive.config import Settings
 from bili_archive.danmaku.records import from_segment
-from bili_archive.danmaku.service import Budget, DanmakuService, merge_danmaku
+from bili_archive.danmaku.service import DanmakuService, merge_danmaku
 from bili_archive.db import Database
 from bili_archive.db.enums import DanmakuSource, JobStatus, Priority, RefreshTarget
 from bili_archive.db.models import (
@@ -34,6 +34,7 @@ from bili_archive.db.models import (
     Video,
 )
 from bili_archive.jobs import JobQueue, JobResult, JobType, JobView, handlers
+from bili_archive.jobs.budget import Budget
 from bili_archive.jobs.gates import Gates
 from bili_archive.jobs.handlers import danmaku as danmaku_handler
 from bili_archive.jobs.handlers import default_registry
