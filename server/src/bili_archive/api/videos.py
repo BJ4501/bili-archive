@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -34,6 +33,7 @@ from ..jobs.queue import JobQueue
 from ..jobs.types import JobRequest, JobType
 from ..settings_store import effective_runtime
 from .deps import job_queue, require_admin, wake_worker
+from .params import moment
 
 router = APIRouter(prefix="/api/videos", dependencies=[Depends(require_admin)])
 Queue = Annotated[JobQueue, Depends(job_queue)]
@@ -44,18 +44,6 @@ def _db(request: Request) -> Database:
 
 
 Db = Annotated[Database, Depends(_db)]
-
-
-def _moment(value: str | None) -> datetime | None:
-    if not value:
-        return None
-    try:
-        if value.isdigit():
-            return datetime.fromtimestamp(int(value), UTC)
-        moment = datetime.fromisoformat(value)
-    except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"bad time {value!r}") from exc
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 def _enums[E: (RemoteStatus, ArchiveStatus)](cls: type[E], value: str | None) -> list[E] | None:
@@ -102,8 +90,8 @@ async def videos(
         codec=codec,
         dur_min=dur_min,
         dur_max=dur_max,
-        fav_from=_moment(fav_from),
-        fav_to=_moment(fav_to),
+        fav_from=moment(fav_from),
+        fav_to=moment(fav_to),
         sort=sort,
         order=order,
         page=page,
