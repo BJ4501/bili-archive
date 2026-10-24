@@ -63,6 +63,12 @@ describe('selectPage', () => {
     expect(selectPage([], '1', undefined)).toBeNull()
   })
 
+  it('finds the page by cid alone', () => {
+    expect(selectPage(groups, undefined, '20')?.page.cid).toBe('20')
+    expect(selectPage(groups, undefined, '10')?.page.cid).toBe('10')
+    expect(selectPage(groups, undefined, '99')?.page.cid).toBe('11')
+  })
+
   it('labels removed versions as offline', () => {
     const group = groups[0]!
     expect(versionLabel(group.current!, group)).toBe('当前版本 cid 11')

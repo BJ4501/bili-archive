@@ -40,7 +40,11 @@ export interface PageSelection {
 }
 
 export function selectPage(groups: PageGroup[], p: unknown, cid: unknown): PageSelection | null {
-  const group = groups.find((g) => g.page_no === Number(p)) ?? groups.find((g) => g.current) ?? groups[0]
+  const group =
+    groups.find((g) => g.page_no === Number(p)) ??
+    (p === undefined ? groups.find((g) => pageVersions(g).some((v) => v.cid === cid)) : undefined) ??
+    groups.find((g) => g.current) ??
+    groups[0]
   if (!group) return null
   const versions = pageVersions(group)
   const page = versions.find((v) => v.cid === cid) ?? versions[0]
