@@ -16,6 +16,7 @@ from ..archive.catalog import (
     SortOrder,
     VideoFilter,
     list_videos,
+    stat_series,
     video_detail,
 )
 from ..archive.removal import delete_video, delete_video_files
@@ -197,6 +198,24 @@ async def comments_full(bvid: str, db: Db, queue: Queue, request: Request) -> di
     job, created = await queue.enqueue(full_comment_request(video.aid, bvid, sort_key=MANUAL))
     wake_worker(request)
     return {"id": job.id, "status": job.status.value, "created": created, "aid": str(video.aid)}
+
+
+@router.get("/{bvid}/stats/series")
+async def stats_series(
+    bvid: str,
+    db: Db,
+    start: Annotated[str | None, Query(alias="from")] = None,
+    end: Annotated[str | None, Query(alias="to")] = None,
+) -> dict[str, Any]:
+    """M3 stat curves: the video's stat_snapshot rows within [from, to]."""
+    bvid = _bvid(bvid)
+    since, until = moment(start), moment(end)
+    async with db.read() as session:
+        aid = await session.scalar(select(Video.aid).where(Video.bvid == bvid))
+        if aid is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown video")
+        items = await stat_series(session, aid, since, until)
+    return {"aid": str(aid), "bvid": bvid, "items": items}
 
 
 @router.get("/{bvid}/comments")

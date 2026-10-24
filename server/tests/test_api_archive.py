@@ -111,7 +111,7 @@ async def seeded(db: Database) -> Database:
                 VideoRevision(aid=102, title="已失效视频 bulldozer", captured_at=T0),
                 VideoRevision(aid=103, title="教程", desc="详细讲解", captured_at=T0),
                 StatSnapshot(aid=101, view=5, captured_at=T0),
-                StatSnapshot(aid=101, view=500, captured_at=T0 + timedelta(days=1)),
+                StatSnapshot(aid=101, view=500, like=3, captured_at=T0 + timedelta(days=1)),
                 StatSnapshot(aid=103, view=50, captured_at=T0),
                 Page(cid=1031, aid=103, page_no=1, part_title="p1", duration=1200),
                 Page(cid=1011, aid=101, page_no=1, duration=30),
@@ -305,6 +305,21 @@ def test_video_detail(admin: TestClient) -> None:
     assert len(admin.get(f"/api/videos/{av2bv(101)}").json()["revisions"]) == 2
     assert admin.get(f"/api/videos/{av2bv(999)}").status_code == 404
     assert admin.get("/api/videos/BVnope").status_code == 422
+
+
+def test_video_stats_series(admin: TestClient) -> None:
+    url = f"/api/videos/{av2bv(101)}/stats/series"
+    body = admin.get(url).json()
+    assert body["aid"] == "101" and body["bvid"] == av2bv(101)
+    assert [(i["view"], i["like"]) for i in body["items"]] == [(5, None), (500, 3)]
+    assert body["items"][0]["captured_at"] == "2026-10-01T00:00:00Z"
+    later = admin.get(url, params={"from": "2026-10-01T12:00:00"}).json()["items"]
+    assert [i["view"] for i in later] == [500]
+    unix = str(int(T0.timestamp()))
+    assert [i["view"] for i in admin.get(url, params={"to": unix}).json()["items"]] == [5]
+    assert admin.get(url, params={"from": "yesterday"}).status_code == 422
+    assert admin.get(f"/api/videos/{av2bv(999)}/stats/series").status_code == 404
+    assert admin.get(f"/api/videos/{av2bv(102)}/stats/series").json()["items"] == []
 
 
 def test_manual_rescue(admin: TestClient) -> None:

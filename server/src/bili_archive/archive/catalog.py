@@ -1,4 +1,4 @@
-"""Video list/detail queries (F-WEB-1, F-WEB-4; PRD §5.1)."""
+"""Video list/detail queries and stat series (F-WEB-1, F-WEB-4; PRD §5.1, M3 stat curves)."""
 
 from __future__ import annotations
 
@@ -347,3 +347,22 @@ async def video_detail(session: AsyncSession, bvid: str) -> dict[str, Any] | Non
             for p in pages
         ],
     }
+
+
+STAT_FIELDS = ("view", "like", "coin", "fav", "danmaku", "reply")
+
+
+async def stat_series(
+    session: AsyncSession, aid: int, start: datetime | None, end: datetime | None
+) -> list[dict[str, Any]]:
+    """stat_snapshot rows oldest first; null counters stay null (no zero filling)."""
+    query = select(StatSnapshot).where(StatSnapshot.aid == aid)
+    if start is not None:
+        query = query.where(StatSnapshot.captured_at >= start)
+    if end is not None:
+        query = query.where(StatSnapshot.captured_at <= end)
+    rows = await session.scalars(query.order_by(StatSnapshot.captured_at))
+    return [
+        {"captured_at": row.captured_at} | {name: getattr(row, name) for name in STAT_FIELDS}
+        for row in rows
+    ]
