@@ -520,6 +520,30 @@ def exclusions(admin: TestClient) -> list[SyncExclusion]:
     return admin.portal.call(fetch)
 
 
+def test_sync_exclusions_list_and_remove(admin: TestClient) -> None:
+    assert admin.delete(f"/api/videos/{av2bv(101)}").status_code == 200
+    assert admin.delete(f"/api/videos/{av2bv(103)}").status_code == 200
+    body = admin.get("/api/sync-exclusions").json()
+    assert body["total"] == 2 and {i["aid"] for i in body["items"]} == {"101", "103"}
+    [item] = admin.get("/api/sync-exclusions", params={"q": "推土机"}).json()["items"]
+    assert (item["bvid"], item["title"], item["reason"]) == (av2bv(101), "推土机最给力", "manual")
+    assert admin.get("/api/sync-exclusions", params={"q": av2bv(103)}).json()["total"] == 1
+    assert jobs_in(admin) == []
+
+    removed = admin.delete("/api/sync-exclusions/101")
+    assert removed.status_code == 200, removed.text
+    [job] = jobs_in(admin)
+    assert removed.json() == {"aid": "101", "bvid": av2bv(101), "rescue_job": job.id}
+    assert (job.type, job.target, job.priority) == ("rescue", "101", Priority.RESCUE)
+    assert job.payload_json == {"aid": 101, "bvid": av2bv(101), "fav_time": int(T0.timestamp())}
+
+    unmonitored = admin.delete("/api/sync-exclusions/103").json()
+    assert unmonitored["rescue_job"] is None and len(jobs_in(admin)) == 1
+    assert admin.get("/api/sync-exclusions").json()["total"] == 0
+    assert admin.delete("/api/sync-exclusions/103").status_code == 404
+    assert admin.post(f"/api/videos/{av2bv(103)}/rescue").status_code == 202
+
+
 def test_delete_video(admin: TestClient, settings: Settings) -> None:
     run_db(admin, add_extras)
     bvid = av2bv(103)

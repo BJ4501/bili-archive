@@ -1,19 +1,22 @@
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 import respx
 from sqlalchemy import select
 
+from bili_archive.archive.exclusions import unexclude
 from bili_archive.archive.folders import FolderSync
 from bili_archive.archive.rebuild import rebuild_index
+from bili_archive.archive.removal import delete_video
 from bili_archive.archive.storage import Storage
 from bili_archive.bili import BiliClient
 from bili_archive.bili.bvid import av2bv
 from bili_archive.config import Settings
 from bili_archive.db import Database
-from bili_archive.db.enums import JobStatus, Priority
+from bili_archive.db.enums import JobStatus, Priority, RemoteStatus
 from bili_archive.db.models import FavoriteFolder, FavoriteItem, SyncExclusion, Video
-from bili_archive.jobs import JobQueue, JobResult, JobType, JobView
+from bili_archive.jobs import JobQueue, JobRequest, JobResult, JobType, JobView
 from bili_archive.jobs.full_comments import pending_full_comments
 from bili_archive.jobs.handlers import default_registry
 from bili_archive.jobs.history import pending_history
@@ -21,7 +24,7 @@ from bili_archive.jobs.registry import JobContext
 from bili_archive.jobs.system import JobSystem
 from bili_archive.services import AppServices
 
-from .fav_fixtures import BASE_FAV, FolderServer, media
+from .fav_fixtures import BASE_FAV, FolderServer, VideoServer, media, view_data
 from .job_fakes import FakeClock
 from .test_comment_full import FakeAccounts, seed_folders
 from .test_danmaku_history import seed_sweep
@@ -30,6 +33,7 @@ from .test_rebuild import BVID as REBUILD_BVID
 from .test_rebuild import write_video
 
 FOLDER = 1001
+LEASE = timedelta(minutes=5)
 
 
 @pytest.fixture
@@ -131,3 +135,77 @@ async def test_rebuild_skips_excluded_dirs(db: Database, settings: Settings) -> 
     assert report.videos == 0 and report.excluded == [REBUILD_BVID] and not report.errors
     async with db.read() as session:
         assert await session.get(Video, REBUILD_AID) is None
+
+
+async def run_next(db: Database, clock: FakeClock, services: SimpleNamespace) -> JobView:
+    queue = JobQueue(db, clock)
+    [job] = await queue.claim("t", LEASE)
+
+    async def beat() -> bool:
+        return True
+
+    ctx = JobContext(job, clock, services, beat)
+    result = await default_registry().get(job.type).handler(ctx)
+    await queue.complete(job.id, "t", [])
+    assert result is not None
+    return job
+
+
+async def test_unexclude_rescues_while_folder_is_unchanged(
+    db: Database,
+    client: BiliClient,
+    bili_mock: respx.MockRouter,
+    settings: Settings,
+    clock: FakeClock,
+) -> None:
+    server = FolderServer().install(bili_mock)
+    server.set(FOLDER, [media(100 + i, BASE_FAV - i * 60) for i in range(2)])
+    async with db.write() as session:
+        session.add(FavoriteFolder(media_id=FOLDER, monitored=True))
+    queue = JobQueue(db, clock)
+    sync = FolderSync(db, client, queue, clock)
+    await sync.run(FOLDER)
+    for job in await queue.list():
+        await queue.cancel(job.id)
+    async with db.write() as session:
+        await delete_video(session, await session.get(Video, 101))
+
+    assert (await sync.run(FOLDER)).skipped
+    assert await queue.list(statuses=[JobStatus.QUEUED]) == []
+
+    result = await unexclude(db, queue, 101)
+    assert result is not None and result.rescue is not None
+    assert result.rescue.payload == {"aid": 101, "bvid": av2bv(101), "fav_time": BASE_FAV - 60}
+    assert (await sync.run(FOLDER)).skipped
+
+    VideoServer().install(bili_mock).ok(av2bv(101), view_data(aid=101, bvid=av2bv(101)))
+    services = SimpleNamespace(db=db, client=client, settings=settings)
+    assert (await run_next(db, clock, services)).target == "101"
+    async with db.read() as session:
+        video = await session.get(Video, 101)
+    assert video is not None and video.remote_status is RemoteStatus.NORMAL
+    assert await unexclude(db, queue, 101) is None
+
+
+async def test_remote_deletion_never_excludes(
+    db: Database,
+    client: BiliClient,
+    bili_mock: respx.MockRouter,
+    settings: Settings,
+    clock: FakeClock,
+) -> None:
+    """F-FAV-5: 远端已失效 only updates remote_status."""
+    videos = VideoServer().install(bili_mock)
+    videos.error(av2bv(500), -404, "啥都木有")
+    queue = JobQueue(db, clock)
+    services = SimpleNamespace(db=db, client=client, settings=settings)
+    await queue.enqueue(
+        JobRequest(JobType.RESCUE, "500", Priority.RESCUE, {"aid": 500, "bvid": av2bv(500)})
+    )
+    await run_next(db, clock, services)
+    await queue.enqueue(JobRequest(JobType.META_REFRESH, "500", Priority.REFRESH, {"aid": 500}))
+    await run_next(db, clock, services)
+    async with db.read() as session:
+        video = await session.get(Video, 500)
+        exclusions = list(await session.scalars(select(SyncExclusion)))
+    assert video.remote_status is RemoteStatus.DELETED and exclusions == []
