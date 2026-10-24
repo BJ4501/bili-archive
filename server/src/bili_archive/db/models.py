@@ -129,6 +129,7 @@ class Video(Base):
     comment_partial: Mapped[bool | None] = mapped_column(Boolean)
     comment_total: Mapped[int | None] = mapped_column(Integer)
     comment_full_fetched_at: Mapped[datetime | None]
+    comment_full_capped: Mapped[bool | None] = mapped_column(Boolean)
     first_seen_at: Mapped[datetime] = mapped_column(default=utcnow)
     last_checked_at: Mapped[datetime | None]
 
