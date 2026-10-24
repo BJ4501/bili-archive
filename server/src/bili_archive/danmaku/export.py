@@ -124,6 +124,12 @@ def _header(style: AssStyle) -> list[str]:
 
 
 def to_ass(items: Sequence[Danmaku], style: AssStyle | None = None) -> str:
+    """Render danmaku as an ASS script (F-DM-5).
+
+    Items are laid out in time order on separate scroll, top and bottom lanes sized from
+    `style`; an item that finds no free row is dropped, as are modes other than scroll,
+    top and bottom (F-DM-6). Default white colour and default size emit no override tags.
+    """
     style = style or AssStyle()
     row_height = round(25 * style.scale) + 4
     rows = int(style.height * style.area) // row_height

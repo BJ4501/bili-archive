@@ -127,6 +127,14 @@ def playurl_data(
     url_for: TrackUrl,
     codec_preference: list[str],
 ) -> dict[str, Any] | None:
+    """Bilibili-shaped playurl `data` for one page from local tracks, or None when the page
+    has no stored video track.
+
+    The served quality is `pick_quality` of the local qualities against `requested_qn`;
+    `dash.video` holds every track at or below it, best quality first and, within a
+    quality, ordered by `codec_preference`. Track URLs come from `url_for`. Unused upstream
+    fields are filled with neutral constants so the player accepts the shape.
+    """
     videos = archived.video_tracks(page.cid)
     if not videos:
         return None

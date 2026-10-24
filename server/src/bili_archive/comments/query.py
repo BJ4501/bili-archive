@@ -88,6 +88,12 @@ async def list_comments(
     offset: int = 0,
     limit: int = PAGE_SIZE,
 ) -> dict[str, Any]:
+    """One page of stored top-level comments plus the video's comment fetch state.
+
+    Hot order puts pinned comments first. Fetches `limit + 1` rows to decide whether
+    `next_cursor` (the next offset, as a string) is set. `total` is the upstream count
+    seen at fetch time; `stored` is how many top-level comments are archived.
+    """
     scope = (Comment.type == TYPE_VIDEO, Comment.oid == video.aid, Comment.root == 0)
     order = comment_order(sort)
     if sort is CommentSort.HOT:

@@ -244,6 +244,13 @@ def _track(track: MediaTrack) -> dict[str, Any]:
 
 
 async def video_detail(session: AsyncSession, bvid: str) -> dict[str, Any] | None:
+    """Detail page payload (F-WEB-4), or None for an unknown bvid.
+
+    Title, description, tags and cover come from the newest `VideoRevision`; `revisions`
+    lists every revision newest first. Also returns the owner, the latest `StatSnapshot`,
+    the favourite folders holding the video, and pages in order with their stored media
+    tracks. Ids that may exceed JS integer precision (`aid`, `cid`) are strings.
+    """
     video = await session.scalar(select(Video).where(Video.bvid == bvid))
     if video is None:
         return None
