@@ -22,6 +22,7 @@ from .api import (
     media,
     ops,
     pages,
+    search,
     tokens,
     userscript,
     videos,
@@ -119,6 +120,7 @@ def create_app(
         jobs,
         settings_api,
         ops,
+        search,
         compat,
         userscript,
     ):
