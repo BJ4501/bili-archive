@@ -1,12 +1,16 @@
 import json
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+import respx
+from sqlalchemy import delete, select
 
 from bili_archive.archive.rebuild import rebuild_index
 from bili_archive.archive.storage import Storage
+from bili_archive.bili import BiliClient
 from bili_archive.bili.bvid import av2bv
+from bili_archive.comments.service import CommentService
 from bili_archive.config import Settings
+from bili_archive.danmaku.service import Budget
 from bili_archive.db import Database
 from bili_archive.db.enums import ArchiveStatus, DanmakuSource, RemoteStatus
 from bili_archive.db.models import (
@@ -21,7 +25,8 @@ from bili_archive.db.models import (
 
 from .fav_fixtures import media as fav_media
 from .fav_fixtures import view_data
-from .test_comments import reply
+from .job_fakes import FakeClock
+from .test_comments import ReplyServer, reply
 
 AID, CID_OLD, CID_NEW = 117465275176769, 1001, 1002
 BVID = av2bv(AID)
@@ -142,6 +147,33 @@ async def test_rebuild_full_mode_snapshot_keeps_every_reply(
     )
     report = await rebuild_index(db, settings.data_dir, [BVID])
     assert report.comments_new == 2 + 250
+
+
+async def test_rebuild_restores_nested_sub_replies(
+    db: Database, settings: Settings, client: BiliClient, bili_mock: respx.MockRouter
+) -> None:
+    storage = Storage(settings.data_dir)
+    async with db.write() as session:
+        session.add(Video(aid=AID, bvid=BVID, duration=4))
+    replies = ReplyServer(total_pages=2).install(bili_mock)
+    replies.rcounts = {10_000 + n: 3 + n for n in range(5)}
+    svc = CommentService(db, client, storage, FakeClock(), logged_in=lambda: True)
+    first = await svc.fetch_full(AID, budget=Budget(requests=4))
+    assert first is not None and first.next is not None
+    svc.clock.advance(timedelta(seconds=1))
+    assert await svc.fetch_full(AID, first.next) is not None
+
+    async with db.read() as session:
+        before = {(c.rpid, c.root) for c in await session.scalars(select(Comment))}
+        total = (await session.get_one(Video, AID)).comment_total
+    async with db.write() as session:
+        await session.execute(delete(Comment))
+    await rebuild_index(db, settings.data_dir, [BVID])
+    async with db.read() as session:
+        after = {(c.rpid, c.root) for c in await session.scalars(select(Comment))}
+        video = await session.get_one(Video, AID)
+    assert len([r for r in before if r[1]]) == 3 + 4 + 5 + 6 + 7
+    assert after == before and video.comment_total == total == 40
 
 
 async def test_rebuild_keeps_db_only_state(db: Database, settings: Settings) -> None:

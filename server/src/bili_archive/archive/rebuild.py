@@ -356,13 +356,16 @@ class IndexRebuilder:
             pages = list(snapshot.get("pages") or [])
             limit = snapshot.get("limit", DEFAULT_LIMIT)
             items = collect_replies(pages, None if limit is None else int(limit))
+            nested = [n.get("page") or {} for n in snapshot.get("nested") or []]
+            items += collect_replies(nested, None)
             _, new = await upsert_comments(session, items, fetched_at)
             report.comments_new += new
             report.comment_files += 1
             if video.comment_fetched_at is None or video.comment_fetched_at <= fetched_at:
                 video.comment_fetched_at = fetched_at
                 video.comment_partial = bool(snapshot.get("partial"))
-                video.comment_total = snapshot_total(pages)
+                if pages:
+                    video.comment_total = snapshot_total(pages)
 
     @staticmethod
     async def _archive_status(session: AsyncSession, video: Video, files: VideoFiles) -> None:
