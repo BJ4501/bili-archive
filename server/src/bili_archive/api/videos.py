@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
+from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel
 
 from ..archive.catalog import (
     MAX_PAGE_SIZE,
@@ -43,6 +45,116 @@ Db = Annotated[Database, Depends(database)]
 Config = Annotated[Settings, Depends(settings)]
 
 
+class Owner(BaseModel):
+    mid: int | None
+    name: str | None
+
+
+class VideoItem(BaseModel):
+    aid: str
+    bvid: str
+    title: str | None
+    cover: str | None
+    owner: Owner
+    duration: int | None
+    pages: int | None
+    pubdate: datetime | None
+    fav_time: datetime | None
+    view: int | None
+    remote_status: str
+    archive_status: str
+
+
+class VideoList(BaseModel):
+    """Response of `list_videos`: one page of `VideoItem`s and the filtered total."""
+
+    total: int
+    page: int
+    page_size: int
+    items: list[VideoItem]
+
+
+class DetailOwner(Owner):
+    face_path: str | None
+
+
+class Stat(BaseModel):
+    view: int | None
+    like: int | None
+    coin: int | None
+    fav: int | None
+    danmaku: int | None
+    reply: int | None
+    captured_at: datetime
+
+
+class FolderEntry(BaseModel):
+    media_id: int
+    title: str
+    fav_time: datetime | None
+    unfavorited_at: datetime | None
+
+
+class Revision(BaseModel):
+    id: int
+    title: str
+    desc: str
+    tags: list[Any]
+    cover_path: str | None
+    source: Any
+    captured_at: datetime
+
+
+class Track(BaseModel):
+    id: int
+    kind: str
+    qn: int
+    codecid: int | None
+    codecs: str | None
+    bandwidth: int | None
+    width: int | None
+    height: int | None
+    frame_rate: str | None
+    size: int | None
+    is_primary: bool
+    created_at: datetime
+
+
+class PageEntry(BaseModel):
+    cid: str
+    page_no: int
+    part_title: str
+    duration: int | None
+    first_seen_at: datetime
+    removed_at: datetime | None
+    media_tracks: list[Track]
+
+
+class VideoDetail(BaseModel):
+    """Response of `video_detail` (F-WEB-4)."""
+
+    aid: str
+    bvid: str
+    title: str | None
+    desc: str | None
+    tags: list[Any]
+    cover: str | None
+    url: str
+    owner: DetailOwner
+    pubdate: datetime | None
+    duration: int | None
+    remote_status: str
+    remote_status_candidate: str | None
+    archive_status: str
+    incomplete_reason: str | None
+    first_seen_at: datetime
+    last_checked_at: datetime | None
+    stat: Stat | None
+    folders: list[FolderEntry]
+    revisions: list[Revision]
+    pages: list[PageEntry]
+
+
 def _enums[E: (RemoteStatus, ArchiveStatus)](cls: type[E], value: str | None) -> list[E] | None:
     if not value:
         return None
@@ -58,7 +170,7 @@ def _bvid(bvid: str) -> str:
     return bvid
 
 
-@router.get("")
+@router.get("", response_model=VideoList)
 async def videos(
     db: Db,
     q: str | None = None,
@@ -98,7 +210,7 @@ async def videos(
         return await list_videos(session, flt)
 
 
-@router.get("/{bvid}")
+@router.get("/{bvid}", response_model=VideoDetail)
 async def video(bvid: str, db: Db) -> dict[str, Any]:
     async with db.read() as session:
         detail = await video_detail(session, _bvid(bvid))
