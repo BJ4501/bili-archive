@@ -1,5 +1,83 @@
 # M3 报告
 
+## 总览（M3-06 收尾）
+
+### 范围对照 PRD §8 M3
+| PRD M3 项 | 状态 | 细节 |
+|---|---|---|
+| 历史弹幕回溯（F-DM-1 P4） | 完成 | [M3-01](#m3-01-历史弹幕回溯f-dm-1-p4f-job-1)：`danmaku_history` P4 job，月索引 + 按天 seg.so，`source=history` 入库 |
+| 评论全量模式（F-CM-2 P4） | 完成（只有主楼） | [M3-02](#m3-02-评论全量模式f-cm-2-p4f-job-1)：`comment_full` P4 job，TIME 游标分片；没有楼中楼 |
+| 弹幕/评论全文搜索 | 完成 | [M3-03](#m3-03-弹幕评论全文搜索) 后端 trigram FTS，[M3-04](#m3-04-web-弹幕评论搜索-ui) `/search` 页 |
+| 统计曲线 | 完成 | [M3-05](#m3-05-统计时间序列与曲线)：视频 stat 曲线、运维趋势（库规模 / 队列 / 接口成功率） |
+
+截图（`npm run screenshots -- --m3 <base-url> <密码> ../docs/m3-assets <bvid>`，用 seed 演示数据生成）：
+
+| 搜索页 | 播放页统计曲线 |
+|---|---|
+| ![搜索](m3-assets/search.png) | ![统计曲线](m3-assets/watch-stat-curve.png) |
+| **统计页趋势** | **队列中的 P4 任务** |
+| ![趋势](m3-assets/stats-trends.png) | ![P4 任务](m3-assets/jobs-p4.png) |
+
+### PRD §5.1 增补接口（汇总）
+| 方法 | 路径 | 模块 |
+|---|---|---|
+| POST | `/api/videos/{bvid}/danmaku/history` | M3-01 |
+| POST | `/api/videos/{bvid}/comments/full` | M3-02 |
+| PATCH | `/api/folders/{media_id}`（响应新增 `full_comment_jobs`） | M3-02 |
+| GET | `/api/search` | M3-03 |
+| GET | `/api/videos/{bvid}/stats/series` | M3-05 |
+| GET | `/api/stats/series` | M3-05 |
+
+各接口的参数和返回见对应模块的「PRD §5.1 增补」小节。`PUT /api/settings` 新增运行参数 `history_danmaku_enabled`（M3-01）。
+
+### 新增迁移
+| 迁移 | 内容 |
+|---|---|
+| 0007 | `page.history_backfill_to`（DATE，已回填到的日期，含当天）、`page.history_done_at` |
+| 0008 | `video.comment_full_fetched_at` |
+| 0009 | `danmaku_fts`、`comment_fts`（FTS5 trigram 外部内容表）及 INSERT / UPDATE OF content / DELETE 触发器 |
+| 0010 | `ops_metric_snapshot(captured_at PK, payload_json)` |
+
+### P4 分片预算
+- `danmaku_history` 和 `comment_full` 单次运行都受 `Budget(requests=60, duration=5min)` 限制，哪个先到按哪个算。没跑完时把游标写进 payload，返回同 dedup key 的续跑请求（`queue.complete` 先置 SUCCEEDED 再入队，不会冲突）。
+- lease 用默认值，没有加长（避免抬高 `registry.max_lease()`），由 worker 按 `lease/3` 心跳。
+- 未登录（账号状态或接口 -101，包括 seg.so 以 HTTP 200 返回的 JSON）统一抛 `NotLoggedInError`，worker defer 30 分钟，不消耗重试次数；游标和已提交的进度保留。
+- 评论全量另有累计上限 2000 页（`FULL_MAX_PAGES`），达到后标为 partial 并结束。
+
+### 历史弹幕请求量与存储估算
+详见 M3-01「遗留」。概要：每个 cid 约需「月数 + 有弹幕的天数」次请求，发布 2 年的视频约 754 次，在 0.5 req/s 下至少 25 分钟，约 13 片；每天的响应是当天可见的整个弹幕池，zstd 后约 60–80 KB/天，2 年约 50 MB/cid。
+
+### 启动 sweep
+`JobSystem.start` 在 worker 启动后、调度循环开始前各跑一次：
+- `sweep_history`：仅当 `history_danmaku_enabled` 为 true。入队对象是已有一次非 snapshot 弹幕抓取（`refresh_schedule(danmaku).last_ok_at` 非空）且仍有 page 未回填完的视频。
+- `sweep_full_comments`：入队对象是仍在 monitored + `full_comment_mode` 收藏夹里、`comment_full_fetched_at` 为空、`remote_status=normal` 的视频。
+- 两者都按最新 fav_time 倒序设 `sort_key`，借助 dedup key 去重；已在排队或运行的任务不会重复创建。新建了任务时写一条 info 日志。
+
+### 怎么用
+- **开启全量评论**：`PATCH /api/folders/{media_id}`，请求体 `{"full_comment_mode": true}`（收藏夹需要是 monitored）。响应里的 `full_comment_jobs` 是本次新建的任务数。单个视频可以 `POST /api/videos/{bvid}/comments/full`。
+- **触发历史弹幕**：默认开启。普通弹幕抓取成功后会自动入队，启动时 sweep 也会补齐；单个视频可以 `POST /api/videos/{bvid}/danmaku/history`。用 `PUT /api/settings` 设置 `{"history_danmaku_enabled": false}` 关闭（或者设环境变量 `HISTORY_DANMAKU_ENABLED=false`）。两者都需要已登录的 B 站账号，未登录时任务会每 30 分钟延后一次。
+- 进度在后台「任务队列」页选「P4 回填」查看。
+
+### 门禁与测试数（M3-06 时）
+- 后端：`pytest -q` 575 passed；`ruff check .` 通过。
+- Web：vitest 133 passed；`npm run build` 通过；Playwright e2e 31 passed。
+- 油猴脚本（未改动，回归用）：vitest 279 passed；build 通过；e2e 43 passed。
+- `docker build`：**未执行**。本环境没有 docker（`docker: command not found`），也不能访问外网拉基础镜像。M3 没有新增系统依赖，Dockerfile 未改。
+
+### 遗留（汇总）
+- **楼中楼**：没有接入楼中楼接口，全量模式只抓主楼（M3-02）。
+- **rebuild 不恢复进度**：`rebuild-index` 不会恢复 `page.history_backfill_to` / `history_done_at` / `video.comment_full_fetched_at`。重建后 sweep 会从头回填或重走，入库结果不变，但会多花请求和存储（M3-01、M3-02）。
+- **评论 rpid 锚点**：搜索结果里的评论只跳到评论区，不定位到具体 rpid（M3-04）。
+- **endpoint 曲线断点**：接口成功率来自内存里的累计计数，重启后归零，曲线会断开或跳变（M3-05）。
+- 管理界面还缺：`history_danmaku_enabled` 开关、手动回填 / 全量按钮、`full_comment_jobs` 提示（目前只有 API）。
+- 历史弹幕原始归档冗余较大（每天存一份整池）；P4 预算是常量，不能配置；`OPS_SNAPSHOT_INTERVAL` 需要重启才生效；搜索 `total` 封顶 1000，深翻页会变慢。
+
+### PRD 问题
+- F-DM-2 规定原始响应「只追加归档」，但历史 seg.so 每天返回的是整个弹幕池，严格照做时存储大约是增量的几十倍。是否允许去重或按月合并归档，需要 PRD 明确。
+- F-CM-2 的「全量」没有说明是否包含楼中楼。本实现按只有主楼处理，如果需要楼中楼，要另外确定接口和请求预算。
+- §5.1 还没有收录 M3 新增的 6 个接口（见上面的汇总表），按约定只列在本报告里。
+- PRD 没有定义运维指标（队列、接口成功率）的历史采样口径；本实现用 30 分钟采样、保留 180 天、成功率为进程累计值。
+
 ## M3-01 历史弹幕回溯（F-DM-1 P4、F-JOB-1）
 
 ### 实现
@@ -122,4 +200,4 @@
 ### 遗留
 - 字节类指标的 y 轴刻度按十进制取整，显示成 745.1 GB 这类不整齐的值。
 - `OPS_SNAPSHOT_INTERVAL` 改了要重启才生效。
-- 截图留到 M3-06。
+- 截图见总览（M3-06）。
