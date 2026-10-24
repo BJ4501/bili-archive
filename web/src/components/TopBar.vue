@@ -25,6 +25,7 @@ async function onLogout(): Promise<void> {
     <RouterLink to="/" class="brand">Bili-Archive</RouterLink>
     <nav class="topnav">
       <RouterLink to="/" exact-active-class="active">库</RouterLink>
+      <RouterLink to="/search" active-class="active">搜索</RouterLink>
       <RouterLink to="/admin" active-class="active">管理</RouterLink>
     </nav>
     <button type="button" class="link-button" :disabled="busy" @click="onLogout">退出</button>
