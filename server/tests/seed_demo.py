@@ -406,8 +406,8 @@ class Seeder:
 
     @staticmethod
     def _stats(aid: int) -> list[StatSnapshot]:
-        """The main video gets a daily week with one missing like count (a curve gap)."""
-        points = [(d, 1500 - d * 40) for d in range(7, -1, -1)] if aid == AID_MAIN else []
+        """The main video gets twelve daily samples with one missing like count (a curve gap)."""
+        points = [(d, 1500 - d * 40) for d in range(11, -1, -1)] if aid == AID_MAIN else []
         return [
             StatSnapshot(
                 aid=aid,
@@ -584,7 +584,11 @@ class Seeder:
 
     async def _jobs_and_tokens(self) -> None:
         def job(job_type: JobType, aid: int, status: JobStatus, **extra: Any) -> Job:
-            priority = Priority.DOWNLOAD if job_type is JobType.DOWNLOAD else Priority.REFRESH
+            priority = {
+                JobType.DOWNLOAD: Priority.DOWNLOAD,
+                JobType.DANMAKU_HISTORY: Priority.BACKFILL,
+                JobType.COMMENT_FULL: Priority.BACKFILL,
+            }.get(job_type, Priority.REFRESH)
             return Job(
                 type=job_type.value,
                 target=str(aid),
@@ -610,6 +614,8 @@ class Seeder:
                         error=f"bilibili error -404 {XSS}",
                     ),
                     job(JobType.DANMAKU, AID_INVISIBLE, JobStatus.FAILED, attempts=3, error="503"),
+                    job(JobType.DANMAKU_HISTORY, AID_MAIN, JobStatus.QUEUED),
+                    job(JobType.COMMENT_FULL, AID_MAIN, JobStatus.QUEUED),
                     ApiToken(
                         name="油猴脚本",
                         scopes=[SCOPE_READ, SCOPE_ENQUEUE],

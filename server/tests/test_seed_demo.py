@@ -205,3 +205,11 @@ def test_seeded_read_only_token(demo: tuple[Path, Path, dict[str, Any]], tmp_pat
         enqueue = api.post("/compat/enqueue", params={"bvid": bvid}, headers=auth)
     assert lookup.status_code == 200
     assert enqueue.status_code == 403
+
+
+def test_seeded_m3_samples(api: TestClient, demo: tuple[Path, Path, dict[str, Any]]) -> None:
+    main = demo[2]["videos"]["main"]
+    assert len(api.get(f"/api/videos/{main}/stats/series").json()["items"]) >= 10
+    assert len(api.get("/api/stats/series", params={"metrics": "videos"}).json()["items"]) >= 10
+    queued = api.get("/api/jobs", params={"status": "queued", "priority": 4}).json()["items"]
+    assert {j["type"] for j in queued} == {"danmaku_history", "comment_full"}

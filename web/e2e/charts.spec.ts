@@ -3,11 +3,11 @@ import { expect, openLoggedIn, test } from './fixtures'
 test('watch page draws the stat curve with a gap for a missing count', async ({ page, seed }) => {
   await openLoggedIn(page, seed.password, `/watch/${seed.videos.main}`)
   const panel = page.getByRole('region', { name: '统计曲线' })
-  await expect(panel.getByRole('img', { name: '播放（8 次采样）' })).toBeVisible()
+  await expect(panel.getByRole('img', { name: '播放（12 次采样）' })).toBeVisible()
   await expect(panel.locator('path.line-chart-line')).toHaveCount(1)
 
   await panel.getByLabel('指标').selectOption('like')
-  await expect(panel.getByRole('img', { name: '点赞（8 次采样）' })).toBeVisible()
+  await expect(panel.getByRole('img', { name: '点赞（12 次采样）' })).toBeVisible()
   await expect(panel.locator('path.line-chart-line')).toHaveCount(2)
 
   const svg = panel.locator('svg')
@@ -17,7 +17,7 @@ test('watch page draws the stat curve with a gap for a missing count', async ({ 
 
   await panel.getByText('数据表').click()
   const table = panel.getByRole('table')
-  await expect(table.getByRole('row')).toHaveCount(9)
+  await expect(table.getByRole('row')).toHaveCount(13)
   await expect(table.getByRole('cell', { name: '—' })).toHaveCount(1)
   await page.screenshot({ path: 'test-results/charts-watch.png', fullPage: true })
 })
