@@ -101,7 +101,7 @@ def build_watchdog(services: AppServices, alerter: Alerter) -> Watchdog:
         breaker=services.client.breaker,
         endpoint_stats=services.client.stats.snapshot,
         failure_streak=services.outcomes.failure_streak,
-        disk=DiskGuard(services.settings.data_dir),
+        disk=DiskGuard(services.settings.data_dir, thresholds=services.disk_thresholds),
     )
 
 
@@ -118,18 +118,18 @@ class JobSystem:
         self.registry = registry or default_registry()
         self.queue = JobQueue(services.db, self.clock)
         breaker = services.client.breaker
-        gates = Gates(
+        self.gates = Gates(
             tz=services.settings.tz,
             breaker=breaker,
             logged_in=lambda: services.accounts.logged_in,
-            disk=DiskGuard(services.settings.data_dir),
+            disk=DiskGuard(services.settings.data_dir, thresholds=services.disk_thresholds),
         )
         self.worker = Worker(
             self.queue,
             self.registry,
             db=services.db,
             clock=self.clock,
-            gates=gates,
+            gates=self.gates,
             runtime=self.runtime,
             services=services,
             outcomes=services.outcomes,

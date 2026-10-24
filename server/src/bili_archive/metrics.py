@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .bili.circuit import CircuitBreaker, CircuitState
 from .db.enums import ArchiveStatus, JobStatus, Priority, RemoteStatus
 from .db.models import Comment, Danmaku, MediaTrack, Page, Video
-from .jobs.gates import disk_low, system_disk_usage
+from .jobs.gates import DiskThresholds, system_disk_usage
 from .jobs.outcomes import JobOutcomes
 
 PREFIX = "bili_archive"
@@ -47,12 +47,14 @@ async def library_stats(session: AsyncSession, *, counts: bool = True) -> dict[s
     return result
 
 
-def disk_stats(path: Path) -> dict[str, Any]:
+def disk_stats(path: Path, thresholds: DiskThresholds | None = None) -> dict[str, Any]:
+    thresholds = thresholds or DiskThresholds()
+    limits = {"min_free_ratio": thresholds.min_ratio, "min_free_bytes": thresholds.min_bytes}
     try:
         usage = system_disk_usage(path)
     except OSError:
-        return {"total": None, "free": None, "low": False}
-    return {"total": usage.total, "free": usage.free, "low": disk_low(usage)}
+        return {"total": None, "free": None, "low": False, **limits}
+    return {"total": usage.total, "free": usage.free, "low": thresholds.low(usage), **limits}
 
 
 def queue_stats(counts: Mapping[int, Mapping[str, int]]) -> dict[str, dict[str, int]]:

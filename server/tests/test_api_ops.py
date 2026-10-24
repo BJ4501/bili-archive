@@ -14,6 +14,7 @@ from bili_archive.config import Settings
 from bili_archive.db.enums import JobStatus, Priority
 from bili_archive.db.models import OpsMetricSnapshot
 from bili_archive.jobs.outcomes import JobOutcome
+from bili_archive.jobs.system import JobSystem, build_watchdog
 from bili_archive.jobs.types import JobRequest, JobType
 from bili_archive.logs import LOG_FILE
 
@@ -170,6 +171,8 @@ def test_stats(admin: TestClient) -> None:
     assert body["queue"]["by_priority"]["4"] == {s.value: 0 for s in JobStatus}
     assert body["library"]["videos"] == 0 and body["library"]["archive_status"]["complete"] == 0
     assert body["storage"]["media_bytes"] == 0 and body["storage"]["disk"]["total"] > 0
+    assert body["storage"]["disk"]["min_free_ratio"] == 0.10
+    assert body["storage"]["disk"]["min_free_bytes"] == 50 * 1024**3
     assert body["jobs"]["by_type"] == {"rescue": {"failed": 1}}
     assert body["jobs"]["failure_streak"] == 1
     view = body["endpoints"]["api.bilibili.com/x/web-interface/view"]
@@ -285,3 +288,27 @@ def test_stats_series(admin: TestClient) -> None:
 )
 def test_stats_series_rejects_bad_params(admin: TestClient, query: str) -> None:
     assert admin.get(f"/api/stats/series?{query}").status_code == 422
+
+
+def test_disk_thresholds_apply_without_restart(admin: TestClient, settings: Settings) -> None:
+    services = admin.app.state.services
+    assert services.alerter is not None
+    gates = JobSystem(services).gates.disk
+    watchdog = build_watchdog(services, services.alerter).disk
+    assert gates is not None and watchdog is not None
+
+    def lows() -> tuple[bool, bool, bool]:
+        return admin.get("/api/stats").json()["storage"]["disk"]["low"], gates.low(), watchdog.low()
+
+    never = {"disk_min_free_ratio": 0, "disk_min_free_bytes": 0}
+    assert admin.put("/api/settings", json=never).status_code == 200
+    assert lows() == (False, False, False)
+    always = {"disk_min_free_ratio": 1, "disk_min_free_bytes": "1T"}
+    assert admin.put("/api/settings", json=always).status_code == 200
+    assert lows() == (True, True, True)
+    disk = admin.get("/api/stats").json()["storage"]["disk"]
+    assert (disk["min_free_ratio"], disk["min_free_bytes"]) == (1, 1024**4)
+
+    with TestClient(create_app(settings.model_copy(update={"admin_password": PASSWORD}))) as again:
+        assert again.post("/api/auth/login", json={"password": PASSWORD}).status_code == 200
+        assert again.get("/api/stats").json()["storage"]["disk"]["low"] is True

@@ -63,12 +63,16 @@ def _worker_status(request: Request) -> dict[str, Any] | None:
     return worker.status() if worker is not None else None
 
 
+async def _disk(services: AppServices) -> dict[str, Any]:
+    return await asyncio.to_thread(disk_stats, services.settings.data_dir, services.disk_thresholds)
+
+
 @router.get("/api/stats", dependencies=admin)
 async def stats(request: Request, services: Services) -> dict[str, Any]:
     async with services.db.read() as session:
         library = await library_stats(session)
     counts = await job_queue(request).counts()
-    disk = await asyncio.to_thread(disk_stats, services.settings.data_dir)
+    disk = await _disk(services)
     client = services.client
     return {
         "storage": {"media_bytes": library.pop("media_bytes"), "disk": disk},
@@ -111,6 +115,6 @@ async def metrics(request: Request, services: Services) -> PlainTextResponse:
         endpoints=services.client.stats.snapshot(),
         breaker=services.client.breaker,
         library=library,
-        disk=await asyncio.to_thread(disk_stats, services.settings.data_dir),
+        disk=await _disk(services),
     )
     return PlainTextResponse(render_prometheus(families), media_type=PROMETHEUS_TYPE)

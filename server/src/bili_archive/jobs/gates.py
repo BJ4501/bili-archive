@@ -13,7 +13,7 @@ from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 from ..bili.circuit import CircuitBreaker
-from ..config import DISK_MIN_FREE_BYTES, DISK_MIN_FREE_RATIO, QuietWindow
+from ..config import DISK_MIN_FREE_BYTES, DISK_MIN_FREE_RATIO, QuietWindow, RuntimeSettings
 
 
 class PauseReason(StrEnum):
@@ -48,26 +48,39 @@ def disk_low(
     return usage.free < min_bytes or (usage.total > 0 and usage.free / usage.total < min_ratio)
 
 
+@dataclass
+class DiskThresholds:
+    """Shared by every disk check and updated in place when the settings change (§6)."""
+
+    min_ratio: float = DISK_MIN_FREE_RATIO
+    min_bytes: int = DISK_MIN_FREE_BYTES
+
+    def apply(self, runtime: RuntimeSettings) -> None:
+        self.min_ratio = runtime.disk_min_free_ratio
+        self.min_bytes = runtime.disk_min_free_bytes
+
+    def low(self, usage: DiskUsage) -> bool:
+        return disk_low(usage, self.min_ratio, self.min_bytes)
+
+
 class DiskGuard:
     def __init__(
         self,
         path: Path,
         usage: Callable[[Path], DiskUsage] = system_disk_usage,
         *,
-        min_ratio: float = DISK_MIN_FREE_RATIO,
-        min_bytes: int = DISK_MIN_FREE_BYTES,
+        thresholds: DiskThresholds | None = None,
     ) -> None:
         self.path = path
         self._usage = usage
-        self.min_ratio = min_ratio
-        self.min_bytes = min_bytes
+        self.thresholds = thresholds or DiskThresholds()
 
     def low(self) -> bool:
         try:
             usage = self._usage(self.path)
         except OSError:
             return False
-        return disk_low(usage, self.min_ratio, self.min_bytes)
+        return self.thresholds.low(usage)
 
 
 def in_quiet_hours(moment: datetime, windows: list[QuietWindow], tz: ZoneInfo) -> bool:

@@ -165,6 +165,7 @@ async def test_watchdog_conditions(hook: Hook, clock: Clock, tmp_path: Path) -> 
     assert by_event["circuit_open"]["message"] == MANUAL_VERIFY_NOTICE
     assert by_event["circuit_open"]["details"]["reason"] == "code -352"
     assert "连续失败 3 次：HTTP 503" in by_event["consecutive_failures"]["message"]
+    assert "<10% 或 <50 GB" in by_event["disk_low"]["message"]
 
     await env.watchdog.check()
     assert len(hook.bodies) == 5

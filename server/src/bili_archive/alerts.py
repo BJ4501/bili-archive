@@ -206,7 +206,11 @@ class Watchdog:
         if self.disk is None:
             return
         low = self.disk.low()
-        message = "磁盘剩余空间不足（<10% 或 <50 GB），已暂停视频下载"
+        limits = self.disk.thresholds
+        message = (
+            f"磁盘剩余空间不足（<{limits.min_ratio:.0%} 或 <{limits.min_bytes / 1024**3:g} GB），"
+            "已暂停视频下载"
+        )
         await self._condition(AlertKind.DISK, low, message, {"path": str(self.disk.path)})
 
     async def _failures(self) -> None:

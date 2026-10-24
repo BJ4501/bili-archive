@@ -78,6 +78,7 @@ def create_app(
 
         alerter = Alerter(webhook_url, transport=webhook_transport)
         services = AppServices(db, settings, client, accounts, alerter=alerter)
+        services.disk_thresholds.apply(runtime)
         scheduler = scheduler_factory(services)
         app.state.services = services
         app.state.db = db

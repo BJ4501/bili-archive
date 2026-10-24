@@ -33,6 +33,7 @@ async def _describe(db: Database, settings: Settings) -> dict[str, Any]:
 async def apply_runtime(request: Request, runtime: RuntimeSettings) -> None:
     """Push values that live in long-running objects; the rest is re-read on use."""
     await request.app.state.bili.limiter.set_rate(runtime.rate_limit_rps)
+    request.app.state.services.disk_thresholds.apply(runtime)
     wake_worker(request)
 
 
