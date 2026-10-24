@@ -27,10 +27,11 @@ function replaceFolder(folder: AdminFolder): void {
 const update = (folder: AdminFolder, patch: FolderPatch) =>
   action.run(async () => {
     const result = await patchFolder(folder.media_id, patch)
-    const { job, ...updated } = result
+    const { job, full_comment_jobs: fullJobs, ...updated } = result
     replaceFolder(updated)
     const suffix = job ? `，已加入同步任务 #${job.id}` : ''
-    return `已更新「${folderName(updated)}」${suffix}`
+    const full = fullJobs === undefined ? '' : `，新排入 ${fullJobs} 个全量评论任务（P4）`
+    return `已更新「${folderName(updated)}」${suffix}${full}`
   })
 
 const sync = (folder: AdminFolder, full: boolean) =>

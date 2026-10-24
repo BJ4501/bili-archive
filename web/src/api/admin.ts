@@ -79,7 +79,7 @@ export interface QueuedJob {
   priority: number
 }
 
-export type FolderResult = AdminFolder & { job?: QueuedJob }
+export type FolderResult = AdminFolder & { job?: QueuedJob; full_comment_jobs?: number }
 
 export interface FolderPatch {
   monitored?: boolean

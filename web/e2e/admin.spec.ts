@@ -124,7 +124,7 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
   await study.getByLabel('清晰度策略 学习资料').selectOption('max:720p')
   await expect(page.getByRole('status')).toHaveText('已更新「学习资料」')
   await study.getByLabel('全量评论 学习资料').check()
-  await expect(page.getByRole('status')).toHaveText('已更新「学习资料」')
+  await expect(page.getByRole('status')).toHaveText(/^已更新「学习资料」，新排入 \d+ 个全量评论任务（P4）$/)
   await study.getByRole('button', { name: '立即同步' }).click()
   await expect(page.getByRole('status')).toHaveText(/^「学习资料」已加入同步任务 #\d+$/)
 
