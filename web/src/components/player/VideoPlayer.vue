@@ -12,7 +12,7 @@ import DanmakuLayer from './DanmakuLayer.vue'
 import DanmakuSettingsPanel from './DanmakuSettingsPanel.vue'
 
 const props = defineProps<{ page: PageInfo; group: PageGroup }>()
-const emit = defineEmits<{ version: [cid: string] }>()
+const emit = defineEmits<{ version: [cid: string]; loaded: [] }>()
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
@@ -110,6 +110,13 @@ function togglePlay(): void {
 function seekTo(seconds: number): void {
   if (video.value) video.value.currentTime = Math.min(Math.max(0, seconds), duration.value || seconds)
 }
+
+function onLoadedMetadata(): void {
+  applySubtitle()
+  emit('loaded')
+}
+
+defineExpose({ seekTo })
 
 function setVolume(value: number): void {
   if (!video.value) return
@@ -224,7 +231,7 @@ onBeforeUnmount(() => {
         @durationchange="syncState"
         @volumechange="syncState"
         @ratechange="syncState"
-        @loadedmetadata="applySubtitle"
+        @loadedmetadata="onLoadedMetadata"
         @loadeddata="refreshRendered"
         @resize="refreshRendered"
       >
