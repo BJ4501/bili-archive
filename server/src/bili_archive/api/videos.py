@@ -34,6 +34,7 @@ from ..jobs.queue import JobQueue
 from ..jobs.types import JobRequest, JobType
 from ..settings_store import effective_runtime
 from .deps import job_queue, require_admin, wake_worker
+from .exclusions import reject_excluded
 from .params import moment
 
 router = APIRouter(prefix="/api/videos", dependencies=[Depends(require_admin)])
@@ -135,7 +136,9 @@ async def remove(bvid: str, db: Db, request: Request, files: bool = False) -> di
 @router.post("/{bvid}/download", status_code=status.HTTP_202_ACCEPTED)
 async def download(bvid: str, db: Db, queue: Queue, request: Request) -> dict[str, Any]:
     """F-FAV-6: manual P1 download; an unknown video is rescued first (P0 -> P1)."""
-    result = await request_download(db, queue, _bvid(bvid))
+    bvid = _bvid(bvid)
+    await reject_excluded(db, bvid)
+    result = await request_download(db, queue, bvid)
     wake_worker(request)
     return {
         "id": result.job.id,
@@ -150,6 +153,7 @@ async def download(bvid: str, db: Db, queue: Queue, request: Request) -> dict[st
 async def rescue(bvid: str, db: Db, queue: Queue, request: Request) -> dict[str, Any]:
     """F-FAV-6: manual P0 rescue of any BV id, ahead of queued rescues; P1 download follows."""
     bvid = _bvid(bvid)
+    await reject_excluded(db, bvid)
     async with db.read() as session:
         known = await session.scalar(select(Video.aid).where(Video.bvid == bvid))
     aid = known or bv2av(bvid)
@@ -170,6 +174,7 @@ async def rescue(bvid: str, db: Db, queue: Queue, request: Request) -> dict[str,
 async def danmaku_history(bvid: str, db: Db, queue: Queue, request: Request) -> dict[str, Any]:
     """F-DM-1: queue the P4 history backfill now, ahead of other backfills."""
     bvid = _bvid(bvid)
+    await reject_excluded(db, bvid)
     if not (await effective_runtime(db, request.app.state.settings)).history_danmaku_enabled:
         raise HTTPException(status.HTTP_409_CONFLICT, "history danmaku is disabled")
     async with db.read() as session:
@@ -189,6 +194,7 @@ async def comments_full(bvid: str, db: Db, queue: Queue, request: Request) -> di
     """F-CM-2: queue the P4 full comment walk now, ahead of other backfills, whatever the
     folder setting; a finished walk is done again."""
     bvid = _bvid(bvid)
+    await reject_excluded(db, bvid)
     async with db.read() as session:
         video = await session.scalar(select(Video).where(Video.bvid == bvid))
     if video is None:

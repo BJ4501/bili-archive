@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from bili_archive.bili.bvid import bv2av
 from bili_archive.db.enums import Priority
-from bili_archive.db.models import Job
+from bili_archive.db.models import Job, SyncExclusion
 
 from .compat_fixtures import AID, BOTH, BVID, ENQUEUER, READER, bearer, login
 
@@ -34,6 +34,17 @@ def test_enqueue_known_and_unknown_idempotent(compat_api: TestClient) -> None:
         Priority.RESCUE,
         {"aid": bv2av(UNKNOWN), "bvid": UNKNOWN},
     )
+
+
+def test_enqueue_of_excluded_conflicts(compat_api: TestClient) -> None:
+    async def add() -> None:
+        async with compat_api.app.state.db.write() as session:
+            session.add(SyncExclusion(aid=bv2av(UNKNOWN), bvid=UNKNOWN))
+
+    compat_api.portal.call(add)
+    resp = compat_api.post(f"/compat/enqueue?bvid={UNKNOWN}", headers=bearer(ENQUEUER))
+    assert resp.status_code == 409 and "不再同步" in resp.text
+    assert jobs(compat_api) == []
 
 
 @pytest.mark.parametrize(

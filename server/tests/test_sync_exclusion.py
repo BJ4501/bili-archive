@@ -9,15 +9,15 @@ from bili_archive.archive.rebuild import rebuild_index
 from bili_archive.archive.storage import Storage
 from bili_archive.bili import BiliClient
 from bili_archive.bili.bvid import av2bv
-from bili_archive.db import Database
-from bili_archive.db.models import FavoriteFolder, FavoriteItem, SyncExclusion, Video
 from bili_archive.config import Settings
+from bili_archive.db import Database
 from bili_archive.db.enums import JobStatus, Priority
+from bili_archive.db.models import FavoriteFolder, FavoriteItem, SyncExclusion, Video
 from bili_archive.jobs import JobQueue, JobResult, JobType, JobView
-from bili_archive.jobs.handlers import default_registry
-from bili_archive.jobs.registry import JobContext
 from bili_archive.jobs.full_comments import pending_full_comments
+from bili_archive.jobs.handlers import default_registry
 from bili_archive.jobs.history import pending_history
+from bili_archive.jobs.registry import JobContext
 from bili_archive.jobs.system import JobSystem
 from bili_archive.services import AppServices
 

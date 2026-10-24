@@ -217,6 +217,28 @@ def test_patch_and_sync_folder(admin: TestClient) -> None:
     assert [j.target for j in jobs_in(admin)] == ["2", "1"]
 
 
+def add_exclusions(admin: TestClient, *aids: int) -> None:
+    async def add(session: AsyncSession) -> None:
+        session.add_all(SyncExclusion(aid=aid, bvid=av2bv(aid)) for aid in aids)
+
+    run_db(admin, add)
+
+
+def test_patch_full_comment_mode_skips_excluded(admin: TestClient) -> None:
+    add_exclusions(admin, 101)
+    turned_on = admin.patch("/api/folders/1", json={"full_comment_mode": True}).json()
+    assert turned_on["full_comment_jobs"] == 0 and jobs_in(admin) == []
+
+
+@pytest.mark.parametrize("action", ["rescue", "download", "danmaku/history", "comments/full"])
+@pytest.mark.parametrize("aid", [103, 117465275176769])
+def test_manual_enqueue_of_excluded_conflicts(admin: TestClient, action: str, aid: int) -> None:
+    add_exclusions(admin, aid)
+    response = admin.post(f"/api/videos/{av2bv(aid)}/{action}")
+    assert response.status_code == 409 and "不再同步" in response.json()["detail"]
+    assert jobs_in(admin) == []
+
+
 def test_patch_full_comment_mode_queues_full_walks(admin: TestClient) -> None:
     def full_jobs() -> list[Job]:
         return [j for j in jobs_in(admin) if j.type == "comment_full"]

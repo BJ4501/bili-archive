@@ -31,6 +31,7 @@ from ..jobs.manual import request_download
 from ..settings_store import effective_runtime
 from ..tokens import SCOPE_ENQUEUE, SCOPE_READ, SCOPES, UrlSigner
 from .deps import database, job_queue, require_scope, scoped_token, wake_worker
+from .exclusions import reject_excluded
 
 JSON_TYPE = "application/json; charset=utf-8"
 PROTOBUF_TYPE = "application/octet-stream"
@@ -259,7 +260,9 @@ async def subtitle(cid: int, lang: str, request: Request, _: Reader) -> Response
 @router.post("/enqueue", status_code=status.HTTP_202_ACCEPTED)
 async def enqueue(bvid: str, request: Request, _: Enqueuer) -> dict[str, Any]:
     """F-US-12: same as the admin download button; repeated calls reuse the active job."""
-    result = await request_download(database(request), job_queue(request), checked_bvid(bvid))
+    bvid = checked_bvid(bvid)
+    await reject_excluded(database(request), bvid)
+    result = await request_download(database(request), job_queue(request), bvid)
     wake_worker(request)
     return envelope(
         {
