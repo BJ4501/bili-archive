@@ -166,6 +166,8 @@ class Page(Base):
     duration: Mapped[int | None] = mapped_column(Integer)
     first_seen_at: Mapped[datetime] = mapped_column(default=utcnow)
     removed_at: Mapped[datetime | None]
+    history_backfill_to: Mapped[str | None] = mapped_column(Text)
+    history_done_at: Mapped[datetime | None]
 
     video: Mapped[Video] = relationship(back_populates="pages")
     tracks: Mapped[list[MediaTrack]] = relationship(
