@@ -44,7 +44,7 @@ async def mark_refreshed(
 async def schedule_quality_probe(
     session: AsyncSession, aid: int, pubdate: datetime | None, now: datetime
 ) -> bool:
-    """F-DL-11: called when the downloaded quality is below the policy cap."""
+    """F-DL-11: called when playurl lists an allowed quality above the downloaded one."""
     first = None if pubdate is None else next_quality_probe(pubdate, now)
     if first is None:
         return False

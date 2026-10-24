@@ -22,7 +22,7 @@ from bili_archive.download.mpd import MPD_NS, build_mpd
 from bili_archive.download.select import (
     Preferences,
     available_qn,
-    below_cap,
+    higher_undownloaded,
     looks_logged_out,
     policy_cap,
     select_tracks,
@@ -187,8 +187,11 @@ def test_quality_probe_helpers() -> None:
     playurl = parse_playurl(playurl_data([track(64, 7).raw, track(80, 7).raw], []))
     assert available_qn(playurl, Preferences(cap=80)) == 80
     assert available_qn(playurl, Preferences(cap=64)) == 64
-    assert below_cap(64, Preferences(cap=80)) and not below_cap(80, Preferences(cap=80))
-    assert below_cap(120, Preferences(cap=None))
+    assert higher_undownloaded([80, 64, 32], 64, Preferences(cap=80))
+    assert not higher_undownloaded([80, 64, 32], 80, Preferences(cap=None))
+    assert not higher_undownloaded([116, 80, 64], 80, Preferences(cap=80))
+    assert not higher_undownloaded([126, 125, 120], 120, Preferences(cap=None))
+    assert higher_undownloaded([126, 125, 120], 120, Preferences(cap=None, hdr=True))
 
 
 # --- media helpers -------------------------------------------------------------------

@@ -669,7 +669,7 @@ async def test_quality_upgrade_keeps_old_version(
     low = playurl_data(
         [video_entry(media, 64, 7, "v64.m4s")],
         [audio_entry(media, 30280, "a30280.m4s")],
-        accept=[64, 32, 16],
+        accept=[80, 64, 32, 16],
     )
     player.set(CID, low)
     await download(context(services, clock, JobType.DOWNLOAD))
@@ -680,6 +680,7 @@ async def test_quality_upgrade_keeps_old_version(
     clock.advance(timedelta(hours=5))
     player.set(CID, low)
     assert (await quality_probe(context(services, clock, JobType.QUALITY_PROBE))).follow_ups == []
+    assert [t.bili_id for t in await tracks(db) if t.kind is TrackKind.VIDEO] == [64]
 
     player.set(CID, standard_playurl(media))
     result = await quality_probe(context(services, clock, JobType.QUALITY_PROBE))
@@ -701,6 +702,57 @@ async def test_quality_upgrade_keeps_old_version(
         "video_80_7.m4s": True,
         "audio_30280_0.m4s": True,
     }
+
+
+@pytest.mark.parametrize(
+    ("policy", "accept"),
+    [("max:1080p+", [80, 64, 32, 16]), ("max:1080p", [120, 112, 80, 64])],
+)
+async def test_no_probe_when_best_allowed_accept_quality_is_downloaded(
+    db: Database,
+    client: BiliClient,
+    storage: Storage,
+    clock: FakeClock,
+    cdn: FakeCdn,
+    player: PlayerServer,
+    media: MediaSet,
+    policy: str,
+    accept: list[int],
+) -> None:
+    await seed(db, pubdate_age=timedelta(hours=1))
+    data = playurl_data(
+        [video_entry(media, 80, 7, "v80.m4s")], [audio_entry(media, 30280, "a30280.m4s")], accept
+    )
+    player.set(CID, data)
+    service = make_service(db, client, storage, clock, quality_policy=policy)
+    report = await service.download(AID)
+    assert report.pages == {CID: 80} and report.accept_quality == {CID: accept}
+    async with db.read() as session:
+        assert await session.get(RefreshSchedule, (RefreshTarget.QUALITY, str(AID))) is None
+
+
+async def test_probe_ignores_accept_quality_missing_from_dash(
+    db: Database,
+    client: BiliClient,
+    storage: Storage,
+    clock: FakeClock,
+    cdn: FakeCdn,
+    player: PlayerServer,
+    media: MediaSet,
+) -> None:
+    await seed(db, pubdate_age=timedelta(hours=1))
+    data = playurl_data(
+        [video_entry(media, 80, 7, "v80.m4s")],
+        [audio_entry(media, 30280, "a30280.m4s")],
+        accept=[120, 112, 80, 64],
+    )
+    player.set(CID, data)
+    service = make_service(db, client, storage, clock, quality_policy="best")
+    await service.download(AID)
+    async with db.read() as session:
+        assert await session.get(RefreshSchedule, (RefreshTarget.QUALITY, str(AID))) is not None
+    player.set(CID, data)
+    assert await service.better_available(AID) is False
 
 
 async def test_new_cid_is_downloaded_as_new_version(

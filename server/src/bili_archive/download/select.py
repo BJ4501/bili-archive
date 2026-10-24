@@ -130,6 +130,6 @@ def looks_logged_out(playurl: Playurl, prefs: Preferences) -> bool:
     return offered <= GUEST_MAX_QN and higher_exists
 
 
-def below_cap(qn: int, prefs: Preferences) -> bool:
-    """F-DL-11: the downloaded quality is lower than the policy cap."""
-    return qn < (BEST_QN if prefs.cap is None else prefs.cap)
+def higher_undownloaded(accept_quality: Iterable[int], current_qn: int, prefs: Preferences) -> bool:
+    """F-DL-11: playurl lists a quality the policy allows above the downloaded one."""
+    return any(q > current_qn and prefs.allows(q) for q in accept_quality)

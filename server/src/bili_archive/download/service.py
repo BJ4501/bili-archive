@@ -32,7 +32,7 @@ from .fmp4 import verify_segment_base
 from .select import (
     Preferences,
     available_qn,
-    below_cap,
+    higher_undownloaded,
     looks_logged_out,
     select_tracks,
     strongest_policy,
@@ -166,6 +166,7 @@ class PageRef:
 @dataclass
 class DownloadReport:
     pages: dict[int, int | None] = field(default_factory=dict)
+    accept_quality: dict[int, list[int]] = field(default_factory=dict)
     new_tracks: int = 0
     incomplete_reason: str | None = None
 
@@ -173,6 +174,13 @@ class DownloadReport:
     def min_qn(self) -> int | None:
         known = [q for q in self.pages.values() if q is not None]
         return min(known) if known else None
+
+    def wants_quality_probe(self, prefs: Preferences) -> bool:
+        """F-DL-11: some page fetched this run was offered an allowed quality above its own."""
+        return any(
+            qn is not None and higher_undownloaded(self.accept_quality.get(cid, ()), qn, prefs)
+            for cid, qn in self.pages.items()
+        )
 
 
 class DownloadService:
@@ -219,16 +227,17 @@ class DownloadService:
         return report
 
     async def better_available(self, aid: int) -> bool:
-        """F-DL-11 probe: a page lacks tracks or playurl now offers a higher allowed quality."""
+        """F-DL-11 probe: a page lacks tracks, or playurl lists a higher allowed quality and its
+        streams really carry it."""
         self._require_login()
         _, pages, interactive, prefs = await self._load(aid)
         for page in pages[:1] if interactive else pages:
             current = await self._primary_qn(page.cid)
             if current is None:
                 return True
-            if not below_cap(current, prefs):
-                continue
             playurl = await self._checked(self._source(page, prefs), prefs)
+            if not higher_undownloaded(playurl.accept_quality, current, prefs):
+                continue
             if available_qn(playurl, prefs) > current:
                 return True
         return False
@@ -292,10 +301,11 @@ class DownloadService:
         self, page: PageRef, prefs: Preferences, upgrade: bool, report: DownloadReport
     ) -> int | None:
         current = await self._primary_qn(page.cid)
-        if current is not None and (not upgrade or not below_cap(current, prefs)):
+        if current is not None and not upgrade:
             return current
         source = self._source(page, prefs)
         playurl = await self._checked(source, prefs)
+        report.accept_quality[page.cid] = playurl.accept_quality
         if playurl.is_dash:
             tracks = await self._dash(page, playurl, prefs, source, current)
         elif playurl.durl:
@@ -508,9 +518,8 @@ class DownloadService:
                 video.archive_status = (
                     ArchiveStatus.PARTIAL if report.incomplete_reason else ArchiveStatus.COMPLETE
                 )
-            qn = report.min_qn
             fresh = video.pubdate is not None and now - video.pubdate < QUALITY_WINDOW
-            if qn is not None and fresh and below_cap(qn, prefs):
+            if fresh and report.wants_quality_probe(prefs):
                 await schedule_quality_probe(session, aid, video.pubdate, now)
 
 
