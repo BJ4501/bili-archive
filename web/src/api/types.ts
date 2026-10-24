@@ -189,3 +189,46 @@ export interface CommentPage {
   items: CommentItem[]
   next_cursor: string | null
 }
+
+export type SearchType = 'danmaku' | 'comment'
+
+export type Highlight = [number, number]
+
+export interface DanmakuHit {
+  dmid: string
+  cid: string
+  aid: string
+  bvid: string
+  page_no: number
+  progress_ms: number
+  content: string
+  highlights: Highlight[]
+  ctime: number | null
+  title: string
+}
+
+export interface CommentHit {
+  rpid: string
+  aid: string
+  bvid: string
+  root: string
+  content: string
+  highlights: Highlight[]
+  ctime: number | null
+  mid: string | null
+  uname: string
+  like: number
+  title: string
+}
+
+interface SearchPage<T extends SearchType, I> {
+  q: string
+  type: T
+  page: number
+  page_size: number
+  total: number
+  total_capped: boolean
+  items: I[]
+}
+
+export type SearchResult = SearchPage<'danmaku', DanmakuHit> | SearchPage<'comment', CommentHit>
