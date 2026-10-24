@@ -152,7 +152,7 @@ stat_snapshot(aid, view, like, coin, fav, danmaku, reply, captured_at)
 ops_metric_snapshot(captured_at PK, payload_json)
 api_token(id, name, scopes, hash, created_at, revoked_at)
 setting(key PK, value_json, updated_at)
-sync_exclusion(aid PK, bvid, title, reason[manual], created_at)  # F-FAV-7；实现待对齐，见 docs/PRD-v1.3-CODE-GAPS.md
+sync_exclusion(aid PK, bvid, title, reason[manual], created_at)  # F-FAV-7
 ```
 - 只支持 SQLite（≥ 3.34，FTS5 trigram）；写事务使用 `BEGIN IMMEDIATE` + `busy_timeout`；`/config` 必须放在本地卷。另有 `video_fts` / `danmaku_fts` / `comment_fts` 外部内容表。
 - 使用 Alembic 做迁移，迁移前自动备份。
@@ -228,7 +228,7 @@ GET    /api/videos?q=&folder=&up=&remote_status=&archive_status=&qn=&codec=&dur_
 GET    /api/videos/{bvid}
 POST   /api/videos/{bvid}/rescue
 POST   /api/videos/{bvid}/download
-DELETE /api/videos/{bvid}?files=true     # F-FAV-7：进入不再同步列表；files 删本地文件（实现待对齐）
+DELETE /api/videos/{bvid}?files=true     # F-FAV-7：进入不再同步列表；files 删本地文件
 GET    /api/sync-exclusions
 DELETE /api/sync-exclusions/{aid}        # 移出不再同步列表
 POST   /api/videos/{bvid}/danmaku/history
