@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy import func, select
 
+from ..archive.exclusions import is_excluded
 from ..archive.folders import FolderNotFoundError, FolderSync
 from ..archive.metadata import MetadataService, MetaResult
 from ..archive.storage import Storage
@@ -23,7 +24,7 @@ from ..settings_store import effective_runtime
 from .full_comments import full_comment_request, pending_full_comments
 from .history import history_request, pending_history
 from .queue import JobQueue
-from .registry import JobContext, JobRegistry, JobResult, JobSpec
+from .registry import Handler, JobContext, JobRegistry, JobResult, JobSpec
 from .schedules import mark_refreshed
 from .types import JobRequest, JobType, PermanentJobError
 
@@ -317,17 +318,35 @@ async def comment_full(ctx: JobContext) -> JobResult:
     return JobResult([follow_up])
 
 
+def unless_excluded(handler: Handler) -> Handler:
+    """F-FAV-7: a per-video job whose aid is in `sync_exclusion` finishes as a no-op."""
+
+    async def run(ctx: JobContext) -> JobResult | None:
+        aid, bvid = _video_ref(ctx)
+        async with ctx.services.db.read() as session:
+            excluded = await is_excluded(session, aid)
+        if excluded:
+            log.info("%s %s skipped: in sync exclusion list", ctx.job.type, bvid)
+            return JobResult()
+        return await handler(ctx)
+
+    return run
+
+
 def default_registry() -> JobRegistry:
+    video = unless_excluded
     return JobRegistry(
         [
-            JobSpec(JobType.RESCUE, rescue, Priority.RESCUE),
+            JobSpec(JobType.RESCUE, video(rescue), Priority.RESCUE),
             JobSpec(JobType.FOLDER_SYNC, folder_sync, Priority.RESCUE),
-            JobSpec(JobType.DOWNLOAD, download, Priority.DOWNLOAD, lease=timedelta(minutes=10)),
-            JobSpec(JobType.DANMAKU, danmaku, Priority.REFRESH),
-            JobSpec(JobType.COMMENT, comment, Priority.REFRESH),
-            JobSpec(JobType.META_REFRESH, meta_refresh, Priority.REFRESH),
-            JobSpec(JobType.QUALITY_PROBE, quality_probe, Priority.REFRESH),
-            JobSpec(JobType.DANMAKU_HISTORY, danmaku_history, Priority.BACKFILL),
-            JobSpec(JobType.COMMENT_FULL, comment_full, Priority.BACKFILL),
+            JobSpec(
+                JobType.DOWNLOAD, video(download), Priority.DOWNLOAD, lease=timedelta(minutes=10)
+            ),
+            JobSpec(JobType.DANMAKU, video(danmaku), Priority.REFRESH),
+            JobSpec(JobType.COMMENT, video(comment), Priority.REFRESH),
+            JobSpec(JobType.META_REFRESH, video(meta_refresh), Priority.REFRESH),
+            JobSpec(JobType.QUALITY_PROBE, video(quality_probe), Priority.REFRESH),
+            JobSpec(JobType.DANMAKU_HISTORY, video(danmaku_history), Priority.BACKFILL),
+            JobSpec(JobType.COMMENT_FULL, video(comment_full), Priority.BACKFILL),
         ]
     )

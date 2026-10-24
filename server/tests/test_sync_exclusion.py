@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 import respx
 from sqlalchemy import select
@@ -8,7 +10,10 @@ from bili_archive.bili.bvid import av2bv
 from bili_archive.db import Database
 from bili_archive.db.models import FavoriteFolder, FavoriteItem, SyncExclusion, Video
 from bili_archive.config import Settings
-from bili_archive.jobs import JobQueue
+from bili_archive.db.enums import JobStatus, Priority
+from bili_archive.jobs import JobQueue, JobResult, JobType, JobView
+from bili_archive.jobs.handlers import default_registry
+from bili_archive.jobs.registry import JobContext
 from bili_archive.jobs.full_comments import pending_full_comments
 from bili_archive.jobs.history import pending_history
 from bili_archive.jobs.system import JobSystem
@@ -78,3 +83,35 @@ async def test_full_comments_pending_and_sweep_skip_excluded(
     system = job_system(db, settings, client, clock)
     await system.sweep_full_comments()
     assert [j.target for j in await system.queue.list()] == ["1"]
+
+
+def video_job(job_type: str, aid: int, clock: FakeClock) -> JobView:
+    return JobView(
+        id=1,
+        type=job_type,
+        target=str(aid),
+        dedup_key=f"{job_type}:{aid}",
+        priority=Priority.RESCUE,
+        sort_key=0,
+        payload={"aid": aid, "bvid": av2bv(aid)},
+        status=JobStatus.RUNNING,
+        attempts=1,
+        next_run_at=clock.now(),
+        lease_owner="t",
+        lease_expires_at=None,
+        error=None,
+        created_at=clock.now(),
+    )
+
+
+async def test_video_jobs_of_excluded_aid_are_noops(db: Database, clock: FakeClock) -> None:
+    await exclude(db, 7)
+    registry = default_registry()
+    services = SimpleNamespace(db=db)
+
+    async def beat() -> bool:
+        return True
+
+    for job_type in set(registry.types) - {JobType.FOLDER_SYNC}:
+        ctx = JobContext(video_job(job_type, 7, clock), clock, services, beat)
+        assert await registry.get(job_type).handler(ctx) == JobResult(), job_type
