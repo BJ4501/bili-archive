@@ -14,7 +14,7 @@ from ..logs import DEFAULT_LIMIT, LogQuery, parse_level, read_logs
 from ..metrics import disk_stats, library_stats, metric_families, queue_stats, render_prometheus
 from ..ops_series import ops_series, parse_metrics
 from ..services import AppServices
-from .deps import job_queue, require_admin
+from .deps import job_queue, require_admin, scheduler, services
 from .params import moment
 
 router = APIRouter()
@@ -22,11 +22,7 @@ admin = [Depends(require_admin)]
 PROMETHEUS_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 
 
-def _services(request: Request) -> AppServices:
-    return request.app.state.services
-
-
-Services = Annotated[AppServices, Depends(_services)]
+Services = Annotated[AppServices, Depends(services)]
 
 
 def _since(value: str | None) -> datetime | None:
@@ -59,7 +55,7 @@ async def logs(
 
 
 def _worker_status(request: Request) -> dict[str, Any] | None:
-    worker = getattr(request.app.state.scheduler, "worker", None)
+    worker = scheduler(request).worker
     return worker.status() if worker is not None else None
 
 

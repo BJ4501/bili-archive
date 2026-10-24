@@ -98,7 +98,7 @@ def create_app(
         app.state.bili = client
         app.state.accounts = accounts
         app.state.scheduler = scheduler
-        app.state.jobs = getattr(scheduler, "queue", None) or JobQueue(db, SystemClock())
+        app.state.jobs = scheduler.queue or JobQueue(db, SystemClock())
         await scheduler.start()
         try:
             yield

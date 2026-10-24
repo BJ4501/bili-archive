@@ -11,6 +11,10 @@ class RecordingScheduler:
     events: list[str] = []
 
     def __init__(self, services: AppServices) -> None:
+        self.queue = None
+        self.worker = None
+
+    def wake(self) -> None:
         pass
 
     async def start(self) -> None:

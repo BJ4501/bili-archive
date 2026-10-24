@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from .jobs.queue import JobQueue
 from .runtime.system import JobSystem
+from .runtime.worker import Worker
 from .services import AppServices
 
 
@@ -16,7 +18,18 @@ class Scheduler(Protocol):
     wires queue, worker and the job-orchestration `JobScheduler`. The two names differ:
     this Protocol is the composition-root lifecycle, while `JobScheduler` is one loop inside
     `JobSystem` that enqueues folder polls and due refreshes and runs periodic maintenance.
+
+    `queue` and `worker` are None when there is no background work; `wake` nudges the
+    worker after an API enqueue and is a no-op then.
     """
+
+    @property
+    def queue(self) -> JobQueue | None: ...
+
+    @property
+    def worker(self) -> Worker | None: ...
+
+    def wake(self) -> None: ...
 
     async def start(self) -> None: ...
 
@@ -29,6 +42,11 @@ class NullScheduler:
     def __init__(self, services: AppServices) -> None:
         self.services = services
         self.running = False
+        self.queue: JobQueue | None = None
+        self.worker: Worker | None = None
+
+    def wake(self) -> None:
+        pass
 
     async def start(self) -> None:
         self.running = True

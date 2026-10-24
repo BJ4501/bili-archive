@@ -6,10 +6,14 @@ from fastapi import HTTPException, Request, status
 
 from ..accounts import AccountService
 from ..admin import SESSION_COOKIE, AdminAuth
+from ..archive.storage import Storage
+from ..config import Settings
 from ..db import Database
 from ..db.models import ApiToken
 from ..jobs.queue import JobQueue
-from ..tokens import bearer_token
+from ..scheduler import Scheduler
+from ..services import AppServices
+from ..tokens import UrlSigner, bearer_token
 
 
 def admin_auth(request: Request) -> AdminAuth:
@@ -27,6 +31,26 @@ def require_admin(request: Request) -> None:
 
 def database(request: Request) -> Database:
     return request.app.state.db
+
+
+def settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+def storage(request: Request) -> Storage:
+    return Storage(settings(request).data_dir)
+
+
+def url_signer(request: Request) -> UrlSigner:
+    return request.app.state.url_signer
+
+
+def services(request: Request) -> AppServices:
+    return request.app.state.services
+
+
+def scheduler(request: Request) -> Scheduler:
+    return request.app.state.scheduler
 
 
 def bearer_credential(request: Request) -> str | None:
@@ -69,5 +93,4 @@ def job_queue(request: Request) -> JobQueue:
 
 
 def wake_worker(request: Request) -> None:
-    if wake := getattr(request.app.state.scheduler, "wake", None):
-        wake()
+    scheduler(request).wake()
