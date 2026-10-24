@@ -8,15 +8,15 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse
-from sqlalchemy import select
 
 from ..archive.storage import Storage
 from ..config import Settings
 from ..db import Database
 from ..db.enums import TrackKind
-from ..db.models import MediaTrack, Page, Video, VideoRevision
+from ..db.models import MediaTrack
 from ..download.covers import COVER_WIDTHS, cover_thumbnail
 from ..download.export import export_mp4, pick_audio, pick_video
+from ..download.query import latest_cover_path, page_tracks, page_video
 from ..services import AppServices
 from ..settings_store import effective_runtime
 from ..tokens import SCOPE_READ, UrlSigner, active_token
@@ -74,9 +74,8 @@ async def export(
     cid: int, db: Db, store: Store, config: Config, services: Services, qn: int | None = None
 ) -> FileResponse:
     async with db.read() as session:
-        page = await session.get(Page, cid)
-        video = await session.get(Video, page.aid) if page else None
-        tracks = list(await session.scalars(select(MediaTrack).where(MediaTrack.cid == cid)))
+        page, video = await page_video(session, cid)
+        tracks = await page_tracks(session, cid)
     if page is None or video is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown page")
     runtime = await effective_runtime(db, config)
@@ -98,13 +97,7 @@ async def cover(
             status.HTTP_422_UNPROCESSABLE_CONTENT, f"w must be one of {COVER_WIDTHS}"
         )
     async with db.read() as session:
-        cover_path = await session.scalar(
-            select(VideoRevision.cover_path)
-            .join(Video, Video.aid == VideoRevision.aid)
-            .where(Video.bvid == bvid)
-            .order_by(VideoRevision.id.desc())
-            .limit(1)
-        )
+        cover_path = await latest_cover_path(session, bvid)
     src = store.resolve(cover_path) if cover_path else None
     if src is None or not src.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "cover not found")
