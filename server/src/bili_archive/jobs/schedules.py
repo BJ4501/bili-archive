@@ -61,6 +61,7 @@ async def schedule_quality_probe(
 
 
 async def due_schedules(session: AsyncSession, now: datetime, limit: int) -> list[RefreshSchedule]:
+    """Up to `limit` `RefreshSchedule` rows due at `now`, earliest first."""
     query = (
         select(RefreshSchedule)
         .where(RefreshSchedule.next_run_at <= now)
@@ -72,6 +73,8 @@ async def due_schedules(session: AsyncSession, now: datetime, limit: int) -> lis
 
 @dataclass(frozen=True)
 class VideoHeat:
+    """Video facts that drive refresh intervals."""
+
     pubdate: datetime | None
     fav_time: datetime | None
     remote_status: RemoteStatus
@@ -84,6 +87,8 @@ def _streak(policy: str) -> int:
 
 @dataclass(frozen=True)
 class ScheduleDecision:
+    """Result of `decide`: the job to enqueue (if any) and when the row runs next."""
+
     request: JobRequest | None
     next_run_at: datetime | None
     policy: str = DEFAULT_POLICY

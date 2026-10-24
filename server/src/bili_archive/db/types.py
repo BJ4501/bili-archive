@@ -28,6 +28,7 @@ class UTCDateTime(TypeDecorator[datetime]):
 
 
 def utcnow() -> datetime:
+    """Current time as an aware UTC datetime; the default for timestamp columns."""
     return datetime.now(UTC)
 
 

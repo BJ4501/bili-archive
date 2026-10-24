@@ -19,6 +19,8 @@ def newest_first(base: int, fav_time: datetime | int | None) -> int:
 
 
 def rescue_key(*, suspect: bool, fav_time: datetime | int | None, manual: bool = False) -> int:
+    """Sort key of a `JobType.RESCUE` job: manual first, then suspect videos, then the
+    rest, newest favourite first within each bucket."""
     if manual:
         return MANUAL
     return newest_first(SUSPECT if suspect else NORMAL, fav_time)

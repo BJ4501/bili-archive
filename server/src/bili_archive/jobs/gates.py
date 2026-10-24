@@ -17,6 +17,8 @@ from ..config import DISK_MIN_FREE_BYTES, DISK_MIN_FREE_RATIO, QuietWindow, Runt
 
 
 class PauseReason(StrEnum):
+    """Why work is paused; reported by `PauseState.reasons`."""
+
     CIRCUIT_OPEN = "circuit_open"
     LOGGED_OUT = "logged_out"
     DISK_LOW = "disk_low"
@@ -24,6 +26,8 @@ class PauseReason(StrEnum):
 
 
 class DiskUsage(NamedTuple):
+    """Total and free bytes of the filesystem holding a path."""
+
     total: int
     free: int
 
@@ -36,6 +40,7 @@ def _existing(path: Path) -> Path:
 
 
 def system_disk_usage(path: Path) -> DiskUsage:
+    """`DiskUsage` of the filesystem holding `path`, or its nearest existing parent."""
     usage = shutil.disk_usage(_existing(path))
     return DiskUsage(usage.total, usage.free)
 
@@ -45,6 +50,7 @@ def disk_low(
     min_ratio: float = DISK_MIN_FREE_RATIO,
     min_bytes: int = DISK_MIN_FREE_BYTES,
 ) -> bool:
+    """Whether free space is below `min_bytes` or below `min_ratio` of the total."""
     return usage.free < min_bytes or (usage.total > 0 and usage.free / usage.total < min_ratio)
 
 
@@ -64,6 +70,9 @@ class DiskThresholds:
 
 
 class DiskGuard:
+    """Disk check for one path against shared `DiskThresholds`; a failed probe counts as
+    not low."""
+
     def __init__(
         self,
         path: Path,
@@ -84,12 +93,16 @@ class DiskGuard:
 
 
 def in_quiet_hours(moment: datetime, windows: list[QuietWindow], tz: ZoneInfo) -> bool:
+    """Whether `moment`, in local time `tz`, falls inside any quiet window."""
     local = moment.astimezone(tz).time()
     return any(w.contains(local) for w in windows)
 
 
 @dataclass(frozen=True)
 class PauseState:
+    """Result of `Gates.evaluate`: the circuit breaker pauses all API work, the other
+    reasons pause only `Priority.DOWNLOAD` work."""
+
     api_paused_for: float = 0.0
     download_reasons: list[PauseReason] = field(default_factory=list)
 
@@ -107,6 +120,8 @@ class PauseState:
 
 
 class Gates:
+    """Evaluates every pause condition at once into a `PauseState`."""
+
     def __init__(
         self,
         *,

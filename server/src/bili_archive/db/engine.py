@@ -46,15 +46,19 @@ def _on_begin(conn: Connection) -> None:
 
 
 def install_sqlite_hooks(engine: Engine, *, foreign_keys: bool = True) -> None:
+    """Attach the per-connection PRAGMAs (WAL, busy timeout, foreign keys) and the
+    `BEGIN_MODE_OPTION`-aware `BEGIN` to a SQLAlchemy engine."""
     event.listen(engine, "connect", _connect_hook(foreign_keys))
     event.listen(engine, "begin", _on_begin)
 
 
 def sqlite_url(path: Path, *, driver: str = "aiosqlite") -> str:
+    """SQLAlchemy URL for the SQLite file at `path` using `driver`."""
     return f"sqlite+{driver}:///{path}"
 
 
 def create_sync_engine(path: Path, *, foreign_keys: bool = True) -> Engine:
+    """Synchronous engine with the same hooks as `Database`, for Alembic and offline tools."""
     engine = create_engine(sqlite_url(path, driver="pysqlite"), json_serializer=json_serializer)
     install_sqlite_hooks(engine, foreign_keys=foreign_keys)
     return engine

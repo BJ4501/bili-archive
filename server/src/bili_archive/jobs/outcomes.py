@@ -8,6 +8,8 @@ from typing import Any
 
 
 class JobOutcome(StrEnum):
+    """Result of one job run as counted by `JobOutcomes`."""
+
     SUCCEEDED = "succeeded"
     FAILED = "failed"
     DEFERRED = "deferred"

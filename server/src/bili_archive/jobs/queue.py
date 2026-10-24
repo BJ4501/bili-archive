@@ -21,6 +21,7 @@ MAX_ERROR_LENGTH = 4000
 
 
 def view(job: Job) -> JobView:
+    """Immutable `JobView` of a `Job` row, detached from the session."""
     return JobView(
         id=job.id,
         type=job.type,
@@ -50,6 +51,9 @@ def _owned(job_id: int, owner: str) -> list[ColumnElement[bool]]:
 
 
 class JobQueue:
+    """Enqueue, claim, heartbeat and settle jobs stored as `Job` rows; all times come from
+    the injected `Clock`."""
+
     def __init__(self, db: Database, clock: Clock) -> None:
         self.db = db
         self.clock = clock

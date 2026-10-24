@@ -16,4 +16,4 @@ class Budget:
 
 
 class BudgetSpent(Exception):  # noqa: N818
-    pass
+    """Raised inside a `Priority.BACKFILL` handler when its `Budget` is used up."""

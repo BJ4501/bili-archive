@@ -1,3 +1,5 @@
+"""Value types shared by the job queue, registry and handlers."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -9,6 +11,8 @@ from ..db.enums import JobStatus, Priority
 
 
 class JobType(StrEnum):
+    """Built-in job type names used in `JobRequest.type` and `JobSpec.type`."""
+
     RESCUE = "rescue"
     DOWNLOAD = "download"
     DANMAKU = "danmaku"
@@ -21,11 +25,14 @@ class JobType(StrEnum):
 
 
 def dedup_key_for(job_type: str, target: str) -> str:
+    """Default dedup key of a job: one active job per type and target."""
     return f"{job_type}:{target}"
 
 
 @dataclass(frozen=True)
 class JobRequest:
+    """A job to enqueue; `priority` must be a `Priority` value and `key` is the dedup key."""
+
     type: str
     target: str
     priority: int
@@ -44,6 +51,8 @@ class JobRequest:
 
 @dataclass(frozen=True)
 class JobView:
+    """Read-only snapshot of a `Job` row."""
+
     id: int
     type: str
     target: str
@@ -61,10 +70,12 @@ class JobView:
 
 
 class JobError(Exception):
-    pass
+    """Base class of job queue and handler errors."""
 
 
 class JobConflictError(JobError):
+    """An active job already holds `dedup_key`."""
+
     def __init__(self, dedup_key: str, active_id: int) -> None:
         super().__init__(f"active job {active_id} already exists for {dedup_key}")
         self.dedup_key = dedup_key

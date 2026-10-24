@@ -49,6 +49,8 @@ NAMING_CONVENTION = {
 
 
 class Base(DeclarativeBase):
+    """Declarative base; maps `datetime` to `UTCDateTime` and dict/list to JSON."""
+
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
     type_annotation_map = {datetime: UTCDateTime, dict[str, Any]: JSON, list[Any]: JSON}
 
@@ -58,6 +60,9 @@ def _active_statuses_sql() -> str:
 
 
 class Account(Base):
+    """A bilibili login with encrypted cookie, refresh token and fingerprint; at most one
+    row has `is_current` set."""
+
     __tablename__ = "account"
     __table_args__ = (
         Index(
@@ -81,6 +86,8 @@ class Account(Base):
 
 
 class FavoriteFolder(Base):
+    """A bilibili favourite folder; `monitored` folders are synced and archived."""
+
     __tablename__ = "favorite_folder"
 
     media_id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
@@ -99,6 +106,9 @@ class FavoriteFolder(Base):
 
 
 class FavoriteItem(Base):
+    """Membership of a resource in a `FavoriteFolder`; `unfavorited_at` marks removal
+    instead of deleting the row."""
+
     __tablename__ = "favorite_item"
     __table_args__ = (Index(None, "resource_type", "resource_id"),)
 
@@ -114,6 +124,9 @@ class FavoriteItem(Base):
 
 
 class Video(Base):
+    """An archived video keyed by `aid`, with remote and archive status and comment fetch
+    progress. `remote_status_candidate` / `remote_status_hits` debounce status changes."""
+
     __tablename__ = "video"
 
     aid: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
@@ -149,6 +162,9 @@ class Video(Base):
 
 
 class VideoRevision(Base):
+    """Snapshot of a video's title, description, tags, cover and raw metadata; the latest
+    revision is the current one."""
+
     __tablename__ = "video_revision"
     __table_args__ = (Index(None, "aid", "captured_at"),)
 
@@ -165,6 +181,8 @@ class VideoRevision(Base):
 
 
 class Page(Base):
+    """One part (`cid`) of a `Video`, with its history danmaku backfill progress."""
+
     __tablename__ = "page"
     __table_args__ = (Index(None, "aid", "page_no"),)
 
@@ -185,6 +203,8 @@ class Page(Base):
 
 
 class MediaTrack(Base):
+    """A downloaded video or audio stream file of a `Page`."""
+
     __tablename__ = "media_track"
     __table_args__ = (Index(None, "cid", "kind"),)
 
@@ -209,6 +229,8 @@ class MediaTrack(Base):
 
 
 class Danmaku(Base):
+    """A danmaku of a `Page`, keyed by bilibili `dmid`; the sender is kept only as `mid_hash`."""
+
     __tablename__ = "danmaku"
     __table_args__ = (Index(None, "cid", "progress_ms"),)
 
@@ -230,6 +252,9 @@ class Danmaku(Base):
 
 
 class Comment(Base):
+    """A comment keyed by bilibili `rpid` on subject (`type`, `oid`), with its raw payload
+    stored zstd-compressed."""
+
     __tablename__ = "comment"
     __table_args__ = (
         Index(None, "type", "oid", "root"),
@@ -255,6 +280,8 @@ class Comment(Base):
 
 
 class BiliUser(Base):
+    """Cached name and avatar of a bilibili user."""
+
     __tablename__ = "bili_user"
 
     mid: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
@@ -265,6 +292,8 @@ class BiliUser(Base):
 
 
 class RefreshSchedule(Base):
+    """Next periodic refresh of one target; consumed by `due_schedules` and `decide`."""
+
     __tablename__ = "refresh_schedule"
 
     target_type: Mapped[RefreshTarget] = mapped_column(
@@ -320,6 +349,8 @@ class Job(Base):
 
 
 class StatSnapshot(Base):
+    """Video statistics (views, likes, coins, ...) captured at one point in time."""
+
     __tablename__ = "stat_snapshot"
 
     aid: Mapped[int] = mapped_column(ForeignKey("video.aid", ondelete="CASCADE"), primary_key=True)
@@ -354,6 +385,8 @@ class SyncExclusion(Base):
 
 
 class ApiToken(Base):
+    """API token for external clients; only the hash is stored, `revoked_at` disables it."""
+
     __tablename__ = "api_token"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -365,6 +398,8 @@ class ApiToken(Base):
 
 
 class Setting(Base):
+    """One runtime setting stored as JSON by key."""
+
     __tablename__ = "setting"
 
     key: Mapped[str] = mapped_column(String(64), primary_key=True)

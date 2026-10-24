@@ -63,6 +63,7 @@ def base_time(pubdate: datetime | None, fav_time: datetime | None) -> datetime |
 
 
 def step_interval(age: timedelta, steps: Sequence[tuple[timedelta | None, timedelta]]) -> timedelta:
+    """Interval of the first step whose bound exceeds `age`; a None bound matches any age."""
     for bound, interval in steps:
         if bound is None or age < bound:
             return interval
@@ -102,4 +103,5 @@ def quality_probe_times(pubdate: datetime) -> list[datetime]:
 
 
 def next_quality_probe(pubdate: datetime, after: datetime) -> datetime | None:
+    """First of `quality_probe_times` strictly after `after`, or None when all have passed."""
     return next((t for t in quality_probe_times(pubdate) if t > after), None)

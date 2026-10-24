@@ -5,17 +5,24 @@ from enum import IntEnum, StrEnum
 
 
 class AccountMode(StrEnum):
+    """Whose favourites an `Account` archives: `MAIN` its own, `ALT` those of
+    `Account.target_mid`."""
+
     MAIN = "main"
     ALT = "alt"
 
 
 class AccountStatus(StrEnum):
+    """Login state of an `Account`."""
+
     LOGGED_OUT = "logged_out"
     ACTIVE = "active"
     EXPIRED = "expired"
 
 
 class RemoteStatus(StrEnum):
+    """Last confirmed availability of a video on bilibili, stored on `Video.remote_status`."""
+
     NORMAL = "normal"
     REVIEWING = "reviewing"
     INVISIBLE = "invisible"
@@ -27,6 +34,8 @@ class RemoteStatus(StrEnum):
 
 
 class ArchiveStatus(StrEnum):
+    """How much of a video is archived locally, stored on `Video.archive_status`."""
+
     PENDING = "pending"
     PARTIAL = "partial"
     COMPLETE = "complete"
@@ -34,17 +43,24 @@ class ArchiveStatus(StrEnum):
 
 
 class TrackKind(StrEnum):
+    """Kind of a downloaded DASH stream in `MediaTrack`."""
+
     VIDEO = "video"
     AUDIO = "audio"
 
 
 class DanmakuSource(StrEnum):
+    """Endpoint a `Danmaku` row was first fetched from: protobuf segments, the XML
+    fallback, or the history backfill."""
+
     SEG = "seg"
     XML = "xml"
     HISTORY = "history"
 
 
 class RefreshTarget(StrEnum):
+    """What a `RefreshSchedule` row refreshes; each maps to one job type."""
+
     DANMAKU = "danmaku"
     COMMENT = "comment"
     META = "meta"
@@ -52,6 +68,8 @@ class RefreshTarget(StrEnum):
 
 
 class JobStatus(StrEnum):
+    """Lifecycle of a `Job` row; `ACTIVE_JOB_STATUSES` hold the dedup slot."""
+
     QUEUED = "queued"
     RUNNING = "running"
     SUCCEEDED = "succeeded"
@@ -83,4 +101,6 @@ class Priority(IntEnum):
 
 
 class ResourceType(IntEnum):
+    """bilibili favourite item resource type, stored on `FavoriteItem.resource_type`."""
+
     VIDEO = 2

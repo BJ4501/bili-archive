@@ -16,6 +16,9 @@ DEFAULT_LEASE = timedelta(minutes=5)
 
 @dataclass
 class JobContext:
+    """What a handler receives: the job, the clock, the shared services and a lease
+    heartbeat that returns False once the job is no longer owned."""
+
     job: JobView
     clock: Clock
     services: Any
@@ -24,6 +27,8 @@ class JobContext:
 
 @dataclass
 class JobResult:
+    """What a handler returns: follow-up jobs to enqueue after success."""
+
     follow_ups: list[JobRequest] = field(default_factory=list)
 
 
@@ -32,6 +37,8 @@ Handler = Callable[[JobContext], Awaitable[JobResult | None]]
 
 @dataclass(frozen=True)
 class JobSpec:
+    """Execution traits of one job type: handler, priority, API use and lease length."""
+
     type: str
     handler: Handler
     priority: Priority
@@ -40,10 +47,12 @@ class JobSpec:
 
 
 class UnknownJobTypeError(KeyError):
-    pass
+    """Raised by `JobRegistry.get` for a type that was never registered."""
 
 
 class JobRegistry:
+    """Maps job type names to their `JobSpec`."""
+
     def __init__(self, specs: Iterable[JobSpec] = ()) -> None:
         self._specs: dict[str, JobSpec] = {}
         for spec in specs:
