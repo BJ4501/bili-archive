@@ -16,6 +16,7 @@ class JobType(StrEnum):
     META_REFRESH = "meta_refresh"
     QUALITY_PROBE = "quality_probe"
     FOLDER_SYNC = "folder_sync"
+    DANMAKU_HISTORY = "danmaku_history"
 
 
 def dedup_key_for(job_type: str, target: str) -> str:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -12,13 +12,15 @@ from ..archive.folders import FolderNotFoundError, FolderSync
 from ..archive.metadata import MetadataService, MetaResult
 from ..archive.storage import Storage
 from ..bili.bvid import av2bv
+from ..bili.errors import NotLoggedInError
 from ..comments.service import CommentService
-from ..danmaku.service import DanmakuService
+from ..danmaku.service import Budget, DanmakuService
 from ..db.enums import Priority, RefreshTarget, RemoteStatus
 from ..db.models import MediaTrack, Page, Video
 from ..download.fetcher import RangeFetcher
 from ..download.service import DownloadService
 from ..settings_store import effective_runtime
+from .history import history_request
 from .queue import JobQueue
 from .registry import JobContext, JobRegistry, JobResult, JobSpec
 from .schedules import mark_refreshed
@@ -27,6 +29,7 @@ from .types import JobRequest, JobType, PermanentJobError
 log = logging.getLogger(__name__)
 
 SNAPSHOT_TYPES = (JobType.DANMAKU, JobType.COMMENT)
+HISTORY_BUDGET = Budget()
 
 
 def download_after_rescue(ctx: JobContext) -> JobRequest | None:
@@ -206,6 +209,37 @@ async def danmaku(ctx: JobContext) -> None:
     await _mark_refreshed(ctx, RefreshTarget.DANMAKU, aid)
 
 
+def _history_until(ctx: JobContext) -> date:
+    """The day the backfill job was first created (Asia/Shanghai); later danmaku belong to the
+    regular seg.so refreshes."""
+    if until := ctx.job.payload.get("until"):
+        return date.fromisoformat(str(until))
+    return ctx.job.created_at.astimezone(ctx.services.client.tz).date()
+
+
+async def danmaku_history(ctx: JobContext) -> JobResult:
+    """F-DM-1 P4 history backfill; a run is capped by `Budget` and continues as a new job
+    under the same dedup key until every active page reaches `until`."""
+    aid, bvid = _video_ref(ctx)
+    services = ctx.services
+    if not (await effective_runtime(services.db, services.settings)).history_danmaku_enabled:
+        log.info("history danmaku %s skipped: disabled", bvid)
+        return JobResult()
+    if not services.accounts.logged_in:
+        raise NotLoggedInError("danmaku_history", -101, "history danmaku needs a login")
+    service = DanmakuService(
+        services.db, services.client, Storage(services.settings.data_dir), ctx.clock
+    )
+    until = _history_until(ctx)
+    report = await service.backfill_history(
+        aid, until=until, priority=ctx.job.priority, budget=HISTORY_BUDGET
+    )
+    log.info("history danmaku %s: %s", bvid, report.summary())
+    if report.finished:
+        return JobResult()
+    return JobResult([history_request(aid, bvid, sort_key=ctx.job.sort_key, until=until)])
+
+
 async def comment(ctx: JobContext) -> None:
     """F-CM-1~3: top-level hot comment snapshot; partial without login."""
     aid, bvid = _video_ref(ctx)
@@ -238,5 +272,6 @@ def default_registry() -> JobRegistry:
             JobSpec(JobType.COMMENT, comment, Priority.REFRESH),
             JobSpec(JobType.META_REFRESH, meta_refresh, Priority.REFRESH),
             JobSpec(JobType.QUALITY_PROBE, quality_probe, Priority.REFRESH),
+            JobSpec(JobType.DANMAKU_HISTORY, danmaku_history, Priority.BACKFILL),
         ]
     )

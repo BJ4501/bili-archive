@@ -252,12 +252,12 @@ class DanmakuService:
         until: date,
         cids: Sequence[int] | None = None,
         priority: int = Priority.BACKFILL,
-        budget: Budget = Budget(),  # noqa: B008
+        budget: Budget | None = None,
     ) -> HistoryReport:
         """History danmaku of [start month, `until`] per cid; progress is committed after
         every day, so an unfinished run (budget spent) resumes where it stopped."""
         report = HistoryReport(aid)
-        meter = _Meter(budget, self.clock, report)
+        meter = _Meter(budget or Budget(), self.clock, report)
         try:
             for target in await self.history_targets(aid, cids):
                 await self._backfill_page(target, until, priority, meter)

@@ -23,11 +23,18 @@ from bili_archive.config import Settings
 from bili_archive.danmaku.records import from_segment
 from bili_archive.danmaku.service import Budget, DanmakuService, merge_danmaku
 from bili_archive.db import Database
-from bili_archive.db.enums import DanmakuSource
-from bili_archive.db.models import Danmaku, Page, Video
+from bili_archive.db.enums import DanmakuSource, JobStatus, Priority
+from bili_archive.db.models import Danmaku, Job, Page, Video
+from bili_archive.jobs import JobQueue, JobType, JobView, handlers
+from bili_archive.jobs.gates import Gates
+from bili_archive.jobs.handlers import default_registry
+from bili_archive.jobs.history import history_request
+from bili_archive.jobs.worker import LOGIN_RETRY, Worker
+from bili_archive.services import AppServices
+from bili_archive.settings_store import update_overrides
 
 from .bili_fixtures import RAW_DIR, envelope
-from .job_fakes import FakeClock
+from .job_fakes import FakeClock, Runtime
 from .test_danmaku import elem, segment
 
 CID = 42861201238
@@ -330,3 +337,103 @@ async def test_backfill_skips_removed_and_done_pages(
         session.add(Page(cid=CID + 1, aid=AID, page_no=2, removed_at=clock.now()))
     report = await dm_service.backfill_history(AID, until=UNTIL)
     assert report.finished and report.requests == 0
+
+
+# --- job -------------------------------------------------------------------------
+
+
+class FakeAccounts:
+    def __init__(self, logged_in: bool = True) -> None:
+        self.logged_in = logged_in
+
+
+class JobEnv:
+    def __init__(
+        self, db: Database, settings: Settings, client: BiliClient, clock: FakeClock
+    ) -> None:
+        self.db = db
+        self.clock = clock
+        self.accounts = FakeAccounts()
+        self.services = AppServices(db, settings, client, self.accounts)  # type: ignore[arg-type]
+        self.queue = JobQueue(db, clock)
+        self.worker = Worker(
+            self.queue,
+            default_registry(),
+            db=db,
+            clock=clock,
+            gates=Gates(tz="Asia/Shanghai"),
+            runtime=Runtime(),
+            services=self.services,
+        )
+
+    async def run(self) -> list[JobView]:
+        started = await self.worker.tick()
+        await self.worker.wait_idle()
+        return started
+
+    async def jobs(self) -> list[Job]:
+        async with self.db.read() as session:
+            return list(await session.scalars(select(Job).order_by(Job.id)))
+
+
+@pytest.fixture
+def env(db: Database, settings: Settings, client: BiliClient, clock: FakeClock) -> JobEnv:
+    return JobEnv(db, settings, client, clock)
+
+
+async def test_job_continues_under_same_key_with_fixed_until(
+    db: Database, env: JobEnv, history: HistoryServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await seed_video(db)
+    monkeypatch.setattr(handlers, "HISTORY_BUDGET", Budget(requests=3))
+    await env.queue.enqueue(history_request(AID, BVID, sort_key=-5))
+    assert [j.type for j in await env.run()] == [JobType.DANMAKU_HISTORY]
+
+    first, second = await env.jobs()
+    assert first.status is JobStatus.SUCCEEDED and second.status is JobStatus.QUEUED
+    assert second.dedup_key == first.dedup_key == f"danmaku_history:{AID}"
+    assert second.priority == Priority.BACKFILL and second.sort_key == -5
+    assert second.payload_json["until"] == "2026-10-21"  # FakeClock start, Asia/Shanghai
+
+    env.clock.advance(timedelta(days=3))
+    while any(j.status is JobStatus.QUEUED for j in await env.jobs()):
+        await env.run()
+    jobs = await env.jobs()
+    assert all(j.status is JobStatus.SUCCEEDED for j in jobs) and len(jobs) == 3
+    page = await page_row(db)
+    assert page.history_backfill_to == "2026-10-21" and page.history_done_at is not None
+
+
+async def test_job_not_logged_in_defers(db: Database, env: JobEnv, history: HistoryServer) -> None:
+    await seed_video(db)
+    env.accounts.logged_in = False
+    await env.queue.enqueue(history_request(AID, BVID))
+    await env.run()
+    (job,) = await env.jobs()
+    assert job.status is JobStatus.QUEUED and job.attempts == 0
+    assert job.next_run_at == env.clock.now() + LOGIN_RETRY
+    assert history.calls == []
+
+
+async def test_job_logged_out_by_api_defers(
+    db: Database, env: JobEnv, history: HistoryServer
+) -> None:
+    await seed_video(db)
+    logged_out = json_response("dm_history_not_logged_in.json")
+    history.on_seg = lambda day: logged_out if day == "2026-09-04" else None
+    await env.queue.enqueue(history_request(AID, BVID))
+    await env.run()
+    (job,) = await env.jobs()
+    assert job.status is JobStatus.QUEUED and job.attempts == 0
+    assert (await page_row(db)).history_backfill_to == "2026-09-03"
+
+
+async def test_job_disabled_is_noop(
+    db: Database, env: JobEnv, history: HistoryServer, settings: Settings
+) -> None:
+    await seed_video(db)
+    await update_overrides(db, settings, {"history_danmaku_enabled": False})
+    await env.queue.enqueue(history_request(AID, BVID))
+    await env.run()
+    (job,) = await env.jobs()
+    assert job.status is JobStatus.SUCCEEDED and history.calls == []
