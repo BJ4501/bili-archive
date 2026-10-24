@@ -1,4 +1,10 @@
 <script setup lang="ts">
+// F-WEB-2: plays one page (cid) from the server-generated DASH manifest with dash.js.
+// Lifecycle: the dash.js player is created lazily by the first load() on mount and reused;
+// switching quality within the same codec family while playing swaps the representation in
+// place, otherwise the source is re-attached at the current time. Keyboard and fullscreen
+// listeners are global, so they are removed and the player destroyed on unmount.
+// The parent re-mounts this component (via key) for a different page/version.
 import { MediaPlayer, type MediaInfo, type MediaPlayerClass, type QualityChangeRenderedEvent } from 'dashjs'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { exportUrl, listSubtitles, manifestUrl } from '../../api/player'

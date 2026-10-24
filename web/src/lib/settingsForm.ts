@@ -1,3 +1,8 @@
+// F-WEB-6 settings form: text inputs <-> runtime settings values.
+// toForm() renders the server's effective values as editable strings (e.g. 1800 -> "30m");
+// diffSettings() parses every field back to the wire format the settings API accepts and
+// returns only values that differ from effective, plus per-field validation errors.
+
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 
 const ok = <T>(value: T): Parsed<T> => ({ ok: true, value })

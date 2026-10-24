@@ -1,4 +1,9 @@
 <script setup lang="ts">
+// F-WEB-3: DOM danmaku overlay driven by the <video> clock on requestAnimationFrame.
+// Comments are fetched in time windows through DanmakuFeed; each frame spawns items between
+// the last cursor and currentTime into TrackAllocator lanes and moves scrolling spans.
+// A backward seek or a jump of more than JUMP_SECONDS clears the screen and resyncs.
+// Settings changes are applied live: filters prune visible items, layout changes clear them.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getDanmaku } from '../../api/player'
 import type { DanmakuItem } from '../../api/types'

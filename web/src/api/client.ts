@@ -1,3 +1,8 @@
+// JSON fetch wrapper for the server API. Uses the same-origin session cookie; non-2xx
+// responses become ApiError carrying FastAPI's `detail` text (status 0 = network failure).
+// A 401 calls the handler installed by setUnauthorizedHandler (redirect to login) unless the
+// request opts out with redirectOn401: false. Aborts are rethrown unchanged.
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
