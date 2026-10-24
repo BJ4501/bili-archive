@@ -427,7 +427,14 @@ class Seeder:
         rows = []
         for n in range(7 * 48, -1, -1):
             at = NOW - timedelta(minutes=30 * n)
-            wave = (n * 7) % 24
+            day = n // 48
+            queue = {
+                "0": 0,
+                "1": day % 2,
+                "2": 1,
+                "3": 2 + (n // 24) % 4,
+                "4": max(0, 30 - n // 12),
+            }
             rows.append(
                 OpsMetricSnapshot(
                     captured_at=at,
@@ -436,17 +443,13 @@ class Seeder:
                         "danmaku": 900 - n * 2,
                         "comments": 120 - n // 4,
                         "media_bytes": (40 - n // 12) * 1024**2,
-                        "disk_free_bytes": (800 - n // 8) * 1024**3,
-                        "queue_by_priority": {
-                            "0": 0,
-                            "1": wave % 3,
-                            "2": 1,
-                            "3": wave // 4,
-                            "4": wave,
-                        },
+                        "disk_free_bytes": (700 + n // 8) * 1024**3,
+                        "queue_by_priority": queue,
                         "endpoint_success": {}
                         if 96 <= n < 100
-                        else {"api.bilibili.com/x/web-interface/view": 1 - wave / 200},
+                        else {
+                            "api.bilibili.com/x/web-interface/view": 0.98 - 0.04 * ((n // 24) % 3)
+                        },
                     },
                 )
             )
