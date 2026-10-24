@@ -40,6 +40,7 @@ from bili_archive.db.models import (
     FavoriteItem,
     Job,
     MediaTrack,
+    OpsMetricSnapshot,
     Page,
     StatSnapshot,
     Video,
@@ -244,6 +245,7 @@ class Seeder:
         await self._danmaku()
         await self._comments()
         await self._jobs_and_tokens()
+        await self._ops_samples()
 
     async def _users_and_folders(self) -> None:
         async with self.db.write() as session:
@@ -398,21 +400,58 @@ class Seeder:
                         unfavorited_at=NOW - unfavorited if unfavorited else None,
                     )
                 )
-            for days, view in ((3, 1200), (0, 1500)):
-                session.add(
-                    StatSnapshot(
-                        aid=aid,
-                        captured_at=NOW - timedelta(days=days),
-                        view=view + aid % 100,
-                        like=88,
-                        coin=12,
-                        fav=34,
-                        danmaku=150,
-                        reply=30,
-                    )
-                )
+            session.add_all(self._stats(aid))
         if aid == AID_MAIN:
             self._subtitle(bvid, CID_MAIN_P1)
+
+    @staticmethod
+    def _stats(aid: int) -> list[StatSnapshot]:
+        """The main video gets a daily week with one missing like count (a curve gap)."""
+        points = [(d, 1500 - d * 40) for d in range(7, -1, -1)] if aid == AID_MAIN else []
+        return [
+            StatSnapshot(
+                aid=aid,
+                captured_at=NOW - timedelta(days=days),
+                view=view + aid % 100,
+                like=None if aid == AID_MAIN and days == 4 else 88 - days * 3,
+                coin=12,
+                fav=34,
+                danmaku=150,
+                reply=30,
+            )
+            for days, view in points or [(3, 1200), (0, 1500)]
+        ]
+
+    async def _ops_samples(self) -> None:
+        """A week of half-hourly ops samples; a restart 2 days ago leaves an endpoint gap."""
+        rows = []
+        for n in range(7 * 48, -1, -1):
+            at = NOW - timedelta(minutes=30 * n)
+            wave = (n * 7) % 24
+            rows.append(
+                OpsMetricSnapshot(
+                    captured_at=at,
+                    payload_json={
+                        "videos": 6 - n // 96,
+                        "danmaku": 900 - n * 2,
+                        "comments": 120 - n // 4,
+                        "media_bytes": (40 - n // 12) * 1024**2,
+                        "disk_free_bytes": (800 - n // 8) * 1024**3,
+                        "queue_by_priority": {
+                            "0": 0,
+                            "1": wave % 3,
+                            "2": 1,
+                            "3": wave // 4,
+                            "4": wave,
+                        },
+                        "endpoint_success": {}
+                        if 96 <= n < 100
+                        else {"api.bilibili.com/x/web-interface/view": 1 - wave / 200},
+                    },
+                )
+            )
+        async with self.db.write() as session:
+            session.add_all(rows)
 
     async def _danmaku(self) -> None:
         rows: list[Danmaku] = []
