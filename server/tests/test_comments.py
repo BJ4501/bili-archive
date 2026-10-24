@@ -10,10 +10,13 @@ from sqlalchemy import func, select
 
 from bili_archive.archive.storage import Storage, zstd_decompress
 from bili_archive.bili import BiliClient
+from bili_archive.bili.errors import NotLoggedInError
 from bili_archive.bili.reply import MAIN_URL
+from bili_archive.comments import service as comment_service
 from bili_archive.comments.query import CommentSort, list_comments
 from bili_archive.comments.service import CommentFlag, CommentService
 from bili_archive.config import Settings
+from bili_archive.danmaku.service import Budget
 from bili_archive.db import Database
 from bili_archive.db.models import BiliUser, Comment, Video
 
@@ -59,15 +62,18 @@ class ReplyServer:
         }
         return data
 
-    def _main(self, request: httpx.Request) -> httpx.Response:
+    def handle(self, request: httpx.Request) -> httpx.Response:
         params = dict(request.url.params)
         self.calls.append(params)
         offset = json.loads(params["pagination_str"])["offset"]
         number = int(offset[1:]) if offset else 1
         return httpx.Response(200, json=envelope(self.page(number)))
 
+    def respond(self, request: httpx.Request) -> httpx.Response:
+        return self.handle(request)
+
     def install(self, mock: respx.MockRouter) -> "ReplyServer":
-        mock.get(MAIN_URL, name="reply").mock(side_effect=self._main)
+        mock.get(MAIN_URL, name="reply").mock(side_effect=lambda r: self.respond(r))
         return self
 
 
@@ -238,3 +244,120 @@ async def test_recorded_reply_page(
     first = next(i for i in items if i["rpid"] == "321335992080")
     assert first["mid"] == "269987910" and first["uname"] == "爱闯祸的大橘"
     assert first["pictures"] and first["pictures"][0]["src"].endswith(".gif")
+
+
+# --- full mode (F-CM-2) ----------------------------------------------------------
+
+
+def offsets(calls: list[dict[str, str]]) -> list[str]:
+    return [json.loads(c["pagination_str"])["offset"] for c in calls]
+
+
+@pytest.mark.usefixtures("video")
+async def test_full_walks_time_cursor_to_end(
+    db: Database, client: BiliClient, storage: Storage, clock: FakeClock, replies: ReplyServer
+) -> None:
+    replies.top = [reply(1, 3)]
+    report = await service(db, client, storage, clock).fetch_full(AID)
+
+    assert report is not None and report.finished and not report.capped
+    assert (report.pages, report.pages_done, report.seen, report.new) == (12, 12, 241, 241)
+    assert offsets(replies.calls) == ["", *[f"p{n}" for n in range(2, 13)]]
+    assert {(c["mode"], c["oid"]) for c in replies.calls} == {("2", str(AID))}
+    (snapshot,) = snapshots(storage)
+    assert (snapshot["mode"], snapshot["limit"], snapshot["part"]) == (2, None, 1)
+    assert snapshot["partial"] is False and len(snapshot["pages"]) == 12
+    async with db.read() as session:
+        row = await session.get_one(Video, AID)
+    assert row.comment_full_fetched_at == clock.now() == row.comment_fetched_at
+    assert row.comment_partial is False and row.comment_total == 240
+
+
+@pytest.mark.usefixtures("video")
+async def test_full_slices_resume_from_offset(
+    db: Database, client: BiliClient, storage: Storage, clock: FakeClock, replies: ReplyServer
+) -> None:
+    budget = Budget(requests=5)
+    svc = service(db, client, storage, clock)
+    first = await svc.fetch_full(AID, budget=budget)
+    assert first is not None and not first.finished and first.next_offset == "p6"
+    assert first.pages_done == 5 and first.new == 100
+    async with db.read() as session:
+        assert (await session.get_one(Video, AID)).comment_full_fetched_at is None
+
+    replies.calls.clear()
+    clock.advance(timedelta(seconds=1))
+    second = await svc.fetch_full(AID, offset="p6", pages_done=5, part=2, budget=budget)
+    assert second is not None and second.next_offset == "p11" and second.pages_done == 10
+    assert offsets(replies.calls) == ["p6", "p7", "p8", "p9", "p10"]
+    clock.advance(timedelta(seconds=1))
+    third = await svc.fetch_full(AID, offset="p11", pages_done=10, part=3, budget=budget)
+    assert third is not None and third.finished and third.pages == 2
+
+    assert [(s["part"], s["offset"], len(s["pages"])) for s in snapshots(storage)] == [
+        (1, "", 5), (2, "p6", 5), (3, "p11", 2)
+    ]  # fmt: skip
+    assert len(await comments(db)) == 240
+
+
+@pytest.mark.usefixtures("video")
+async def test_full_time_budget(
+    db: Database,
+    client: BiliClient,
+    storage: Storage,
+    clock: FakeClock,
+    replies: ReplyServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def slow(request: httpx.Request) -> httpx.Response:
+        clock.advance(timedelta(minutes=2))
+        return replies.handle(request)
+
+    monkeypatch.setattr(replies, "respond", slow)
+    report = await service(db, client, storage, clock).fetch_full(AID)
+    assert report is not None and report.pages == 3 and report.next_offset == "p4"
+
+
+@pytest.mark.usefixtures("video")
+async def test_full_capped_at_total_pages(
+    db: Database,
+    client: BiliClient,
+    storage: Storage,
+    clock: FakeClock,
+    replies: ReplyServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(comment_service, "FULL_MAX_PAGES", 7)
+    report = await service(db, client, storage, clock).fetch_full(
+        AID, offset="p5", pages_done=4, part=2
+    )
+    assert report is not None and report.capped and report.finished and report.pages == 3
+    assert snapshots(storage)[0]["partial"] is True
+    async with db.read() as session:
+        row = await session.get_one(Video, AID)
+    assert row.comment_full_fetched_at is not None and row.comment_partial is True
+
+
+@pytest.mark.usefixtures("video")
+async def test_full_needs_login(
+    db: Database,
+    client: BiliClient,
+    storage: Storage,
+    clock: FakeClock,
+    bili_mock: respx.MockRouter,
+) -> None:
+    route = bili_mock.get(MAIN_URL).mock(
+        return_value=httpx.Response(200, json={"code": -101, "message": "账号未登录"})
+    )
+    with pytest.raises(NotLoggedInError):
+        await service(db, client, storage, clock, logged_in=False).fetch_full(AID)
+    assert not route.called
+
+    with pytest.raises(NotLoggedInError):
+        await service(db, client, storage, clock).fetch_full(AID)
+    assert route.called
+    assert not (storage.video_dir(BVID) / "comments").exists()
+    async with db.read() as session:
+        row = await session.get_one(Video, AID)
+    assert row.comment_fetched_at is None and row.comment_full_fetched_at is None
+    assert await comments(db) == {}

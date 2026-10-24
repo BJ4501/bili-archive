@@ -1,6 +1,7 @@
 """Top-level comment snapshots (F-CM-1~3): hot replies via the WBI cursor up to a limit, upsert
 by rpid, page-level responses archived append-only. Without login only the first page is kept
-and the snapshot is marked partial."""
+and the snapshot is marked partial. Full mode (F-CM-2, P4) walks TIME order to the end in
+budgeted slices, each archived as its own snapshot part."""
 
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from ..archive.storage import Storage, zstd_compress
 from ..bili.client import BiliClient
 from ..bili.errors import NotLoggedInError
 from ..bili.reply import TYPE_VIDEO, ReplyMode, main_page, next_offset
+from ..danmaku.service import Budget
 from ..db import Database
 from ..db.enums import Priority
 from ..db.models import BiliUser, Comment, Video
@@ -29,6 +31,8 @@ log = logging.getLogger(__name__)
 
 DEFAULT_LIMIT = 200
 MAX_PAGES = 50
+FULL_MAX_PAGES = 2000
+FULL_SLICE = Budget()
 NESTED_KEY = "replies"
 
 
@@ -52,6 +56,32 @@ class CommentReport:
         return f"{self.new}/{self.seen} new over {self.pages} pages ({state}, total {self.total})"
 
 
+@dataclass
+class FullCommentReport:
+    """One slice of a full-mode walk; `next_offset` is None once the walk is over."""
+
+    aid: int
+    part: int
+    pages: int = 0
+    pages_done: int = 0
+    seen: int = 0
+    new: int = 0
+    total: int | None = None
+    next_offset: str | None = None
+    capped: bool = False
+
+    @property
+    def finished(self) -> bool:
+        return self.next_offset is None
+
+    def summary(self) -> str:
+        state = "capped" if self.capped else "done" if self.finished else "to be continued"
+        return (
+            f"part {self.part}: {self.new}/{self.seen} new over {self.pages} pages "
+            f"({self.pages_done} total, {state})"
+        )
+
+
 def reply_flags(reply: dict[str, Any], top: bool = False) -> CommentFlag:
     action = reply.get("up_action") or {}
     flags = CommentFlag(0)
@@ -65,14 +95,16 @@ def reply_flags(reply: dict[str, Any], top: bool = False) -> CommentFlag:
 
 
 def collect_replies(
-    pages: Iterable[dict[str, Any]], limit: int
+    pages: Iterable[dict[str, Any]], limit: int | None
 ) -> list[tuple[dict[str, Any], CommentFlag]]:
-    """Pinned replies (`top_replies`) plus at most `limit` regular replies, in page order."""
+    """Pinned replies (`top_replies`) plus at most `limit` (None: all) regular replies, in page
+    order."""
     items: list[tuple[dict[str, Any], CommentFlag]] = []
     kept = 0
     for data in pages:
         items += [(r, reply_flags(r, top=True)) for r in data.get("top_replies") or []]
-        for reply in (data.get("replies") or [])[: max(0, limit - kept)]:
+        replies = data.get("replies") or []
+        for reply in replies if limit is None else replies[: max(0, limit - kept)]:
             items.append((reply, reply_flags(reply)))
             kept += 1
     return items
@@ -207,6 +239,76 @@ class CommentService:
                 row.comment_total = report.total
         return report
 
+    async def fetch_full(
+        self,
+        aid: int,
+        *,
+        offset: str = "",
+        pages_done: int = 0,
+        part: int = 1,
+        priority: int = Priority.BACKFILL,
+        budget: Budget = FULL_SLICE,
+    ) -> FullCommentReport | None:
+        """F-CM-2 full mode: one budgeted slice of the TIME walk from `offset`. Needs a login;
+        logged out nothing of the slice is kept."""
+        if not self.logged_in():
+            raise NotLoggedInError("comment_full", -101, "full comment mode needs a login")
+        async with self.db.read() as session:
+            video = await session.get(Video, aid)
+        if video is None:
+            return None
+        fetched_at = self.clock.now()
+        try:
+            pages, following, capped = await self._time_pages(
+                aid, offset, pages_done, priority, budget
+            )
+        except NotLoggedInError:
+            if self.on_logged_out:
+                await self.on_logged_out()
+            raise
+        report = FullCommentReport(
+            aid,
+            part,
+            pages=len(pages),
+            pages_done=pages_done + len(pages),
+            total=snapshot_total(pages),
+            next_offset=following,
+            capped=capped,
+        )
+        if capped:
+            log.warning("full comments av%d capped at %d pages", aid, FULL_MAX_PAGES)
+        await self._archive_full(video.bvid, aid, fetched_at, pages, offset, report)
+        async with self.db.write() as session:
+            items = collect_replies(pages, None)
+            report.seen, report.new = await upsert_comments(session, items, self.clock.now())
+            row = await session.get(Video, aid)
+            if row is not None:
+                row.comment_fetched_at = fetched_at
+                row.comment_partial = capped
+                if report.total is not None:
+                    row.comment_total = report.total
+                if report.finished:
+                    row.comment_full_fetched_at = fetched_at
+        return report
+
+    async def _time_pages(
+        self, aid: int, offset: str, pages_done: int, priority: int, budget: Budget
+    ) -> tuple[list[dict[str, Any]], str | None, bool]:
+        """(pages, offset to continue from or None, capped by FULL_MAX_PAGES)."""
+        pages: list[dict[str, Any]] = []
+        deadline = self.clock.now() + budget.duration
+        while True:
+            data = await main_page(self.client, aid, offset, ReplyMode.TIME, priority)
+            pages.append(data)
+            following = next_offset(data)
+            if following is None or following == offset or not data.get("replies"):
+                return pages, None, False
+            if pages_done + len(pages) >= FULL_MAX_PAGES:
+                return pages, None, True
+            if len(pages) >= budget.requests or self.clock.now() >= deadline:
+                return pages, following, False
+            offset = following
+
     async def _pages(
         self, aid: int, paginate: bool, priority: int
     ) -> tuple[list[dict[str, Any]], bool]:
@@ -249,6 +351,30 @@ class CommentService:
             "limit": self.limit,
             "logged_in": logged_in,
             "partial": partial,
+            "pages": pages,
+        }
+        body = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode()
+        await self.storage.append_zst(self.storage.comments_path(bvid, fetched_at), body)
+
+    async def _archive_full(
+        self,
+        bvid: str,
+        aid: int,
+        fetched_at: datetime,
+        pages: list[dict[str, Any]],
+        offset: str,
+        report: FullCommentReport,
+    ) -> None:
+        snapshot = {
+            "fetched_at": fetched_at.isoformat(),
+            "type": TYPE_VIDEO,
+            "oid": aid,
+            "mode": int(ReplyMode.TIME),
+            "limit": None,
+            "logged_in": True,
+            "partial": report.capped,
+            "part": report.part,
+            "offset": offset,
             "pages": pages,
         }
         body = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode()
