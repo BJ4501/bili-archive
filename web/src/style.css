@@ -940,13 +940,14 @@ input[type='radio'] {
 .player-wrap {
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
+  gap: var(--space-2);
 }
 
 .player {
   position: relative;
   background: #000;
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
   overflow: hidden;
 }
 
@@ -999,32 +1000,81 @@ input[type='radio'] {
   transform: translateX(-50%);
 }
 
+/* Player chrome: translucent "glass" on the dark stage, thin accent progress. */
 .player-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
+  gap: var(--space-1) var(--space-2);
   min-height: 2.75rem;
-  padding: 0.3rem 0.5rem;
-  background: #111;
-  color: #eee;
+  padding: var(--space-1) var(--space-3);
+  background: rgb(33 34 38 / 88%);
+  border-top: 1px solid rgb(255 255 255 / 8%);
+  backdrop-filter: blur(12px);
+  color: rgb(255 255 255 / 90%);
+  font-size: 13px;
 }
 
 .player-controls select,
 .player-controls button:not(.primary, .link-button) {
-  background: #222;
-  color: #eee;
-  border-color: #444;
+  padding: 3px var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
 }
 
-.player-controls button[aria-pressed='true'] {
+.player-controls select {
+  max-width: 10em;
+  text-overflow: ellipsis;
+  border-color: rgb(255 255 255 / 14%);
+  background: rgb(255 255 255 / 6%);
+}
+
+.player-controls select option {
+  background: #222326;
+  color: #e7e9eb;
+}
+
+.player-controls select:hover,
+.player-controls button:not(.primary, .link-button):hover:not(:disabled) {
+  border-color: transparent;
+  background: rgb(255 255 255 / 12%);
+  color: #fff;
+}
+
+.player-controls select:focus {
   border-color: var(--accent);
+}
+
+.player-controls button[aria-pressed='true'],
+.player-controls button[aria-pressed='true']:hover:not(:disabled),
+.player-controls button[aria-expanded='true'] {
   color: var(--accent);
 }
 
 .player-time {
   font-variant-numeric: tabular-nums;
-  font-size: 0.85rem;
+  font-size: var(--font-size-sm);
+  color: rgb(255 255 255 / 75%);
+}
+
+input[type='range'] {
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+input[type='range']:focus {
+  box-shadow: none;
+}
+
+input[type='range']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .player-seek {
@@ -1037,28 +1087,56 @@ input[type='radio'] {
 
 .player-info {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--font-size-sm);
+  color: var(--weak);
+}
+
+.player-info.muted {
+  color: var(--weak);
 }
 
 .danmaku-settings {
   position: absolute;
-  right: 0.5rem;
+  right: var(--space-3);
   bottom: 3.25rem;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  width: 260px;
-  padding: 0.75rem;
-  border-radius: var(--radius);
-  background: rgb(20 20 20 / 0.92);
-  color: #eee;
-  font-size: 0.85rem;
+  gap: var(--space-3);
+  width: 268px;
+  padding: var(--space-4);
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: var(--radius-card);
+  background: rgb(33 34 38 / 86%);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 24%);
+  color: rgb(255 255 255 / 90%);
+  font-size: var(--font-size-sm);
 }
 
 .danmaku-settings .field {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  gap: var(--space-1);
+  color: rgb(255 255 255 / 75%);
+}
+
+.danmaku-settings .field select {
+  color: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.danmaku-settings select,
+.danmaku-settings textarea {
+  padding: 4px var(--space-2);
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: var(--radius-control);
+  background: rgb(255 255 255 / 6%);
+  color: inherit;
+}
+
+.danmaku-settings select option {
+  background: #222326;
+  color: #e7e9eb;
 }
 
 .danmaku-settings textarea {
@@ -1068,11 +1146,16 @@ input[type='radio'] {
 
 .danmaku-settings .kinds {
   display: flex;
-  gap: 0.6rem;
+  gap: var(--space-3);
   margin: 0;
-  padding: 0.3rem 0.5rem;
-  border: 1px solid #444;
-  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: var(--radius-control);
+}
+
+.danmaku-settings .kinds legend {
+  padding: 0 var(--space-1);
+  color: rgb(255 255 255 / 60%);
 }
 
 .comments-head {
