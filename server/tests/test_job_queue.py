@@ -1,3 +1,4 @@
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -190,3 +191,18 @@ async def test_counts_and_list(queue: JobQueue) -> None:
     await claim_one(queue)
     assert await queue.counts() == {0: {"running": 1}, 3: {"queued": 1}}
     assert [j.target for j in await queue.list(priority=Priority.REFRESH)] == ["b"]
+
+
+async def test_concurrent_claims_never_share_a_job(db: Database, clock: FakeClock) -> None:
+    for i in range(20):
+        await JobQueue(db, clock).enqueue(req(f"BV{i}"))
+    other = Database(db.path)
+    try:
+        queues = [JobQueue(db, clock), JobQueue(other, clock)] * 4
+        batches = await asyncio.gather(
+            *(q.claim(f"w{n}", LEASE, limit=3) for n, q in enumerate(queues))
+        )
+    finally:
+        await other.dispose()
+    claimed = [job.id for batch in batches for job in batch]
+    assert len(claimed) == len(set(claimed)) == 20
