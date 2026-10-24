@@ -222,6 +222,14 @@ export const getLogs = (query: Record<string, string | number | undefined>, sign
 
 export const getStats = (signal?: AbortSignal) => api.get<AdminStats>('/api/stats', {}, signal)
 
+export interface OpsSeries {
+  metrics: string[]
+  items: { captured_at: string; values: Record<string, number | null> }[]
+}
+
+export const getOpsSeries = (metrics: string[], range: { from?: string; to?: string } = {}, signal?: AbortSignal) =>
+  api.get<OpsSeries>('/api/stats/series', { metrics: metrics.join(','), ...range }, signal)
+
 export const listTokens = (signal?: AbortSignal) => api.get<{ items: ApiToken[] }>('/api/tokens', {}, signal)
 export const createToken = (name: string, scopes: string[]) =>
   api.post<CreatedToken>('/api/tokens', { name, scopes })

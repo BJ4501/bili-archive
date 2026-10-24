@@ -69,6 +69,12 @@ export interface StatSnapshot {
   captured_at: string
 }
 
+export interface StatSeries {
+  aid: string
+  bvid: string
+  items: StatSnapshot[]
+}
+
 export interface Revision {
   id: number
   title: string | null
