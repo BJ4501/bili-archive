@@ -49,3 +49,9 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "ASYNC"]
+# Public modules, classes and functions of the core layers must be documented; methods,
+# magic methods and __init__ are not required yet.
+extend-select = ["D100", "D101", "D103", "D104"]
+
+[tool.ruff.lint.per-file-ignores]
+"!src/bili_archive/{db,jobs}/**" = ["D1"]
