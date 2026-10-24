@@ -30,7 +30,7 @@ test('stats page shows storage and queue, and mocked alarms', async ({ page, see
   await routeApi(page, 'GET', (u) => u.pathname === '/api/stats', (route) =>
     json(route, {
       ...real,
-      storage: { ...real.storage, disk: { total: 1000 * GB, free: 40 * GB, low: true } },
+      storage: { ...real.storage, disk: { total: 1000 * GB, free: 40 * GB, low: true, min_free_ratio: 0.05, min_free_bytes: 20 * GB } },
       endpoints: {
         '/x/v3/fav/resource/list': { total: 20, ok: 10, api_error: 0, http_error: 6, risk: 4, success_rate: 0.5, last_code: -412, last_at: 1 },
         '/x/web-interface/view': { total: 10, ok: 10, api_error: 0, http_error: 0, risk: 0, success_rate: 1, last_code: 0, last_at: 1 },
@@ -39,7 +39,9 @@ test('stats page shows storage and queue, and mocked alarms', async ({ page, see
     }),
   )
   await page.getByRole('button', { name: '刷新' }).click()
-  await expect(page.getByRole('alert').filter({ hasText: '磁盘剩余空间不足' })).toContainText('P1 视频下载已暂停')
+  const disk = page.getByRole('alert').filter({ hasText: '磁盘剩余空间不足' })
+  await expect(disk).toContainText('低于 5% 或 20GB')
+  await expect(disk).toContainText('P1 视频下载已暂停')
   await expect(page.getByRole('alert').filter({ hasText: 'API 熔断' })).toContainText('已熔断（http 412）')
   await expect(page.getByTestId('circuit-state')).toHaveText('已熔断')
   const endpoints = page.getByRole('table', { name: '接口成功率' })

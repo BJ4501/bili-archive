@@ -146,6 +146,8 @@ export interface DiskStat {
   total: number | null
   free: number | null
   low: boolean
+  min_free_ratio: number
+  min_free_bytes: number
 }
 
 export interface AlertItem {

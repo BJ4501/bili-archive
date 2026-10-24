@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { canCancel, canRetry, diskLow, formatRate, localToIso, rateClass, unexcludedMessage } from './admin'
+import { canCancel, canRetry, diskThresholdText, formatRate, localToIso, rateClass, unexcludedMessage } from './admin'
 
 const GB = 1024 ** 3
 
-describe('diskLow', () => {
-  it('follows the backend flag and the <10% / <50 GB thresholds', () => {
-    expect(diskLow({ total: 1000 * GB, free: 500 * GB, low: false })).toBe(false)
-    expect(diskLow({ total: 1000 * GB, free: 500 * GB, low: true })).toBe(true)
-    expect(diskLow({ total: 1000 * GB, free: 90 * GB, low: false })).toBe(true)
-    expect(diskLow({ total: 200 * GB, free: 40 * GB, low: false })).toBe(true)
-    expect(diskLow({ total: null, free: null, low: false })).toBe(false)
+describe('diskThresholdText', () => {
+  it('describes the thresholds the server applied', () => {
+    const disk = { total: 1000 * GB, free: 40 * GB, low: true, min_free_ratio: 0.1, min_free_bytes: 50 * GB }
+    expect(diskThresholdText(disk)).toBe('低于 10% 或 50GB')
+    expect(diskThresholdText({ ...disk, min_free_ratio: 0.2, min_free_bytes: 0 })).toBe('低于 20% 或 0')
   })
 })
 

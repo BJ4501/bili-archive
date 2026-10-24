@@ -1,4 +1,5 @@
 import type { DiskStat, JobStatus, Unexcluded } from '../api/admin'
+import { formatRatio, formatSize } from './settingsForm'
 
 export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   queued: '排队中',
@@ -26,14 +27,8 @@ export const jobStatusLabel = (s: string): string => JOB_STATUS_LABELS[s as JobS
 export const canRetry = (s: JobStatus): boolean => s === 'failed' || s === 'cancelled'
 export const canCancel = (s: JobStatus): boolean => s === 'queued' || s === 'running'
 
-export const DISK_MIN_FREE_RATIO = 0.1
-export const DISK_MIN_FREE_BYTES = 50 * 1024 ** 3
-
-export function diskLow(disk: DiskStat): boolean {
-  if (disk.low) return true
-  if (disk.total === null || disk.free === null || disk.total <= 0) return false
-  return disk.free / disk.total < DISK_MIN_FREE_RATIO || disk.free < DISK_MIN_FREE_BYTES
-}
+export const diskThresholdText = (disk: DiskStat): string =>
+  `低于 ${formatRatio(disk.min_free_ratio)} 或 ${formatSize(disk.min_free_bytes)}`
 
 export function formatRate(rate: number | null | undefined): string {
   if (rate === null || rate === undefined || !Number.isFinite(rate)) return '—'

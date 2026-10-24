@@ -3,14 +3,14 @@ import { computed } from 'vue'
 import { getStats } from '../../api/admin'
 import StatusMessage from '../../components/StatusMessage.vue'
 import OpsCharts from '../../components/admin/OpsCharts.vue'
-import { CIRCUIT_LABELS, JOB_STATUSES, diskLow, formatRate, jobStatusLabel, priorityLabel, rateClass } from '../../lib/admin'
+import { CIRCUIT_LABELS, JOB_STATUSES, diskThresholdText, formatRate, jobStatusLabel, priorityLabel, rateClass } from '../../lib/admin'
 import { formatBytes, formatCount, formatDateTime } from '../../lib/format'
 import { archiveLabel, remoteLabel } from '../../lib/labels'
 import { useResource } from '../../lib/resource'
 
 const { data, error, loading, reload } = useResource((signal) => getStats(signal))
 
-const low = computed(() => (data.value ? diskLow(data.value.storage.disk) : false))
+const low = computed(() => data.value?.storage.disk.low ?? false)
 const endpoints = computed(() => Object.entries(data.value?.endpoints ?? {}))
 const queue = computed(() => Object.entries(data.value?.queue.by_priority ?? {}))
 const counts = computed(() => {
@@ -36,7 +36,7 @@ const counts = computed(() => {
     <template v-if="data">
       <p v-if="low" class="invalid-banner" role="alert">
         磁盘剩余空间不足（剩余 {{ formatBytes(data.storage.disk.free) }} / 共
-        {{ formatBytes(data.storage.disk.total) }}，低于 10% 或 50 GB），P1 视频下载已暂停
+        {{ formatBytes(data.storage.disk.total) }}，{{ diskThresholdText(data.storage.disk) }}），P1 视频下载已暂停
       </p>
       <p v-if="data.circuit.state !== 'closed'" class="invalid-banner" role="alert">
         API 熔断：{{ CIRCUIT_LABELS[data.circuit.state] }}{{ data.circuit.reason ? `（${data.circuit.reason}）` : '' }}，
