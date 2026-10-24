@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..archive.exclusions import not_excluded
+from ..comments.service import FullCursor
 from ..db import Database
 from ..db.enums import Priority, RemoteStatus, ResourceType
 from ..db.models import FavoriteFolder, FavoriteItem, Video
@@ -17,19 +18,13 @@ from .types import JobRequest, JobType, JobView
 
 
 def full_comment_request(
-    aid: int,
-    bvid: str,
-    *,
-    sort_key: int = 0,
-    offset: str | None = None,
-    pages: int = 0,
-    part: int = 1,
+    aid: int, bvid: str, *, sort_key: int = 0, cursor: FullCursor | None = None
 ) -> JobRequest:
-    """The cursor is carried by continuations only, so a trigger merged into a queued
-    continuation keeps it."""
+    """The cursor (phase, TIME offset, frozen nested roots and index) is carried by
+    continuations only, so a trigger merged into a queued continuation keeps it."""
     payload: dict[str, object] = {"aid": aid, "bvid": bvid}
-    if offset is not None:
-        payload |= {"offset": offset, "pages": pages, "part": part}
+    if cursor is not None:
+        payload |= cursor.payload()
     return JobRequest(JobType.COMMENT_FULL, str(aid), Priority.BACKFILL, payload, sort_key=sort_key)
 
 

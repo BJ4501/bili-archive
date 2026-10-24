@@ -14,7 +14,7 @@ from bili_archive.bili.errors import NotLoggedInError
 from bili_archive.bili.reply import MAIN_URL, REPLY_URL, reply_page
 from bili_archive.comments import service as comment_service
 from bili_archive.comments.query import CommentSort, list_comments
-from bili_archive.comments.service import CommentFlag, CommentService
+from bili_archive.comments.service import CommentFlag, CommentService, FullCursor, FullPhase
 from bili_archive.config import Settings
 from bili_archive.danmaku.service import Budget
 from bili_archive.db import Database
@@ -41,18 +41,32 @@ def reply(rpid: int, like: int, *, mid: int | None = None, **changes: Any) -> di
     return item
 
 
+def sub_reply(root: int, n: int) -> dict[str, Any]:
+    item = copy.deepcopy(RECORDED_NESTED["data"]["replies"][0])
+    rpid = root * 1000 + n
+    item.update(rpid=rpid, rpid_str=str(rpid), root=root, parent=root, ctime=rpid, oid=AID)
+    item["content"] = item["content"] | {"message": f"sub {root}/{n}"}
+    return item
+
+
 class ReplyServer:
-    """Hot-mode cursor pagination: offset tokens "p2", "p3", ...; is_end on the last page."""
+    """Hot-mode cursor pagination: offset tokens "p2", "p3", ...; is_end on the last page.
+    Roots have `rcounts[rpid]` (default 0) sub-replies, served by reply/reply."""
 
     def __init__(self, total_pages: int = 12) -> None:
         self.total_pages = total_pages
         self.calls: list[dict[str, str]] = []
+        self.nested_calls: list[dict[str, str]] = []
         self.top: list[dict[str, Any]] = []
+        self.rcounts: dict[int, int] = {}
 
     def page(self, number: int) -> dict[str, Any]:
         data = copy.deepcopy(RECORDED["data"])
         first = (number - 1) * PER_PAGE
-        data["replies"] = [reply(10_000 + first + i, 5000 - first - i) for i in range(PER_PAGE)]
+        data["replies"] = [
+            reply(rpid, 15_000 - rpid, rcount=self.rcounts.get(rpid, 0), count=0)
+            for rpid in range(10_000 + first, 10_000 + first + PER_PAGE)
+        ]
         data["top_replies"] = self.top if number == 1 else []
         end = number >= self.total_pages
         data["cursor"] |= {
@@ -73,8 +87,22 @@ class ReplyServer:
     def respond(self, request: httpx.Request) -> httpx.Response:
         return self.handle(request)
 
+    def nested(self, request: httpx.Request) -> httpx.Response:
+        params = dict(request.url.params)
+        self.nested_calls.append(params)
+        root, ps = int(params["root"]), int(params["ps"])
+        count = self.rcounts.get(root, 0)
+        data = copy.deepcopy(RECORDED_NESTED["data"])
+        data["page"] = {"count": count, "num": int(params["pn"]), "size": ps}
+        data["replies"] = [sub_reply(root, n) for n in range(min(ps, count))]
+        return httpx.Response(200, json=envelope(data))
+
+    def respond_nested(self, request: httpx.Request) -> httpx.Response:
+        return self.nested(request)
+
     def install(self, mock: respx.MockRouter) -> "ReplyServer":
         mock.get(MAIN_URL, name="reply").mock(side_effect=lambda r: self.respond(r))
+        mock.get(REPLY_URL, name="reply_reply").mock(side_effect=lambda r: self.respond_nested(r))
         return self
 
 
@@ -295,18 +323,20 @@ async def test_full_slices_resume_from_offset(
     budget = Budget(requests=5)
     svc = service(db, client, storage, clock)
     first = await svc.fetch_full(AID, budget=budget)
-    assert first is not None and not first.finished and first.next_offset == "p6"
+    assert first is not None and not first.finished
+    assert first.next == FullCursor(offset="p6", pages_done=5, part=2)
     assert first.pages_done == 5 and first.new == 100
     async with db.read() as session:
         assert (await session.get_one(Video, AID)).comment_full_fetched_at is None
 
     replies.calls.clear()
     clock.advance(timedelta(seconds=1))
-    second = await svc.fetch_full(AID, offset="p6", pages_done=5, part=2, budget=budget)
-    assert second is not None and second.next_offset == "p11" and second.pages_done == 10
+    second = await svc.fetch_full(AID, first.next, budget=budget)
+    assert second is not None and second.next is not None and second.pages_done == 10
+    assert second.next.offset == "p11"
     assert offsets(replies.calls) == ["p6", "p7", "p8", "p9", "p10"]
     clock.advance(timedelta(seconds=1))
-    third = await svc.fetch_full(AID, offset="p11", pages_done=10, part=3, budget=budget)
+    third = await svc.fetch_full(AID, second.next, budget=budget)
     assert third is not None and third.finished and third.pages == 2
 
     assert [(s["part"], s["offset"], len(s["pages"])) for s in snapshots(storage)] == [
@@ -330,7 +360,8 @@ async def test_full_time_budget(
 
     monkeypatch.setattr(replies, "respond", slow)
     report = await service(db, client, storage, clock).fetch_full(AID)
-    assert report is not None and report.pages == 3 and report.next_offset == "p4"
+    assert report is not None and report.pages == 3 and report.next is not None
+    assert report.next.offset == "p4"
 
 
 @pytest.mark.usefixtures("video")
@@ -344,7 +375,7 @@ async def test_full_capped_at_total_pages(
 ) -> None:
     monkeypatch.setattr(comment_service, "FULL_MAX_PAGES", 7)
     report = await service(db, client, storage, clock).fetch_full(
-        AID, offset="p5", pages_done=4, part=2
+        AID, FullCursor(offset="p5", pages_done=4, part=2)
     )
     assert report is not None and report.capped and report.finished and report.pages == 3
     assert snapshots(storage)[0]["partial"] is True
@@ -376,3 +407,141 @@ async def test_full_needs_login(
         row = await session.get_one(Video, AID)
     assert row.comment_fetched_at is None and row.comment_full_fetched_at is None
     assert await comments(db) == {}
+
+
+def nested_roots_of(storage: Storage) -> list[int]:
+    return [n["root"] for s in snapshots(storage) for n in s["nested"]]
+
+
+@pytest.mark.usefixtures("video")
+async def test_full_expands_most_replied_roots(
+    db: Database,
+    client: BiliClient,
+    storage: Storage,
+    clock: FakeClock,
+    replies: ReplyServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(comment_service, "FULL_NESTED_ROOTS", 3)
+    replies.rcounts = {10_005: 4, 10_100: 30, 10_200: 12, 10_201: 1, 10_230: 2}
+    report = await service(db, client, storage, clock).fetch_full(AID)
+
+    assert report is not None and report.finished
+    assert (report.nested_pages, report.nested_done, report.nested_total) == (3, 3, 3)
+    assert [c["root"] for c in replies.nested_calls] == ["10100", "10200", "10005"]
+    assert {(c["pn"], c["ps"]) for c in replies.nested_calls} == {("1", "10")}
+    assert report.seen == report.new == 240 + 10 + 10 + 4
+    stored = await comments(db)
+    subs = [c for c in stored.values() if c.root]
+    assert len(subs) == 24 and {c.root for c in subs} == {10_100, 10_200, 10_005}
+    assert all(c.parent == c.root and c.oid == AID for c in subs)
+    (snapshot,) = snapshots(storage)
+    assert len(snapshot["pages"]) == 12 and nested_roots_of(storage) == [10_100, 10_200, 10_005]
+    async with db.read() as session:
+        assert (await session.get_one(Video, AID)).comment_full_fetched_at == clock.now()
+
+
+@pytest.mark.usefixtures("video")
+async def test_full_nested_resumes_frozen_roots_after_budget(
+    db: Database, client: BiliClient, storage: Storage, clock: FakeClock, replies: ReplyServer
+) -> None:
+    replies.total_pages = 2
+    replies.rcounts = {10_000 + n: 60 - n for n in range(40)}
+    budget = Budget(requests=20)
+    svc = service(db, client, storage, clock)
+    first = await svc.fetch_full(AID, budget=budget)
+    assert first is not None and first.next is not None
+    assert first.next.phase is FullPhase.NESTED and first.next.nested_index == 18
+    assert first.next.nested_roots == tuple(10_000 + n for n in range(40))
+    assert (first.pages, first.nested_pages, first.next.part) == (2, 18, 2)
+
+    async with db.write() as session:
+        row = await session.get_one(Comment, 10_039)
+        row.reply_count = 999
+    clock.advance(timedelta(seconds=1))
+    second = await svc.fetch_full(AID, first.next, budget=Budget(requests=22))
+    assert second is not None and second.finished and second.pages == 0
+    assert (second.nested_pages, second.nested_done, second.nested_total) == (22, 40, 40)
+    assert [int(c["root"]) for c in replies.nested_calls] == [10_000 + n for n in range(40)]
+    assert len(replies.calls) == 2
+    second_snapshot = snapshots(storage)[1]
+    assert second_snapshot["pages"] == [] and second_snapshot["phase"] == "nested"
+    assert len([c for c in (await comments(db)).values() if c.root]) == 400
+    async with db.read() as session:
+        row = await session.get_one(Video, AID)
+    assert row.comment_full_fetched_at == clock.now() and row.comment_total == 40
+
+
+@pytest.mark.usefixtures("video")
+async def test_full_capped_still_expands_nested(
+    db: Database,
+    client: BiliClient,
+    storage: Storage,
+    clock: FakeClock,
+    replies: ReplyServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(comment_service, "FULL_MAX_PAGES", 3)
+    replies.rcounts = {10_001: 5, 10_050: 3, 10_100: 9}
+    svc = service(db, client, storage, clock)
+    first = await svc.fetch_full(AID, budget=Budget(requests=4))
+    assert first is not None and first.capped and first.next is not None
+    assert first.next.nested_roots == (10_001, 10_050) and first.next.nested_index == 1
+    async with db.read() as session:
+        row = await session.get_one(Video, AID)
+    assert row.comment_full_fetched_at is None and row.comment_full_capped
+    assert row.comment_partial is True
+
+    clock.advance(timedelta(seconds=1))
+    await svc.fetch(AID)
+    clock.advance(timedelta(seconds=1))
+    second = await svc.fetch_full(AID, first.next, budget=Budget(requests=4))
+    assert second is not None and second.finished and not second.capped
+    assert [s["partial"] for s in snapshots(storage)] == [True, False, True]
+    async with db.read() as session:
+        row = await session.get_one(Video, AID)
+    assert row.comment_full_fetched_at == clock.now() and row.comment_full_capped is True
+
+
+@pytest.mark.usefixtures("video")
+async def test_full_logged_out_in_nested(
+    db: Database,
+    client: BiliClient,
+    storage: Storage,
+    clock: FakeClock,
+    replies: ReplyServer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    replies.total_pages = 1
+    replies.rcounts = {10_000: 3, 10_001: 2, 10_002: 1}
+    logged_out = 0
+
+    async def on_logged_out() -> bool:
+        nonlocal logged_out
+        logged_out += 1
+        return False
+
+    def flaky(request: httpx.Request) -> httpx.Response:
+        if request.url.params["root"] == "10001":
+            return httpx.Response(200, json={"code": -101, "message": "账号未登录"})
+        return replies.nested(request)
+
+    monkeypatch.setattr(replies, "respond_nested", flaky)
+    svc = service(db, client, storage, clock)
+    svc.on_logged_out = on_logged_out
+    first = await svc.fetch_full(AID)
+    assert first is not None and first.next is not None and logged_out == 1
+    assert first.next.phase is FullPhase.NESTED and first.next.nested_index == 1
+    assert nested_roots_of(storage) == [10_000]
+    async with db.read() as session:
+        assert (await session.get_one(Video, AID)).comment_full_fetched_at is None
+
+    clock.advance(timedelta(seconds=1))
+    with pytest.raises(NotLoggedInError):
+        await svc.fetch_full(AID, first.next)
+    assert logged_out == 2 and len(snapshots(storage)) == 1
+
+    monkeypatch.setattr(replies, "respond_nested", replies.nested)
+    clock.advance(timedelta(seconds=1))
+    last = await svc.fetch_full(AID, first.next)
+    assert last is not None and last.finished and last.nested_done == 3

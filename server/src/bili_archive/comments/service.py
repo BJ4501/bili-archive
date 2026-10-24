@@ -1,16 +1,17 @@
 """Top-level comment snapshots (F-CM-1~3): hot replies via the WBI cursor up to a limit, upsert
 by rpid, page-level responses archived append-only. Without login only the first page is kept
-and the snapshot is marked partial. Full mode (F-CM-2, P4) walks TIME order to the end in
-budgeted slices, each archived as its own snapshot part."""
+and the snapshot is marked partial. Full mode (F-CM-2, P4) walks TIME order to the end, then
+expands the sub-replies of the most replied roots, in budgeted slices, each archived as its own
+snapshot part."""
 
 from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Iterable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
-from enum import IntFlag
+from enum import IntFlag, StrEnum
 from typing import Any
 
 from sqlalchemy import select
@@ -20,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..archive.storage import Storage, zstd_compress
 from ..bili.client import BiliClient
 from ..bili.errors import NotLoggedInError
-from ..bili.reply import TYPE_VIDEO, ReplyMode, main_page, next_offset
+from ..bili.reply import TYPE_VIDEO, ReplyMode, main_page, next_offset, reply_page
 from ..danmaku.service import Budget
 from ..db import Database
 from ..db.enums import Priority
@@ -32,6 +33,8 @@ log = logging.getLogger(__name__)
 DEFAULT_LIMIT = 200
 MAX_PAGES = 50
 FULL_MAX_PAGES = 2000
+FULL_NESTED_ROOTS = 50
+FULL_NESTED_PS = 10
 FULL_SLICE = Budget()
 NESTED_KEY = "replies"
 
@@ -56,30 +59,99 @@ class CommentReport:
         return f"{self.new}/{self.seen} new over {self.pages} pages ({state}, total {self.total})"
 
 
+class FullPhase(StrEnum):
+    MAIN = "main"
+    NESTED = "nested"
+
+
+@dataclass(frozen=True)
+class FullCursor:
+    """Where a full-mode walk resumes: the TIME offset, then the frozen list of roots whose
+    sub-replies are expanded and the index of the next one."""
+
+    phase: FullPhase = FullPhase.MAIN
+    offset: str = ""
+    pages_done: int = 0
+    part: int = 1
+    nested_roots: tuple[int, ...] = ()
+    nested_index: int = 0
+
+    @property
+    def fresh(self) -> bool:
+        return self.phase is FullPhase.MAIN and not self.offset and not self.pages_done
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> FullCursor:
+        return cls(
+            phase=FullPhase(payload.get("phase") or FullPhase.MAIN),
+            offset=str(payload.get("offset") or ""),
+            pages_done=int(payload.get("pages") or 0),
+            part=int(payload.get("part") or 1),
+            nested_roots=tuple(int(r) for r in payload.get("nested_roots") or ()),
+            nested_index=int(payload.get("nested_index") or 0),
+        )
+
+    def payload(self) -> dict[str, object]:
+        return {
+            "phase": self.phase.value,
+            "offset": self.offset,
+            "pages": self.pages_done,
+            "part": self.part,
+            "nested_roots": list(self.nested_roots),
+            "nested_index": self.nested_index,
+        }
+
+
+FULL_START = FullCursor()
+
+
 @dataclass
 class FullCommentReport:
-    """One slice of a full-mode walk; `next_offset` is None once the walk is over."""
+    """One slice of a full-mode walk; `next` is None once the walk is over."""
 
     aid: int
     part: int
     pages: int = 0
     pages_done: int = 0
+    nested_pages: int = 0
     seen: int = 0
     new: int = 0
     total: int | None = None
-    next_offset: str | None = None
+    next: FullCursor | None = None
     capped: bool = False
+    nested_done: int = 0
+    nested_total: int = 0
 
     @property
     def finished(self) -> bool:
-        return self.next_offset is None
+        return self.next is None
 
     def summary(self) -> str:
-        state = "capped" if self.capped else "done" if self.finished else "to be continued"
+        state = "done" if self.finished else "to be continued"
+        capped = ", main capped" if self.capped else ""
         return (
             f"part {self.part}: {self.new}/{self.seen} new over {self.pages} pages "
-            f"({self.pages_done} total, {state})"
+            f"({self.pages_done} total{capped}), nested {self.nested_done}/{self.nested_total} "
+            f"roots ({state})"
         )
+
+
+@dataclass
+class _Slice:
+    budget: Budget
+    clock: Clock
+    requests: int = 0
+    deadline: datetime = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.deadline = self.clock.now() + self.budget.duration
+
+    def spend(self) -> None:
+        self.requests += 1
+
+    @property
+    def spent(self) -> bool:
+        return self.requests >= self.budget.requests or self.clock.now() >= self.deadline
 
 
 def reply_flags(reply: dict[str, Any], top: bool = False) -> CommentFlag:
@@ -242,15 +314,14 @@ class CommentService:
     async def fetch_full(
         self,
         aid: int,
+        cursor: FullCursor = FULL_START,
         *,
-        offset: str = "",
-        pages_done: int = 0,
-        part: int = 1,
         priority: int = Priority.BACKFILL,
         budget: Budget = FULL_SLICE,
     ) -> FullCommentReport | None:
-        """F-CM-2 full mode: one budgeted slice of the TIME walk from `offset`. Needs a login;
-        logged out nothing of the slice is kept."""
+        """F-CM-2 full mode: one budgeted slice from `cursor`: the TIME walk, then (once it is
+        over or capped) page 1 of the sub-replies of the most replied roots. Needs a login;
+        logged out at the start of a slice nothing of it is kept."""
         if not self.logged_in():
             raise NotLoggedInError("comment_full", -101, "full comment mode needs a login")
         async with self.db.read() as session:
@@ -258,32 +329,40 @@ class CommentService:
         if video is None:
             return None
         fetched_at = self.clock.now()
+        meter = _Slice(budget, self.clock)
+        report = FullCommentReport(aid, cursor.part, pages_done=cursor.pages_done)
+        capped = not cursor.fresh and bool(video.comment_full_capped)
+        pages: list[dict[str, Any]] = []
+        nested: list[dict[str, Any]] = []
+        start = cursor
         try:
-            pages, following, capped = await self._time_pages(
-                aid, offset, pages_done, priority, budget
-            )
-        except NotLoggedInError:
-            if self.on_logged_out:
-                await self.on_logged_out()
-            raise
-        report = FullCommentReport(
-            aid,
-            part,
-            pages=len(pages),
-            pages_done=pages_done + len(pages),
-            total=snapshot_total(pages),
-            next_offset=following,
-            capped=capped,
-        )
-        if capped:
-            log.warning("full comments av%d capped at %d pages", aid, FULL_MAX_PAGES)
-        await self._archive_full(video.bvid, aid, fetched_at, pages, offset, report)
+            if cursor.phase is FullPhase.MAIN:
+                pages, cursor = await self._main_slice(aid, cursor, priority, meter, report)
+                capped = capped or report.capped
+            if cursor.phase is FullPhase.NESTED:
+                cursor = await self._nested_slice(aid, cursor, priority, meter, nested, pages)
+        finally:
+            if pages or nested:
+                await self._archive_full(
+                    video.bvid, aid, fetched_at, start, pages, nested, capped, report.part
+                )
+        report.nested_pages = len(nested)
+        report.nested_done = cursor.nested_index
+        report.nested_total = len(cursor.nested_roots)
+        done = cursor.phase is FullPhase.NESTED and cursor.nested_index >= len(cursor.nested_roots)
+        report.next = None if done else replace(cursor, part=cursor.part + 1)
+        main_stored = start.phase is FullPhase.MAIN and cursor.phase is FullPhase.NESTED
         async with self.db.write() as session:
-            items = collect_replies(pages, None)
-            report.seen, report.new = await upsert_comments(session, items, self.clock.now())
+            items = collect_replies([n["page"] for n in nested], None)
+            if not main_stored:
+                items = collect_replies(pages, None) + items
+            seen, new = await upsert_comments(session, items, self.clock.now())
+            report.seen += seen
+            report.new += new
             row = await session.get(Video, aid)
             if row is not None:
                 row.comment_fetched_at = fetched_at
+                row.comment_full_capped = capped
                 row.comment_partial = capped
                 if report.total is not None:
                     row.comment_total = report.total
@@ -291,13 +370,76 @@ class CommentService:
                     row.comment_full_fetched_at = fetched_at
         return report
 
+    async def _main_slice(
+        self,
+        aid: int,
+        cursor: FullCursor,
+        priority: int,
+        meter: _Slice,
+        report: FullCommentReport,
+    ) -> tuple[list[dict[str, Any]], FullCursor]:
+        """TIME pages from the cursor; at the end the walk moves on to its nested phase with
+        the roots frozen from what is stored by then."""
+        try:
+            pages, following, capped = await self._time_pages(
+                aid, cursor.offset, cursor.pages_done, priority, meter
+            )
+        except NotLoggedInError:
+            if self.on_logged_out:
+                await self.on_logged_out()
+            raise
+        report.pages = len(pages)
+        report.pages_done = cursor.pages_done + len(pages)
+        report.total = snapshot_total(pages)
+        report.capped = capped
+        if capped:
+            log.warning("full comments av%d capped at %d pages", aid, FULL_MAX_PAGES)
+        if following is not None:
+            return pages, replace(cursor, offset=following, pages_done=report.pages_done)
+        async with self.db.write() as session:
+            items = collect_replies(pages, None)
+            report.seen, report.new = await upsert_comments(session, items, self.clock.now())
+            roots = await nested_roots(session, aid)
+        return pages, FullCursor(
+            FullPhase.NESTED, "", report.pages_done, cursor.part, tuple(roots), 0
+        )
+
+    async def _nested_slice(
+        self,
+        aid: int,
+        cursor: FullCursor,
+        priority: int,
+        meter: _Slice,
+        nested: list[dict[str, Any]],
+        pages: list[dict[str, Any]],
+    ) -> FullCursor:
+        """Page 1 of each remaining root, appended to `nested` as fetched. Logged out midway
+        the slice stops there unless it has nothing to keep."""
+        index = cursor.nested_index
+        while index < len(cursor.nested_roots) and not meter.spent:
+            root = cursor.nested_roots[index]
+            meter.spend()
+            try:
+                data = await reply_page(
+                    self.client, aid, root, pn=1, ps=FULL_NESTED_PS, priority=priority
+                )
+            except NotLoggedInError:
+                if self.on_logged_out:
+                    await self.on_logged_out()
+                if not pages and not nested:
+                    raise
+                break
+            nested.append({"root": root, "page": data})
+            index += 1
+        return replace(cursor, nested_index=index)
+
     async def _time_pages(
-        self, aid: int, offset: str, pages_done: int, priority: int, budget: Budget
+        self, aid: int, offset: str, pages_done: int, priority: int, meter: _Slice
     ) -> tuple[list[dict[str, Any]], str | None, bool]:
         """(pages, offset to continue from or None, capped by FULL_MAX_PAGES)."""
         pages: list[dict[str, Any]] = []
-        deadline = self.clock.now() + budget.duration
         while True:
+            meter.spend()
             data = await main_page(self.client, aid, offset, ReplyMode.TIME, priority)
             pages.append(data)
             following = next_offset(data)
@@ -305,7 +447,7 @@ class CommentService:
                 return pages, None, False
             if pages_done + len(pages) >= FULL_MAX_PAGES:
                 return pages, None, True
-            if len(pages) >= budget.requests or self.clock.now() >= deadline:
+            if meter.spent:
                 return pages, following, False
             offset = following
 
@@ -361,10 +503,13 @@ class CommentService:
         bvid: str,
         aid: int,
         fetched_at: datetime,
+        cursor: FullCursor,
         pages: list[dict[str, Any]],
-        offset: str,
-        report: FullCommentReport,
+        nested: list[dict[str, Any]],
+        capped: bool,
+        part: int,
     ) -> None:
+        """Sub-reply pages go under `nested`, apart from the TIME `pages`."""
         snapshot = {
             "fetched_at": fetched_at.isoformat(),
             "type": TYPE_VIDEO,
@@ -372,13 +517,31 @@ class CommentService:
             "mode": int(ReplyMode.TIME),
             "limit": None,
             "logged_in": True,
-            "partial": report.capped,
-            "part": report.part,
-            "offset": offset,
+            "partial": capped,
+            "part": part,
+            "phase": cursor.phase.value,
+            "offset": cursor.offset,
             "pages": pages,
+            "nested": nested,
         }
         body = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")).encode()
         await self.storage.append_zst(self.storage.comments_path(bvid, fetched_at), body)
+
+
+async def nested_roots(session: AsyncSession, aid: int) -> list[int]:
+    """Stored roots of the video with replies, most replied first (F-CM-2)."""
+    query = (
+        select(Comment.rpid)
+        .where(
+            Comment.type == TYPE_VIDEO,
+            Comment.oid == aid,
+            Comment.root == 0,
+            Comment.reply_count > 0,
+        )
+        .order_by(Comment.reply_count.desc(), Comment.rpid.desc())
+        .limit(FULL_NESTED_ROOTS)
+    )
+    return list(await session.scalars(query))
 
 
 def snapshot_total(pages: list[dict[str, Any]]) -> int | None:

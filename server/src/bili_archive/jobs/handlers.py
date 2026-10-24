@@ -14,7 +14,7 @@ from ..archive.metadata import MetadataService, MetaResult
 from ..archive.storage import Storage
 from ..bili.bvid import av2bv
 from ..bili.errors import NotLoggedInError
-from ..comments.service import CommentService
+from ..comments.service import CommentService, FullCursor
 from ..danmaku.service import Budget, DanmakuService
 from ..db.enums import Priority, RefreshTarget, RemoteStatus
 from ..db.models import MediaTrack, Page, Video
@@ -286,18 +286,14 @@ async def comment(ctx: JobContext) -> JobResult:
 
 
 async def comment_full(ctx: JobContext) -> JobResult:
-    """F-CM-2 P4 full mode: one `Budget` slice of the TIME walk per run; continues as a new
-    job under the same dedup key with the cursor in the payload."""
+    """F-CM-2 P4 full mode: one `Budget` slice of the walk (TIME pages, then nested replies)
+    per run; continues as a new job under the same dedup key with the cursor in the payload."""
     aid, bvid = _video_ref(ctx)
     if not ctx.services.accounts.logged_in:
         raise NotLoggedInError("comment_full", -101, "full comment mode needs a login")
-    payload = ctx.job.payload
-    part = int(payload.get("part") or 1)
     report = await comment_service(ctx).fetch_full(
         aid,
-        offset=str(payload.get("offset") or ""),
-        pages_done=int(payload.get("pages") or 0),
-        part=part,
+        FullCursor.from_payload(ctx.job.payload),
         priority=ctx.job.priority,
         budget=FULL_COMMENT_BUDGET,
     )
@@ -305,16 +301,9 @@ async def comment_full(ctx: JobContext) -> JobResult:
         log.info("full comments %s skipped: unknown video", bvid)
         return JobResult()
     log.info("full comments %s: %s", bvid, report.summary())
-    if report.next_offset is None:
+    if report.next is None:
         return JobResult()
-    follow_up = full_comment_request(
-        aid,
-        bvid,
-        sort_key=ctx.job.sort_key,
-        offset=report.next_offset,
-        pages=report.pages_done,
-        part=part + 1,
-    )
+    follow_up = full_comment_request(aid, bvid, sort_key=ctx.job.sort_key, cursor=report.next)
     return JobResult([follow_up])
 
 

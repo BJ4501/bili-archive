@@ -8,7 +8,8 @@ import respx
 from sqlalchemy import select
 
 from bili_archive.bili import BiliClient
-from bili_archive.bili.reply import MAIN_URL
+from bili_archive.bili.reply import MAIN_URL, REPLY_URL
+from bili_archive.comments.service import FullCursor, FullPhase
 from bili_archive.config import Settings
 from bili_archive.danmaku.service import Budget
 from bili_archive.db import Database
@@ -112,7 +113,16 @@ async def test_job_continues_under_same_key(
     assert first.status is JobStatus.SUCCEEDED and second.status is JobStatus.QUEUED
     assert second.dedup_key == first.dedup_key == f"comment_full:{AID}"
     assert second.priority == Priority.BACKFILL and second.sort_key == -7
-    assert second.payload_json == {"aid": AID, "bvid": BVID, "offset": "p6", "pages": 5, "part": 2}
+    assert second.payload_json == {
+        "aid": AID,
+        "bvid": BVID,
+        "phase": "main",
+        "offset": "p6",
+        "pages": 5,
+        "part": 2,
+        "nested_roots": [],
+        "nested_index": 0,
+    }
     assert await full_fetched_at(db) is None
 
     await env.queue.enqueue(full_comment_request(AID, BVID))
@@ -145,14 +155,63 @@ async def test_job_logged_out_by_api_keeps_cursor(
     bili_mock.get(MAIN_URL).mock(
         return_value=httpx.Response(200, json={"code": -101, "message": "账号未登录"})
     )
-    await env.queue.enqueue(full_comment_request(AID, BVID, offset="p9", pages=8, part=2))
+    cursor = FullCursor(offset="p9", pages_done=8, part=2)
+    await env.queue.enqueue(full_comment_request(AID, BVID, cursor=cursor))
     await env.run()
     (job,) = await env.jobs()
     assert job.status is JobStatus.QUEUED and job.attempts == 0
-    assert job.payload_json["offset"] == "p9" and env.accounts.checks == 1
+    assert FullCursor.from_payload(job.payload_json) == cursor and env.accounts.checks == 1
     async with db.read() as session:
         row = await session.get_one(Video, AID)
     assert row.comment_fetched_at is None and row.comment_full_fetched_at is None
+
+
+@pytest.mark.usefixtures("video")
+async def test_job_nested_cursor_survives_merge_and_logout(
+    db: Database, env: JobEnv, replies: ReplyServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(handlers, "FULL_COMMENT_BUDGET", Budget(requests=5))
+    replies.total_pages = 2
+    replies.rcounts = {10_000 + n: 10 + n for n in range(6)}
+    await env.queue.enqueue(full_comment_request(AID, BVID))
+    await env.run()
+    queued = (await env.jobs())[1]
+    cursor = FullCursor.from_payload(queued.payload_json)
+    assert cursor.phase is FullPhase.NESTED and cursor.nested_index == 3
+    assert cursor.nested_roots == tuple(10_000 + n for n in reversed(range(6)))
+
+    await env.queue.enqueue(full_comment_request(AID, BVID, sort_key=-9))
+    jobs = await env.jobs()
+    assert len(jobs) == 2 and FullCursor.from_payload(jobs[1].payload_json) == cursor
+
+    replies.rcounts[10_002] = 0
+    env.accounts.logged_in = False
+    env.clock.advance(timedelta(seconds=1))
+    await env.run()
+    job = (await env.jobs())[1]
+    assert job.status is JobStatus.QUEUED and job.attempts == 0
+    assert FullCursor.from_payload(job.payload_json) == cursor and await full_fetched_at(db) is None
+
+    env.accounts.logged_in = True
+    env.clock.advance(LOGIN_RETRY)
+    await env.run()
+    assert [int(c["root"]) for c in replies.nested_calls] == [10_005 - n for n in range(6)]
+    assert len(replies.calls) == 2 and await full_fetched_at(db) == env.clock.now()
+
+
+@pytest.mark.usefixtures("video")
+async def test_job_nested_logged_out_by_api_defers(
+    db: Database, env: JobEnv, replies: ReplyServer, bili_mock: respx.MockRouter
+) -> None:
+    bili_mock.get(REPLY_URL).mock(
+        return_value=httpx.Response(200, json={"code": -101, "message": "账号未登录"})
+    )
+    cursor = FullCursor(FullPhase.NESTED, "", 12, 4, (10_001, 10_002), 1)
+    await env.queue.enqueue(full_comment_request(AID, BVID, cursor=cursor))
+    await env.run()
+    (job,) = await env.jobs()
+    assert job.status is JobStatus.QUEUED and job.attempts == 0 and env.accounts.checks == 1
+    assert FullCursor.from_payload(job.payload_json) == cursor and replies.calls == []
 
 
 # --- triggers --------------------------------------------------------------------
