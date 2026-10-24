@@ -308,31 +308,52 @@ select:focus {
 
 .admin {
   display: grid;
-  grid-template-columns: 160px 1fr;
-  gap: 1.5rem;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
 }
 
 .admin-nav {
+  position: sticky;
+  top: calc(56px + var(--space-6));
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 2px;
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
 
 .admin-nav a {
-  padding: 0.35rem 0.75rem;
-  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
   color: var(--muted);
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.admin-nav a:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+  text-decoration: none;
 }
 
 .admin-nav a.active {
-  background: var(--surface);
+  background: var(--accent-soft);
   color: var(--accent);
+  font-weight: 500;
 }
 
 .kv {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 0.35rem 1.5rem;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+}
+
+.kv dd {
+  font-variant-numeric: tabular-nums;
 }
 
 .kv dt {
@@ -932,6 +953,7 @@ input[type='radio'] {
   }
 
   .admin-nav {
+    position: static;
     flex-direction: row;
     flex-wrap: wrap;
   }
@@ -1278,7 +1300,7 @@ input[type='range']:focus-visible {
 .admin-page {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-4);
   min-width: 0;
 }
 
@@ -1288,13 +1310,17 @@ input[type='range']:focus-visible {
 }
 
 .admin-page > h2 {
-  margin: 0.5rem 0 0;
+  margin: var(--space-2) 0 0;
+}
+
+.admin-page .filters {
+  margin-bottom: 0;
 }
 
 .admin-head {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: var(--space-4);
   flex-wrap: wrap;
 }
 
@@ -1302,16 +1328,30 @@ input[type='range']:focus-visible {
   margin-right: auto;
 }
 
+.ops-charts .admin-head {
+  align-items: flex-end;
+  margin-bottom: var(--space-3);
+}
+
+.ops-charts .admin-head h2 {
+  margin: 0 auto 6px 0;
+}
+
 .admin-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 1rem;
+  gap: var(--space-4);
+}
+
+.admin-grid > .panel > h2,
+.form-grid > h2 {
+  margin: 0 0 var(--space-3);
 }
 
 .form-grid {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: var(--space-3);
 }
 
 .form-grid h2 {
@@ -1322,17 +1362,17 @@ input[type='range']:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 0.6rem 0.9rem;
+  gap: var(--space-3) var(--space-4);
 }
 
 .inline-form .check {
-  padding-bottom: 0.5rem;
+  padding-bottom: var(--space-2);
 }
 
 textarea {
-  padding: 0.45rem 0.6rem;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   background: var(--surface);
   color: var(--text);
   font: inherit;
@@ -1346,32 +1386,61 @@ textarea {
 
 .data-table {
   width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
 }
 
 .data-table th,
 .data-table td {
   text-align: left;
-  padding: 0.4rem 0.6rem;
+  padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border);
-  vertical-align: top;
+  vertical-align: middle;
+}
+
+.data-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.data-table tbody tr:hover {
+  background: var(--surface-hover);
 }
 
 .data-table thead th {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+  background: var(--surface-hover);
   color: var(--muted);
+  font-size: var(--font-size-sm);
   font-weight: normal;
+  white-space: nowrap;
 }
 
 .data-table tbody th {
   font-weight: normal;
 }
 
+.data-table .cell-title {
+  min-width: 9em;
+}
+
+.data-table td.nowrap {
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table button:not(.primary, .link-button) {
+  padding: 3px var(--space-3);
+  font-size: var(--font-size-sm);
+}
+
 .data-table button + button {
-  margin-left: 0.4rem;
+  margin-left: var(--space-2);
 }
 
 .cell-title,
@@ -1390,7 +1459,7 @@ textarea {
 }
 
 .small {
-  font-size: 0.82rem;
+  font-size: var(--font-size-sm);
 }
 
 .warn-text {
@@ -1414,37 +1483,56 @@ textarea {
 }
 
 .log-extra {
-  margin: 0.25rem 0 0;
-  font-size: 0.8rem;
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-sm);
   color: var(--muted);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .qr {
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
 }
 
 .qr img {
   display: block;
   background: #fff;
-  padding: 8px;
-  border-radius: var(--radius);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
 }
 
 .settings-form {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-4);
 }
 
+.settings-form fieldset {
+  margin: 0;
+}
+
+/* Floated legend sits inside the card like a heading instead of cutting the border. */
 .settings-form fieldset legend {
-  padding: 0 0.3rem;
-  font-weight: 600;
+  float: left;
+  width: 100%;
+  padding: 0 0 var(--space-3);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--font-size-h2);
+  font-weight: 500;
+}
+
+.settings-form fieldset legend + * {
+  clear: both;
 }
 
 .setting-row {
-  margin-bottom: 0.75rem;
+  margin-bottom: var(--space-4);
+}
+
+.setting-row:last-child {
+  margin-bottom: 0;
 }
 
 .setting-row .field input,
@@ -1453,13 +1541,21 @@ textarea {
 }
 
 .setting-row p {
-  margin: 0.2rem 0 0;
+  margin: var(--space-1) 0 0;
+}
+
+.setting-row p.muted {
+  color: var(--weak);
+}
+
+.setting-row .badge {
+  margin-left: var(--space-2);
 }
 
 .form-actions {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: var(--space-4);
 }
 
 .plain-fieldset {
@@ -1468,23 +1564,25 @@ textarea {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: var(--space-1);
 }
 
 .plain-fieldset legend {
   color: var(--muted);
-  font-size: 0.85rem;
-  margin-bottom: 0.2rem;
+  font-size: var(--font-size-sm);
+  margin-bottom: var(--space-1);
 }
 
 .token-once {
-  padding: 0.75rem;
-  border: 1px solid var(--ok);
-  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid transparent;
+  border-left: 3px solid var(--ok);
+  border-radius: var(--radius-control);
+  background: var(--ok-soft);
 }
 
 .token-once p {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-2);
 }
 
 .token-once input {
@@ -1496,12 +1594,14 @@ textarea {
 .queue-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: var(--space-2);
 }
 
 .queue-chips .chip {
-  padding-right: 0.6rem;
-  font-size: 0.85rem;
+  padding-right: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .search-types {
