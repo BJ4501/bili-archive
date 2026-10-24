@@ -152,3 +152,22 @@ def test_core_packages_only_import_allowed_layers() -> None:
         if graph[node] - allowed
     }
     assert not bad, f"core packages import outside their allowlist: {bad}"
+
+
+def test_layer_tables_name_real_nodes() -> None:
+    # A renamed or removed package would otherwise make the rules above pass vacuously.
+    nodes = _nodes() - EXCLUDED
+    named = DOMAIN | UPPER | ONLY.keys() | set().union(*ONLY.values())
+    assert named <= nodes, f"layer tables name unknown nodes: {sorted(named - nodes)}"
+
+
+def test_targets_include_function_local_imports() -> None:
+    source = (
+        "def f():\n"
+        "    from bili_archive.runtime import worker\n"
+        "    import bili_archive.usecases.rebuild\n"
+        "    from ... import services\n"
+    )
+    path = ROOT / "jobs" / "sub" / "mod.py"
+    found = {parts[1] for parts in _targets(path, ast.parse(source))}
+    assert found == {"runtime", "usecases", "services"}
