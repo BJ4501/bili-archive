@@ -99,6 +99,14 @@ class JobQueue:
         exclude_priorities: Collection[int] = (),
         exclude_types: Collection[str] = (),
     ) -> list[JobView]:
+        """Lease up to `limit` due queued jobs to `owner`, ordered by priority, sort key, run
+        time and id; each claimed job becomes running and spends one attempt.
+
+        Exclusivity invariant: the SELECT of candidates and the UPDATE to running happen in
+        the same `Database.write` transaction. Its `BEGIN IMMEDIATE` serialises all writers,
+        so two concurrent claims can never lease the same job. There is no separate lock or
+        compare-and-set on the row; do not split the select into a `Database.read` session.
+        """
         if limit <= 0:
             return []
         now = self.clock.now()

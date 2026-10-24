@@ -1,3 +1,9 @@
+"""SQLite engines (WAL, busy timeout, explicit BEGIN) and the `Database` read/write session pair.
+
+All application writes go through `Database.write`, which opens its transaction with
+`BEGIN IMMEDIATE`; see `Database` for the concurrency invariants this provides.
+"""
+
 from __future__ import annotations
 
 import json
@@ -55,6 +61,24 @@ def create_sync_engine(path: Path, *, foreign_keys: bool = True) -> Engine:
 
 
 class Database:
+    """Async SQLite handle with separate read and write session factories (PRD §4: one
+    process, API, scheduler and worker share one event loop).
+
+    Invariants:
+
+    - Single writer. SQLite admits one writer at a time; `write` sessions begin with
+      `BEGIN IMMEDIATE`, so the write lock is taken at the start of the transaction rather
+      than on first write. Every `write` transaction is therefore serialised against every
+      other one (waiters block up to `BUSY_TIMEOUT_MS`), and a SELECT issued inside `write`
+      sees a state no concurrent writer can change before the transaction commits.
+    - `read` sessions use the default `BEGIN DEFERRED` and never block writers under WAL;
+      a read-then-write done across `read` and `write` is *not* atomic.
+    - Code that relies on read-modify-write exclusivity (notably `JobQueue.claim` and the
+      dedup fast path in `JobQueue.enqueue_in`) must do both steps in one `write` session.
+      Switching such code to `read`, to another dialect without an equivalent lock, or to
+      several writer processes silently breaks that exclusivity.
+    """
+
     def __init__(self, path: Path) -> None:
         self.path = path
         self.engine: AsyncEngine = create_async_engine(
@@ -67,11 +91,15 @@ class Database:
 
     @asynccontextmanager
     async def read(self) -> AsyncIterator[AsyncSession]:
+        """Session for queries; autobegins a deferred transaction and takes no write lock."""
         async with self._read() as session:
             yield session
 
     @asynccontextmanager
     async def write(self) -> AsyncIterator[AsyncSession]:
+        """Session inside a `BEGIN IMMEDIATE` transaction, committed on normal exit and rolled
+        back on error. Holds the global write lock for its whole lifetime, so every other
+        writer waits while it is open."""
         async with self._write() as session, session.begin():
             yield session
 
