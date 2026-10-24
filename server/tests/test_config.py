@@ -24,6 +24,7 @@ def test_defaults_match_prd(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.webhook_url == ""
     assert s.port == 8686
     assert s.compat_dm_seg_limit == 3000
+    assert s.history_danmaku_enabled is True
     assert str(s.db_path) == "/config/app.db"
 
 

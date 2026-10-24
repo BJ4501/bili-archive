@@ -149,6 +149,7 @@ class RuntimeSettings(BaseModel):
     codec_preference: CodecPreference = ["avc", "hevc", "av1"]
     hdr: bool = False
     extra_audio: bool = False
+    history_danmaku_enabled: bool = True
 
     @field_validator("poll_interval")
     @classmethod
@@ -194,6 +195,7 @@ class Settings(BaseSettings):
     codec_preference: CodecPreference = ["avc", "hevc", "av1"]
     hdr: bool = False
     extra_audio: bool = False
+    history_danmaku_enabled: bool = True
 
     cors_origins: CorsOrigins = DEFAULT_CORS_ORIGINS
     compat_dm_seg_limit: int = Field(default=3000, ge=1)

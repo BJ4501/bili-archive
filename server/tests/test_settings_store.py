@@ -21,6 +21,12 @@ async def test_db_overrides_env(db: Database, settings: Settings) -> None:
     assert runtime.download_interval == settings.download_interval
 
 
+async def test_history_danmaku_can_be_disabled(db: Database, settings: Settings) -> None:
+    assert (await effective_runtime(db, settings)).history_danmaku_enabled is True
+    await update_overrides(db, settings, {"history_danmaku_enabled": False})
+    assert (await effective_runtime(db, settings)).history_danmaku_enabled is False
+
+
 async def test_override_removal_restores_env(db: Database, settings: Settings) -> None:
     await update_overrides(db, settings, {"rate_limit_rps": 2})
     await update_overrides(db, settings, {"rate_limit_rps": None})
