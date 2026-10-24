@@ -22,6 +22,7 @@ from ..jobs.clock import Clock
 from ..jobs.ordering import SUSPECT, newest_first, rescue_key
 from ..jobs.queue import JobQueue
 from ..jobs.types import JobRequest, JobType
+from .exclusions import excluded_aids
 from .status import suspect
 
 log = logging.getLogger(__name__)
@@ -96,6 +97,7 @@ class SyncReport:
     removed: list[int] = field(default_factory=list)
     moved: list[int] = field(default_factory=list)
     invalid: list[int] = field(default_factory=list)
+    excluded: list[int] = field(default_factory=list)
     other_types: int = 0
     jobs: int = 0
 
@@ -205,6 +207,7 @@ class FolderSync:
                 select(FavoriteItem).where(FavoriteItem.media_id == media_id)
             )
         }
+        excluded = await excluded_aids(session)
         for key, media in scan.medias.items():
             row = rows.get(key)
             fresh = row is None or row.unfavorited_at is not None
@@ -226,6 +229,9 @@ class FolderSync:
                 continue
             if fresh:
                 (report.added if row is None else report.readded).append(media.resource_id)
+            if media.resource_id in excluded:
+                report.excluded.append(media.resource_id)
+                continue
             await self._track_video(session, media, fresh, report)
         if listing is not None:
             await self._mark_removed(session, media_id, rows, listing, now, report)
