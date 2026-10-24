@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ADMIN_SECTIONS } from '../router'
+import { ADMIN_SECTIONS } from '../lib/adminSections'
 </script>
 
 <template>
