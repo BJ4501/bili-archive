@@ -323,6 +323,18 @@ class OpsMetricSnapshot(Base):
     payload_json: Mapped[dict[str, Any]] = mapped_column()
 
 
+class SyncExclusion(Base):
+    """F-FAV-7: manually deleted videos skipped by every sync; title is a snapshot."""
+
+    __tablename__ = "sync_exclusion"
+
+    aid: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    bvid: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str | None] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(String(16), default="manual", server_default="manual")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class ApiToken(Base):
     __tablename__ = "api_token"
 
