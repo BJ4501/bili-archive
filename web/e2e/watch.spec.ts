@@ -60,7 +60,7 @@ test('delete asks for confirmation and removes the record and files', async ({ p
   const dialog = page.getByRole('dialog', { name: '删除归档' })
   await page.getByRole('button', { name: '删除…' }).click()
   await expect(dialog).toBeVisible()
-  await expect(dialog).toContainText('仍在收藏夹中的视频会在下次对账时重新入库')
+  await expect(dialog).toContainText('视频会进入「不再同步」列表')
   await dialog.getByRole('button', { name: '取消' }).click()
   await expect(dialog).toBeHidden()
   expect((await page.request.get(`/api/videos/${bvid}`)).status()).toBe(200)

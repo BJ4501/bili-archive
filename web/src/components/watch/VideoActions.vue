@@ -65,8 +65,11 @@ const confirmDelete = () =>
       <form method="dialog" @submit.prevent="confirmDelete">
         <h2 id="delete-title">删除归档</h2>
         <p class="title-line">{{ video.title || video.bvid }}</p>
-        <p class="muted">将删除该视频的元数据、弹幕、评论记录并取消其待执行任务。</p>
-        <p class="notice">仍在收藏夹中的视频会在下次对账时重新入库。</p>
+        <p class="muted">将删除该视频的元数据、弹幕、评论记录并取消其待执行任务，本地文件默认保留。</p>
+        <p class="notice">
+          视频会进入「不再同步」列表：收藏夹同步、自动下载与刷新都会跳过它，即使仍在收藏夹中也不会重新入库；
+          可在管理页「不再同步」中移出。这与「远端已失效」不同，后者不会停止同步。
+        </p>
         <label class="check">
           <input v-model="withFiles" type="checkbox" name="files" />
           同时删除已下载的文件
