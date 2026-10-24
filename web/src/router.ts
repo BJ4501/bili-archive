@@ -19,6 +19,7 @@ const routes: RouteRecordRaw[] = [
     component: () => import('./views/WatchView.vue'),
     props: true,
   },
+  { path: '/search', name: 'search', component: () => import('./views/SearchView.vue') },
   {
     path: '/admin',
     component: () => import('./views/AdminLayout.vue'),

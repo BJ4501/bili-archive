@@ -1034,3 +1034,38 @@ textarea {
   padding-right: 0.6rem;
   font-size: 0.85rem;
 }
+
+.search-types {
+  margin: 0 0 0.75rem;
+}
+
+.search-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.search-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.hit-content {
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hit-content mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.hit-meta {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
