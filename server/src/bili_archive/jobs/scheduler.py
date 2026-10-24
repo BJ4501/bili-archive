@@ -58,6 +58,10 @@ async def video_heat(session: AsyncSession, aids: Sequence[int]) -> dict[int, Vi
 
 
 class JobScheduler:
+    """Job-orchestration loop owned by `JobSystem`: each `tick` enqueues due folder polls
+    and refresh-schedule jobs, then runs the `Periodic` maintenance tasks. Distinct from
+    the composition-root `Scheduler` Protocol, which is the whole background lifecycle."""
+
     def __init__(
         self,
         db: Database,

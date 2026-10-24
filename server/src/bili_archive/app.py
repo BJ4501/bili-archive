@@ -59,10 +59,23 @@ def create_app(
     bili_transport: httpx.AsyncBaseTransport | None = None,
     webhook_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
+    """Build the FastAPI app (composition root).
+
+    Stateless pieces (settings, credential cipher, admin auth, URL signer, CORS, routers
+    and the optional web bundle) are attached immediately. Everything that touches the
+    database or the network is created in `lifespan`. `scheduler_factory` selects the
+    background work (`NullScheduler` by default); the transports let tests mock bilibili
+    and webhook HTTP.
+    """
     settings = settings or get_settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        """Startup: dirs, file logging, migrations (backing up first), `Database`, effective
+        runtime settings, `BiliClient`, accounts, admin bootstrap, `Alerter`, then
+        `AppServices` and the scheduler, published on `app.state`. `app.state.jobs` is the
+        scheduler's queue when it has one, else a standalone `JobQueue` on the same
+        database. Shutdown stops the scheduler first, then closes resources it used."""
         _prepare_dirs(settings)
         log_handler = install_file_logging(settings.log_dir)
         await asyncio.to_thread(migrate, settings.db_path, settings.backup_dir)

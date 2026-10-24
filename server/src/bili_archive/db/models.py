@@ -1,3 +1,10 @@
+"""SQLAlchemy ORM models for the archive index (PRD §3.1).
+
+`Base.metadata` uses `NAMING_CONVENTION` so constraint names stay stable for Alembic. The
+FTS5 virtual tables are not modelled here; see `include_name`. The job queue's dedup
+invariant lives on `Job`.
+"""
+
 from __future__ import annotations
 
 from datetime import datetime

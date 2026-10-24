@@ -1,3 +1,6 @@
+"""Persisted enums. String enums are stored by value with a CHECK constraint (`str_enum`);
+`Priority` and `ResourceType` (bilibili favourite resource type) are plain integer columns."""
+
 from enum import IntEnum, StrEnum
 
 
@@ -60,6 +63,18 @@ ACTIVE_JOB_STATUSES = (JobStatus.QUEUED, JobStatus.RUNNING)
 
 
 class Priority(IntEnum):
+    """Job priority (F-JOB-1); lower runs first. Stored in `Job.priority` and ordered by
+    `JobQueue.claim`; the API rate limiter (F-JOB-4) serves waiters and applies quotas per
+    priority; the worker runs `DOWNLOAD` in its own lane, and only that lane is paused by the
+    login, disk and quiet-hours gates (F-JOB-3, F-DL-3, F-WEB-6).
+
+    - `RESCUE`: metadata, cover, danmaku and comment snapshots, folder sync (F-JOB-2).
+    - `DOWNLOAD`: video download.
+    - `FIRST_FETCH`: first complete danmaku / comment fetch.
+    - `REFRESH`: periodic refresh.
+    - `BACKFILL`: history danmaku and full comments (F-DM-1, F-CM-2).
+    """
+
     RESCUE = 0
     DOWNLOAD = 1
     FIRST_FETCH = 2

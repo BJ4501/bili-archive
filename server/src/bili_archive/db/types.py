@@ -1,3 +1,5 @@
+"""Column types shared by the ORM models: UTC datetimes and value-stored string enums."""
+
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -8,6 +10,9 @@ from sqlalchemy.engine import Dialect
 
 
 class UTCDateTime(TypeDecorator[datetime]):
+    """Stores aware datetimes as naive UTC and returns them as aware UTC; rejects naive
+    input so local time never reaches the database."""
+
     impl = DateTime
     cache_ok = True
 
@@ -27,6 +32,7 @@ def utcnow() -> datetime:
 
 
 def str_enum(enum_cls: type[StrEnum], name: str) -> Enum:
+    """Non-native enum column stored by member value, with a named CHECK constraint."""
     return Enum(
         enum_cls,
         name=name,
