@@ -270,6 +270,16 @@ class RefreshSchedule(Base):
 
 
 class Job(Base):
+    """Row of the DB-backed job queue (F-JOB-6) managed by `JobQueue`.
+
+    Dedup invariant: the partial unique index `uq_job_active_dedup_key` allows at most one
+    row per `dedup_key` whose status is in `ACTIVE_JOB_STATUSES`. It is the final guarantee
+    that a target has a single active job; the lookups in `JobQueue.enqueue_in` and
+    `JobQueue.retry` are only the fast path that merges into or reports the existing job.
+    Any writer that bypasses them gets an integrity error instead of a duplicate.
+    Finished rows (succeeded, failed, cancelled) are outside the index and may repeat.
+    """
+
     __tablename__ = "job"
     __table_args__ = (
         CheckConstraint("priority BETWEEN 0 AND 4", name="priority_range"),

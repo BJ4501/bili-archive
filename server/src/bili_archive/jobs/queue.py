@@ -62,6 +62,9 @@ class JobQueue:
             return await self.enqueue_in(session, request)
 
     async def enqueue_in(self, session: AsyncSession, request: JobRequest) -> tuple[JobView, bool]:
+        """`enqueue` inside the caller's `Database.write` session. The active-job lookup is
+        the dedup fast path; the partial unique index on `Job` is what finally enforces one
+        active job per dedup key."""
         now = self.clock.now()
         run_at = request.run_at or now
         existing = await _active(session, request.key)
