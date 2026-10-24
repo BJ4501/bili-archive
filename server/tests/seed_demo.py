@@ -561,6 +561,7 @@ class Seeder:
             assert video is not None
             video.comment_total = len(specs) + 10
             video.comment_partial = False
+            video.comment_full_capped = True
             video.comment_fetched_at = NOW - timedelta(hours=3)
         await self._comment_snapshot(len(specs) + 10, NOW - timedelta(hours=3))
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avatarInitial, commentSegments } from './comments'
+import { avatarInitial, commentCoverage, commentSegments } from './comments'
 
 describe('commentSegments', () => {
   it('splits known emotes out as text segments', () => {
@@ -21,5 +21,14 @@ describe('commentSegments', () => {
   it('uses the first character for avatar placeholders', () => {
     expect(avatarInitial(' 路人甲')).toBe('路')
     expect(avatarInitial('')).toBe('?')
+  })
+})
+
+describe('commentCoverage', () => {
+  it('keeps the logged-out gap apart from the full walk page cap', () => {
+    expect(commentCoverage({ partial: false, full_capped: false })).toEqual([])
+    expect(commentCoverage({ partial: true, full_capped: false })).toEqual(['不完整'])
+    expect(commentCoverage({ partial: false, full_capped: true })).toEqual(['全量未翻完（达页上限）'])
+    expect(commentCoverage({ partial: true, full_capped: true })).toEqual(['不完整', '全量未翻完（达页上限）'])
   })
 })

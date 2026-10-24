@@ -2,7 +2,7 @@
 import { ref, shallowRef, watch } from 'vue'
 import { listComments } from '../../api/player'
 import type { CommentItem, CommentPage, CommentSort } from '../../api/types'
-import { avatarInitial, commentSegments } from '../../lib/comments'
+import { avatarInitial, commentCoverage, commentSegments } from '../../lib/comments'
 import { formatCount, formatDateTime, formatUnixTime } from '../../lib/format'
 import { describeError } from '../../lib/resource'
 import StatusMessage from '../StatusMessage.vue'
@@ -46,7 +46,7 @@ watch([() => props.bvid, sort], () => load(true), { immediate: true })
     <header class="comments-head">
       <h2 id="comments-title">评论</h2>
       <span v-if="meta" class="muted">
-        已归档 {{ meta.stored }} / 共 {{ formatCount(meta.total) }}<template v-if="meta.partial">（不完整）</template>
+        已归档 {{ meta.stored }} / 共 {{ formatCount(meta.total) }}<template v-for="note in commentCoverage(meta)" :key="note">（{{ note }}）</template>
         · 抓取于 {{ formatDateTime(meta.fetched_at) }}
       </span>
       <div class="sort-buttons" role="group" aria-label="评论排序">
