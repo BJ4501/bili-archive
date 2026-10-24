@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes, formatCount, formatDate, formatDateTime, formatDuration } from './format'
+import { formatBytes, formatCount, formatDate, formatDateTime, formatDuration, formatUnixTime } from './format'
 import { archiveLabel, codecLabel, qualityLabel, remoteLabel } from './labels'
 
 describe('formatBytes', () => {
@@ -35,6 +35,8 @@ describe('formatDate / formatDateTime', () => {
     const iso = new Date(2026, 0, 5, 8, 7).toISOString()
     expect(formatDate(iso)).toBe('2026-01-05')
     expect(formatDateTime(iso)).toBe('2026-01-05 08:07')
+    expect(formatUnixTime(Date.parse(iso) / 1000)).toBe('2026-01-05 08:07')
+    expect(formatUnixTime(null)).toBe('—')
   })
 
   it.each([null, undefined, '', 'not a date'])('%j -> —', (input) => {

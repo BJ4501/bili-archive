@@ -3,7 +3,7 @@ import { ref, shallowRef, watch } from 'vue'
 import { listComments } from '../../api/player'
 import type { CommentItem, CommentPage, CommentSort } from '../../api/types'
 import { avatarInitial, commentSegments } from '../../lib/comments'
-import { formatCount, formatDateTime } from '../../lib/format'
+import { formatCount, formatDateTime, formatUnixTime } from '../../lib/format'
 import { describeError } from '../../lib/resource'
 import StatusMessage from '../StatusMessage.vue'
 
@@ -37,9 +37,6 @@ async function load(reset: boolean): Promise<void> {
     if (controller === current) loading.value = false
   }
 }
-
-const unixTime = (seconds: number | null): string =>
-  seconds === null ? '—' : formatDateTime(new Date(seconds * 1000).toISOString())
 
 watch([() => props.bvid, sort], () => load(true), { immediate: true })
 </script>
@@ -84,7 +81,7 @@ watch([() => props.bvid, sort], () => load(true), { immediate: true })
             <span v-for="(_, i) in c.pictures" :key="i">[图片]</span>
           </p>
           <div class="muted comment-foot">
-            {{ unixTime(c.ctime) }} · 赞 {{ formatCount(c.like) }}<template v-if="c.reply_count">
+            {{ formatUnixTime(c.ctime) }} · 赞 {{ formatCount(c.like) }}<template v-if="c.reply_count">
               · 回复 {{ c.reply_count }}</template
             >
           </div>

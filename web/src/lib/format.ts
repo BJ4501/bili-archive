@@ -38,6 +38,9 @@ export function formatDateTime(value: string | null | undefined): string {
   return date ? `${formatDate(value)} ${pad(date.getHours())}:${pad(date.getMinutes())}` : '—'
 }
 
+export const formatUnixTime = (seconds: number | null): string =>
+  seconds === null ? '—' : formatDateTime(new Date(seconds * 1000).toISOString())
+
 export function formatCount(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—'
   const short = (n: number, unit: string): string => `${Number(n.toFixed(1))}${unit}`
