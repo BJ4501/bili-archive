@@ -5,6 +5,8 @@ import respx
 from sqlalchemy import select
 
 from bili_archive.archive.folders import FolderSync
+from bili_archive.archive.rebuild import rebuild_index
+from bili_archive.archive.storage import Storage
 from bili_archive.bili import BiliClient
 from bili_archive.bili.bvid import av2bv
 from bili_archive.db import Database
@@ -23,6 +25,9 @@ from .fav_fixtures import BASE_FAV, FolderServer, media
 from .job_fakes import FakeClock
 from .test_comment_full import FakeAccounts, seed_folders
 from .test_danmaku_history import seed_sweep
+from .test_rebuild import AID as REBUILD_AID
+from .test_rebuild import BVID as REBUILD_BVID
+from .test_rebuild import write_video
 
 FOLDER = 1001
 
@@ -115,3 +120,14 @@ async def test_video_jobs_of_excluded_aid_are_noops(db: Database, clock: FakeClo
     for job_type in set(registry.types) - {JobType.FOLDER_SYNC}:
         ctx = JobContext(video_job(job_type, 7, clock), clock, services, beat)
         assert await registry.get(job_type).handler(ctx) == JobResult(), job_type
+
+
+async def test_rebuild_skips_excluded_dirs(db: Database, settings: Settings) -> None:
+    await write_video(Storage(settings.data_dir))
+    await exclude(db, REBUILD_AID)
+
+    report = await rebuild_index(db, settings.data_dir)
+
+    assert report.videos == 0 and report.excluded == [REBUILD_BVID] and not report.errors
+    async with db.read() as session:
+        assert await session.get(Video, REBUILD_AID) is None

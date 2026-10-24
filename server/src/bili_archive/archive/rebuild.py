@@ -33,6 +33,7 @@ from ..db.models import (
 )
 from ..download.streams import DashTrack
 from ..jobs.policy import base_time, refresh_interval
+from .exclusions import is_excluded
 from .metadata import SOURCE_FAV_LIST, SOURCE_VIEW, Snapshot, cover_url, stat_row
 from .storage import Storage, zstd_decompress
 
@@ -66,6 +67,7 @@ class RebuildReport:
     comment_files: int = 0
     comments_new: int = 0
     avatars: int = 0
+    excluded: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
@@ -172,6 +174,10 @@ class IndexRebuilder:
     async def video(self, files: VideoFiles, report: RebuildReport) -> None:
         aid = files.aid()
         async with self.db.write() as session:
+            if await is_excluded(session, aid):
+                log.info("rebuild of %s skipped: in sync exclusion list", files.bvid)
+                report.excluded.append(files.bvid)
+                return
             video = await session.get(Video, aid)
             if video is None:
                 video = Video(
