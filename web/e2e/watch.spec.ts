@@ -57,7 +57,9 @@ test('history backfill and full comment walk answer from the server', async ({ p
   await page.getByRole('button', { name: '全量评论' }).click()
   await expect(page.getByRole('status').filter({ hasText: '全量评论' })).toHaveText(/^(已加入全量评论队列|全量评论任务已在队列中)（任务 #\d+）$/)
   await page.getByRole('button', { name: '回填历史弹幕' }).click()
-  await expect(page.getByRole('status').or(page.getByRole('alert')).filter({ hasText: /历史/ })).toBeVisible()
+  await expect(
+    page.getByRole('status').filter({ hasText: '历史弹幕回填' }).or(page.getByRole('alert').filter({ hasText: /history/ })),
+  ).toBeVisible()
 })
 
 test('delete asks for confirmation and removes the record and files', async ({ page, seed }) => {
