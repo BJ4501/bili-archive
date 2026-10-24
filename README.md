@@ -44,6 +44,8 @@ scripts/build-multiarch.sh 1.0.0 --push    # amd64 + arm64，需要 docker build
 
 分层、循环依赖与注释的审查见 [docs/ARCHITECTURE-REVIEW.md](docs/ARCHITECTURE-REVIEW.md)；据此完成的重构、新分层图和环检测方法见 [docs/ARCHITECTURE-REFACTOR.md](docs/ARCHITECTURE-REFACTOR.md)。
 
+Web 界面的视觉方向、色板 token、前后截图和遗留问题见 [docs/UI-POLISH.md](docs/UI-POLISH.md)。
+
 ## 油猴脚本
 
 装好 Tampermonkey（Chrome 需在扩展详情里打开“允许用户脚本”）后访问 `http://<NAS 地址>:8686/userscript/bili-archive.user.js` 安装，在 NAS 后台“脚本 Token”创建 `us:read` Token，再在脚本菜单“设置”里填 NAS 地址和 Token。B 站视频页上已归档的视频会改用 NAS 的视频、弹幕、评论和字幕。真机验收步骤见 [docs/M2-ACCEPTANCE.md](docs/M2-ACCEPTANCE.md)。
