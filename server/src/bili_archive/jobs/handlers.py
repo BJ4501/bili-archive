@@ -20,6 +20,7 @@ from ..db.models import MediaTrack, Page, Video
 from ..download.fetcher import RangeFetcher
 from ..download.service import DownloadService
 from ..settings_store import effective_runtime
+from .full_comments import full_comment_request
 from .history import history_request, pending_history
 from .queue import JobQueue
 from .registry import JobContext, JobRegistry, JobResult, JobSpec
@@ -30,6 +31,7 @@ log = logging.getLogger(__name__)
 
 SNAPSHOT_TYPES = (JobType.DANMAKU, JobType.COMMENT)
 HISTORY_BUDGET = Budget()
+FULL_COMMENT_BUDGET = Budget()
 
 
 def download_after_rescue(ctx: JobContext) -> JobRequest | None:
@@ -252,12 +254,10 @@ async def danmaku_history(ctx: JobContext) -> JobResult:
     return JobResult([history_request(aid, bvid, sort_key=ctx.job.sort_key, until=until)])
 
 
-async def comment(ctx: JobContext) -> None:
-    """F-CM-1~3: top-level hot comment snapshot; partial without login."""
-    aid, bvid = _video_ref(ctx)
+def comment_service(ctx: JobContext) -> CommentService:
     services = ctx.services
     accounts = services.accounts
-    service = CommentService(
+    return CommentService(
         services.db,
         services.client,
         Storage(services.settings.data_dir),
@@ -265,13 +265,51 @@ async def comment(ctx: JobContext) -> None:
         logged_in=lambda: accounts.logged_in,
         on_logged_out=accounts.check_login,
     )
+
+
+async def comment(ctx: JobContext) -> None:
+    """F-CM-1~3: top-level hot comment snapshot; partial without login."""
+    aid, bvid = _video_ref(ctx)
     snapshot = bool(ctx.job.payload.get("snapshot"))
-    report = await service.fetch(aid, snapshot=snapshot, priority=ctx.job.priority)
+    report = await comment_service(ctx).fetch(aid, snapshot=snapshot, priority=ctx.job.priority)
     if report is None:
         log.info("comments %s skipped: unknown video", bvid)
         return
     log.info("comments %s: %s", bvid, report.summary())
     await _mark_refreshed(ctx, RefreshTarget.COMMENT, aid)
+
+
+async def comment_full(ctx: JobContext) -> JobResult:
+    """F-CM-2 P4 full mode: one `Budget` slice of the TIME walk per run; continues as a new
+    job under the same dedup key with the cursor in the payload."""
+    aid, bvid = _video_ref(ctx)
+    if not ctx.services.accounts.logged_in:
+        raise NotLoggedInError("comment_full", -101, "full comment mode needs a login")
+    payload = ctx.job.payload
+    part = int(payload.get("part") or 1)
+    report = await comment_service(ctx).fetch_full(
+        aid,
+        offset=str(payload.get("offset") or ""),
+        pages_done=int(payload.get("pages") or 0),
+        part=part,
+        priority=ctx.job.priority,
+        budget=FULL_COMMENT_BUDGET,
+    )
+    if report is None:
+        log.info("full comments %s skipped: unknown video", bvid)
+        return JobResult()
+    log.info("full comments %s: %s", bvid, report.summary())
+    if report.next_offset is None:
+        return JobResult()
+    follow_up = full_comment_request(
+        aid,
+        bvid,
+        sort_key=ctx.job.sort_key,
+        offset=report.next_offset,
+        pages=report.pages_done,
+        part=part + 1,
+    )
+    return JobResult([follow_up])
 
 
 def default_registry() -> JobRegistry:
@@ -285,5 +323,6 @@ def default_registry() -> JobRegistry:
             JobSpec(JobType.META_REFRESH, meta_refresh, Priority.REFRESH),
             JobSpec(JobType.QUALITY_PROBE, quality_probe, Priority.REFRESH),
             JobSpec(JobType.DANMAKU_HISTORY, danmaku_history, Priority.BACKFILL),
+            JobSpec(JobType.COMMENT_FULL, comment_full, Priority.BACKFILL),
         ]
     )
