@@ -1,21 +1,29 @@
 """Danmaku fetch (F-DM-1~3): seg.so segments with XML fallback, raw responses archived
-append-only, rows merged by dmid (new rows inserted, `last_seen_at` bumped, nothing deleted)."""
+append-only, rows merged by dmid (new rows inserted, `last_seen_at` bumped, nothing deleted).
+History backfill (F-DM-1, P4): month date index, then one history seg.so per day."""
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime, timedelta
+from typing import Any
 
 from google.protobuf.message import DecodeError
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..archive.storage import Storage
 from ..bili.client import BiliClient
-from ..bili.dm import fetch_segment, fetch_xml, segment_count
+from ..bili.dm import (
+    fetch_history_index,
+    fetch_history_seg,
+    fetch_segment,
+    fetch_xml,
+    segment_count,
+)
 from ..bili.errors import BiliApiError, TransportError
 from ..db import Database
 from ..db.enums import DanmakuSource, Priority
@@ -57,6 +65,63 @@ class PageTarget:
     aid: int
     cid: int
     duration: int | None
+
+
+@dataclass(frozen=True)
+class Budget:
+    """Per-run cap of a P4 job: at most `requests` API calls or `duration`, whichever first."""
+
+    requests: int = 60
+    duration: timedelta = timedelta(minutes=5)
+
+
+@dataclass
+class HistoryReport:
+    aid: int
+    requests: int = 0
+    days: int = 0
+    new: int = 0
+    finished: bool = True
+
+    def summary(self) -> str:
+        state = "done" if self.finished else "to be continued"
+        return f"{self.days} days, {self.new} new, {self.requests} requests, {state}"
+
+
+@dataclass(frozen=True)
+class HistoryTarget:
+    bvid: str
+    cid: int
+    start: date
+    backfilled_to: date | None
+
+
+class BudgetSpent(Exception):  # noqa: N818
+    pass
+
+
+class _Meter:
+    def __init__(self, budget: Budget, clock: Clock, report: HistoryReport) -> None:
+        self.budget = budget
+        self.clock = clock
+        self.report = report
+        self.deadline = clock.now() + budget.duration
+
+    def spend(self) -> None:
+        if self.report.requests >= self.budget.requests or self.clock.now() >= self.deadline:
+            raise BudgetSpent
+        self.report.requests += 1
+
+
+def _months(first: date, last: date) -> Iterable[date]:
+    month = first.replace(day=1)
+    while month <= last:
+        yield month
+        month = (month + timedelta(days=32)).replace(day=1)
+
+
+def _month_end(month: date) -> date:
+    return (month + timedelta(days=32)).replace(day=1) - timedelta(days=1)
 
 
 def _chunks[T](items: Sequence[T], size: int = BATCH) -> Iterable[Sequence[T]]:
@@ -153,3 +218,99 @@ class DanmakuService:
             self.storage.danmaku_xml_path(target.bvid, target.cid, fetched_at), content
         )
         return PageReport(target.cid, DanmakuSource.XML, segments=1), records
+
+    async def history_targets(
+        self, aid: int, cids: Sequence[int] | None = None
+    ) -> list[HistoryTarget]:
+        """Active pages not yet backfilled; the range starts at the pubdate month (else the
+        day the video was first seen)."""
+        async with self.db.read() as session:
+            video = await session.get(Video, aid)
+            if video is None:
+                return []
+            query = select(Page).where(
+                Page.aid == aid, Page.removed_at.is_(None), Page.history_done_at.is_(None)
+            )
+            if cids:
+                query = query.where(Page.cid.in_(cids))
+            pages = list(await session.scalars(query.order_by(Page.page_no)))
+        start = (video.pubdate or video.first_seen_at).astimezone(self.client.tz).date()
+        return [
+            HistoryTarget(
+                video.bvid,
+                p.cid,
+                start,
+                date.fromisoformat(p.history_backfill_to) if p.history_backfill_to else None,
+            )
+            for p in pages
+        ]
+
+    async def backfill_history(
+        self,
+        aid: int,
+        *,
+        until: date,
+        cids: Sequence[int] | None = None,
+        priority: int = Priority.BACKFILL,
+        budget: Budget = Budget(),  # noqa: B008
+    ) -> HistoryReport:
+        """History danmaku of [start month, `until`] per cid; progress is committed after
+        every day, so an unfinished run (budget spent) resumes where it stopped."""
+        report = HistoryReport(aid)
+        meter = _Meter(budget, self.clock, report)
+        try:
+            for target in await self.history_targets(aid, cids):
+                await self._backfill_page(target, until, priority, meter)
+        except BudgetSpent:
+            report.finished = False
+        return report
+
+    async def _backfill_page(
+        self, target: HistoryTarget, until: date, priority: int, meter: _Meter
+    ) -> None:
+        done = target.backfilled_to
+        first = target.start if done is None else max(target.start, done + timedelta(days=1))
+        if first > until:
+            await self._save_progress(target.cid, done or until, finished=True)
+            return
+        for month in _months(first, until):
+            meter.spend()
+            days = await fetch_history_index(
+                self.client, target.cid, month.strftime("%Y-%m"), priority
+            )
+            for day in sorted({date.fromisoformat(d) for d in days}):
+                if (done is None or day > done) and day <= until:
+                    await self._backfill_day(target, day, priority, meter)
+                    done = day
+            done = min(_month_end(month), until)
+            await self._save_progress(target.cid, done, finished=done >= until)
+
+    async def _backfill_day(
+        self, target: HistoryTarget, day: date, priority: int, meter: _Meter
+    ) -> None:
+        meter.spend()
+        fetched_at = self.clock.now()
+        content = await fetch_history_seg(self.client, target.cid, day.isoformat(), priority)
+        path = self.storage.danmaku_history_path(
+            target.bvid, target.cid, fetched_at, day.isoformat()
+        )
+        await self.storage.append_zst(path, content)
+        records = from_segment(content)
+        async with self.db.write() as session:
+            meter.report.new += await merge_danmaku(
+                session, target.cid, records, DanmakuSource.HISTORY, self.clock.now()
+            )
+            await self._progress(session, target.cid, day, finished=False)
+        meter.report.days += 1
+
+    async def _save_progress(self, cid: int, day: date, *, finished: bool) -> None:
+        async with self.db.write() as session:
+            await self._progress(session, cid, day, finished=finished)
+
+    async def _progress(
+        self, session: AsyncSession, cid: int, day: date, *, finished: bool
+    ) -> None:
+        values: dict[str, Any] = {"history_backfill_to": day.isoformat()}
+        if finished:
+            values["history_done_at"] = self.clock.now()
+        await session.execute(update(Page).where(Page.cid == cid).values(**values))
