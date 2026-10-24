@@ -295,6 +295,23 @@ def test_manual_rescue(admin: TestClient) -> None:
     assert admin.post("/api/videos/av170001/rescue").status_code == 422
 
 
+def test_manual_history_danmaku(admin: TestClient) -> None:
+    url = f"/api/videos/{av2bv(101)}/danmaku/history"
+    first = admin.post(url)
+    assert first.status_code == 202 and first.json()["created"]
+    again = admin.post(url).json()
+    assert not again["created"] and again["id"] == first.json()["id"]
+    (job,) = jobs_in(admin)
+    assert (job.type, job.dedup_key) == ("danmaku_history", "danmaku_history:101")
+    assert job.priority == Priority.BACKFILL and job.sort_key == MANUAL
+    assert "until" not in job.payload_json
+
+    assert admin.post(f"/api/videos/{av2bv(102)}/danmaku/history").status_code == 409
+    assert admin.post(f"/api/videos/{av2bv(999)}/danmaku/history").status_code == 404
+    assert admin.put("/api/settings", json={"history_danmaku_enabled": False}).status_code == 200
+    assert admin.post(f"/api/videos/{av2bv(103)}/danmaku/history").status_code == 409
+
+
 def run_db(admin: TestClient, action: Callable[[AsyncSession], Awaitable[object]]) -> None:
     async def go() -> None:
         async with admin.app.state.db.write() as session:
