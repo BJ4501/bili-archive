@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { getStats } from '../../api/admin'
 import StatusMessage from '../../components/StatusMessage.vue'
+import OpsCharts from '../../components/admin/OpsCharts.vue'
 import { CIRCUIT_LABELS, JOB_STATUSES, diskLow, formatRate, jobStatusLabel, priorityLabel, rateClass } from '../../lib/admin'
 import { formatBytes, formatCount, formatDateTime } from '../../lib/format'
 import { archiveLabel, remoteLabel } from '../../lib/labels'
@@ -94,6 +95,8 @@ const counts = computed(() => {
           </dl>
         </div>
       </div>
+
+      <OpsCharts :endpoints="endpoints.map(([name]) => name)" />
 
       <h2>队列长度</h2>
       <table class="data-table" aria-label="队列长度">
