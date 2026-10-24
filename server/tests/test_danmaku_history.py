@@ -23,13 +23,22 @@ from bili_archive.config import Settings
 from bili_archive.danmaku.records import from_segment
 from bili_archive.danmaku.service import Budget, DanmakuService, merge_danmaku
 from bili_archive.db import Database
-from bili_archive.db.enums import DanmakuSource, JobStatus, Priority
-from bili_archive.db.models import Danmaku, FavoriteFolder, FavoriteItem, Job, Page, Video
+from bili_archive.db.enums import DanmakuSource, JobStatus, Priority, RefreshTarget
+from bili_archive.db.models import (
+    Danmaku,
+    FavoriteFolder,
+    FavoriteItem,
+    Job,
+    Page,
+    RefreshSchedule,
+    Video,
+)
 from bili_archive.jobs import JobQueue, JobResult, JobType, JobView, handlers
 from bili_archive.jobs.gates import Gates
 from bili_archive.jobs.handlers import danmaku as danmaku_handler
 from bili_archive.jobs.handlers import default_registry
-from bili_archive.jobs.history import history_request
+from bili_archive.jobs.history import fav_sort_key, history_request
+from bili_archive.jobs.system import JobSystem
 from bili_archive.jobs.worker import LOGIN_RETRY, Worker
 from bili_archive.services import AppServices
 from bili_archive.settings_store import update_overrides
@@ -483,3 +492,64 @@ async def test_full_fetch_skips_history_when_disabled(
     await seed_video(db)
     await update_overrides(db, settings, {"history_danmaku_enabled": False})
     assert (await run_danmaku(env)).follow_ups == []
+
+
+async def seed_sweep(db: Database, clock: FakeClock) -> None:
+    """aid 1/2: pending after a full fetch (2 favourited later); 3: never fully fetched;
+    4: backfill done; 5: only a removed page left."""
+    now = clock.now()
+    async with db.write() as session:
+        session.add(FavoriteFolder(media_id=1, title="f"))
+        for aid in range(1, 6):
+            session.add(Video(aid=aid, bvid=f"BV{aid}", pubdate=PUBDATE))
+        await session.flush()
+        for aid in range(1, 6):
+            session.add(
+                Page(
+                    cid=aid * 10,
+                    aid=aid,
+                    page_no=1,
+                    history_done_at=now if aid == 4 else None,
+                    removed_at=now if aid == 5 else None,
+                )
+            )
+            session.add(
+                RefreshSchedule(
+                    target_type=RefreshTarget.DANMAKU,
+                    target_id=str(aid),
+                    next_run_at=now,
+                    last_ok_at=None if aid == 3 else now,
+                )
+            )
+            fav_time = datetime(2026, 9, aid, tzinfo=UTC)
+            session.add(
+                FavoriteItem(media_id=1, resource_type=2, resource_id=aid, fav_time=fav_time)
+            )
+
+
+async def test_startup_sweep(
+    db: Database, settings: Settings, client: BiliClient, clock: FakeClock
+) -> None:
+    await seed_sweep(db, clock)
+    system = JobSystem(AppServices(db, settings, client, FakeAccounts()), clock=clock)  # type: ignore[arg-type]
+    await system.sweep_history()
+    jobs = await system.queue.list()
+    assert sorted((j.sort_key, j.target) for j in jobs) == [
+        (fav_sort_key(datetime(2026, 9, 2, tzinfo=UTC)), "2"),
+        (fav_sort_key(datetime(2026, 9, 1, tzinfo=UTC)), "1"),
+    ]
+    assert {j.type for j in jobs} == {JobType.DANMAKU_HISTORY}
+    assert {j.priority for j in jobs} == {Priority.BACKFILL}
+
+    await system.sweep_history()
+    assert len(await system.queue.list()) == 2
+
+
+async def test_startup_sweep_disabled(
+    db: Database, settings: Settings, client: BiliClient, clock: FakeClock
+) -> None:
+    await seed_sweep(db, clock)
+    await update_overrides(db, settings, {"history_danmaku_enabled": False})
+    system = JobSystem(AppServices(db, settings, client, FakeAccounts()), clock=clock)  # type: ignore[arg-type]
+    await system.sweep_history()
+    assert await system.queue.list() == []

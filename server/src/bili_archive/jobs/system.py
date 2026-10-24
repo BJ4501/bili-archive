@@ -19,6 +19,7 @@ from ..settings_store import effective_runtime
 from .clock import Clock, SystemClock
 from .gates import DiskGuard, Gates
 from .handlers import default_registry
+from .history import sweep_history
 from .queue import JobQueue
 from .registry import JobRegistry
 from .scheduler import JobScheduler, Periodic
@@ -137,10 +138,18 @@ class JobSystem:
 
     async def start(self) -> None:
         await self.worker.start()
+        await self.sweep_history()
         self._tasks = [
             asyncio.create_task(self.worker.run_forever(), name="job-worker"),
             asyncio.create_task(self.scheduler.run_forever(), name="job-scheduler"),
         ]
+
+    async def sweep_history(self) -> None:
+        """F-DM-1: once per start, so backfills missed while disabled or before M3 get queued."""
+        if not (await self.runtime()).history_danmaku_enabled:
+            return
+        if swept := await sweep_history(self.services.db, self.queue):
+            log.info("queued %d history danmaku backfills", len(swept))
 
     async def stop(self) -> None:
         self.scheduler.stop()

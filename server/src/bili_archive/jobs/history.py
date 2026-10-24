@@ -8,9 +8,11 @@ from datetime import date, datetime
 from sqlalchemy import String, cast, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..db import Database
 from ..db.enums import Priority, RefreshTarget, ResourceType
 from ..db.models import FavoriteItem, Page, RefreshSchedule, Video
-from .types import JobRequest, JobType
+from .queue import JobQueue
+from .types import JobRequest, JobType, JobView
 
 
 def history_request(
@@ -63,3 +65,15 @@ async def pending_history(
     return [
         history_request(aid, bvid, sort_key=fav_sort_key(fav_time)) for aid, bvid, fav_time in rows
     ]
+
+
+async def sweep_history(db: Database, queue: JobQueue) -> list[JobView]:
+    """Startup sweep: queue the backfill of every video that already had a full danmaku fetch
+    and still has a page pending, newest favourite first."""
+    created = []
+    async with db.write() as session:
+        for request in await pending_history(session, after_full_fetch=True):
+            job, new = await queue.enqueue_in(session, request)
+            if new:
+                created.append(job)
+    return created
