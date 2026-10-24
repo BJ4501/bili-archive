@@ -314,6 +314,15 @@ class StatSnapshot(Base):
     reply: Mapped[int | None] = mapped_column(BigInteger)
 
 
+class OpsMetricSnapshot(Base):
+    """M3 ops curves: one sampled payload per capture (F-WEB-6)."""
+
+    __tablename__ = "ops_metric_snapshot"
+
+    captured_at: Mapped[datetime] = mapped_column(primary_key=True)
+    payload_json: Mapped[dict[str, Any]] = mapped_column()
+
+
 class ApiToken(Base):
     __tablename__ = "api_token"
 
