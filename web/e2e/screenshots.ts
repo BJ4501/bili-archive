@@ -9,15 +9,17 @@ interface Args {
   password: string
   outDir: string
   bvid: string | undefined
+  m3: boolean
 }
 
 function parseArgs(argv: string[]): Args {
-  const [baseURL, password, outDir, bvid] = argv
+  const m3 = argv.includes('--m3')
+  const [baseURL, password, outDir, bvid] = argv.filter((a) => a !== '--m3')
   if (!baseURL || !password || !outDir) {
-    console.error('usage: tsx e2e/screenshots.ts <base-url> <admin-password> <out-dir> [bvid]')
+    console.error('usage: tsx e2e/screenshots.ts [--m3] <base-url> <admin-password> <out-dir> [bvid]')
     process.exit(2)
   }
-  return { baseURL: baseURL.replace(/\/+$/, ''), password, outDir: resolve(outDir), bvid }
+  return { baseURL: baseURL.replace(/\/+$/, ''), password, outDir: resolve(outDir), bvid, m3 }
 }
 
 async function login(page: Page, password: string): Promise<void> {
@@ -53,8 +55,49 @@ async function shootStats(page: Page, file: string): Promise<void> {
   await page.screenshot({ path: file })
 }
 
+async function shootSearch(page: Page, file: string): Promise<void> {
+  await page.goto(`/search?type=danmaku&q=${encodeURIComponent('彩虹桥')}`)
+  await expect(page.getByRole('list', { name: '搜索结果' }).getByRole('listitem').first()).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await page.screenshot({ path: file })
+}
+
+async function shootStatCurve(page: Page, path: string, file: string): Promise<void> {
+  await page.goto(path)
+  const panel = page.getByRole('region', { name: '统计曲线' })
+  await expect(panel.locator('path.line-chart-line').first()).toBeVisible()
+  await panel.scrollIntoViewIfNeeded()
+  await page.waitForLoadState('networkidle')
+  await panel.screenshot({ path: file })
+}
+
+async function shootTrends(page: Page, file: string): Promise<void> {
+  await page.goto('/admin/stats')
+  const trends = page.getByRole('region', { name: '趋势' })
+  await expect(trends.locator('path.line-chart-line').first()).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await trends.screenshot({ path: file })
+}
+
+async function shootBackfillJobs(page: Page, file: string): Promise<void> {
+  await page.goto('/admin/jobs')
+  await page.getByLabel('优先级').selectOption('4')
+  const rows = page.getByRole('table', { name: '任务列表' }).locator('tbody tr')
+  await expect(rows.filter({ hasText: 'comment_full' })).toHaveCount(1)
+  await expect(rows.filter({ hasText: 'danmaku_history' })).toHaveCount(1)
+  await page.waitForLoadState('networkidle')
+  await page.screenshot({ path: file })
+}
+
+async function shootM3(page: Page, outDir: string, bvid: string): Promise<void> {
+  await shootSearch(page, join(outDir, 'search.png'))
+  await shootStatCurve(page, `/watch/${bvid}`, join(outDir, 'watch-stat-curve.png'))
+  await shootTrends(page, join(outDir, 'stats-trends.png'))
+  await shootBackfillJobs(page, join(outDir, 'jobs-p4.png'))
+}
+
 async function main(): Promise<void> {
-  const { baseURL, password, outDir, bvid } = parseArgs(process.argv.slice(2))
+  const { baseURL, password, outDir, bvid, m3 } = parseArgs(process.argv.slice(2))
   mkdirSync(outDir, { recursive: true })
   const origin = new URL(baseURL).origin
   const browser = await chromium.launch()
@@ -65,6 +108,12 @@ async function main(): Promise<void> {
     )
     const page = await context.newPage()
     await login(page, password)
+    if (m3) {
+      if (!bvid) throw new Error('--m3 needs a bvid with stat snapshots')
+      await shootM3(page, outDir, bvid)
+      console.log(`screenshots written to ${outDir}`)
+      return
+    }
     const firstWatch = await shootLibrary(page, join(outDir, 'library.png'))
     await shootWatch(page, bvid ? `/watch/${bvid}` : firstWatch, join(outDir, 'watch.png'))
     await shootStats(page, join(outDir, 'admin-stats.png'))
