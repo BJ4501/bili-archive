@@ -128,6 +128,7 @@ class Video(Base):
     comment_fetched_at: Mapped[datetime | None]
     comment_partial: Mapped[bool | None] = mapped_column(Boolean)
     comment_total: Mapped[int | None] = mapped_column(Integer)
+    comment_full_fetched_at: Mapped[datetime | None]
     first_seen_at: Mapped[datetime] = mapped_column(default=utcnow)
     last_checked_at: Mapped[datetime | None]
 
