@@ -76,4 +76,13 @@ test('delete asks for confirmation and removes the record and files', async ({ p
   expect((await page.request.get(`/media/covers/${bvid}?w=320`)).status()).toBe(404)
   await page.goto(`/watch/${bvid}`)
   await expect(page.getByRole('alert')).toHaveText('未找到')
+
+  await page.goto('/admin/exclusions')
+  const table = page.getByRole('table', { name: '不再同步列表' })
+  const row = table.getByRole('row', { name: /用于删除测试的视频/ })
+  await expect(row).toContainText(bvid)
+  page.once('dialog', (d) => void d.accept())
+  await row.getByRole('button', { name: '移出' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '移出不再同步列表' })).toContainText('用于删除测试的视频')
+  await expect(page.getByText('列表为空。')).toBeVisible()
 })

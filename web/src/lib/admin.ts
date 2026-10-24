@@ -1,4 +1,4 @@
-import type { DiskStat, JobStatus } from '../api/admin'
+import type { DiskStat, JobStatus, Unexcluded } from '../api/admin'
 
 export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
   queued: '排队中',
@@ -59,3 +59,8 @@ export const TOKEN_SCOPES = [
   { value: 'us:read', label: '只读（油猴脚本读取归档）' },
   { value: 'us:enqueue', label: '加入下载队列' },
 ] as const
+
+export const unexcludedMessage = (label: string, result: Unexcluded): string =>
+  result.rescue_job === null
+    ? `已将「${label}」移出不再同步列表；它不在监控收藏夹中，再次收藏后会按普通流程归档`
+    : `已将「${label}」移出不再同步列表，并加入抢救队列（任务 #${result.rescue_job}）`

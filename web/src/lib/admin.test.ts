@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canCancel, canRetry, diskLow, formatRate, localToIso, rateClass } from './admin'
+import { canCancel, canRetry, diskLow, formatRate, localToIso, rateClass, unexcludedMessage } from './admin'
 
 const GB = 1024 ** 3
 
@@ -37,5 +37,14 @@ describe('formatting', () => {
     expect(localToIso('')).toBeUndefined()
     expect(localToIso('nope')).toBeUndefined()
     expect(localToIso('2026-01-02T03:04')).toBe(new Date('2026-01-02T03:04').toISOString())
+  })
+})
+
+describe('unexcludedMessage', () => {
+  it('mentions the rescue job only when one was queued', () => {
+    expect(unexcludedMessage('视频', { aid: '1', bvid: 'BV1', rescue_job: 7 })).toBe(
+      '已将「视频」移出不再同步列表，并加入抢救队列（任务 #7）',
+    )
+    expect(unexcludedMessage('视频', { aid: '1', bvid: 'BV1', rescue_job: null })).toContain('再次收藏后')
   })
 })

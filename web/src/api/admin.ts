@@ -189,6 +189,27 @@ export interface ApiToken {
 
 export type CreatedToken = ApiToken & { token: string }
 
+export interface SyncExclusion {
+  aid: string
+  bvid: string
+  title: string | null
+  reason: string
+  created_at: string
+}
+
+export interface SyncExclusionList {
+  total: number
+  page: number
+  page_size: number
+  items: SyncExclusion[]
+}
+
+export interface Unexcluded {
+  aid: string
+  bvid: string
+  rescue_job: number | null
+}
+
 const folderPath = (mediaId: number): string => `/api/folders/${mediaId}`
 
 export const getBiliStatus = (signal?: AbortSignal) => api.get<BiliStatus>('/api/bili/status', {}, signal)
@@ -234,3 +255,8 @@ export const listTokens = (signal?: AbortSignal) => api.get<{ items: ApiToken[] 
 export const createToken = (name: string, scopes: string[]) =>
   api.post<CreatedToken>('/api/tokens', { name, scopes })
 export const revokeToken = (id: number) => api.delete<ApiToken>(`/api/tokens/${id}`)
+
+export const listSyncExclusions = (query: Record<string, string | number | undefined>, signal?: AbortSignal) =>
+  api.get<SyncExclusionList>('/api/sync-exclusions', query, signal)
+export const removeSyncExclusion = (aid: string) =>
+  api.delete<Unexcluded>(`/api/sync-exclusions/${encodeURIComponent(aid)}`)
