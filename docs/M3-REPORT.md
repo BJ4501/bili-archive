@@ -76,3 +76,23 @@
 - trigram 与 Python 高亮的大小写折叠规则可能不完全一致（例如 `İ` 这类小写后长度会变的字符），这种情况下可能命中了但 `highlights` 为空。
 - `total` 封顶 1000 只限制计数，翻页本身不限制；超过 1000 条后翻到很深的页，`OFFSET` 会变慢。
 - 评论通过 `comment.oid = video.aid` 关联，库里没有对应视频的评论搜不到。
+
+## M3-04 Web 弹幕/评论搜索 UI
+
+### 实现
+- 路由 `/search`（`name: search`，不在 `ADMIN_SECTIONS` 中），TopBar 增加「搜索」入口。URL 状态为 `?type=danmaku|comment&q=&page=`，切换类型或重新搜索都会回到第 1 页。关键词为空时不发请求。
+- 结果列表：弹幕显示内容、视频标题、`P{n}`、弹幕时间、发送时间；评论显示内容、用户名、视频标题、赞数、时间。`total_capped` 时数字后加 `+`。
+- 高亮：`lib/search.highlightSegments` 用 `Array.from(content)` 按码点切分（与 M3-03 的偏移约定一致），重叠或越界的区间会被裁剪。`HighlightText.vue` 只用 `{{ }}` 插值和 `<mark>`，不用 `v-html`。vitest 用 SSR 渲染验证 `<img onerror>` 被转义、按原文显示。
+- 跳转：
+  - 弹幕 → `/watch/{bvid}?cid={cid}&t={秒}`（`progress_ms` 向下取整到秒）。`VideoPlayer` 第一次 `loadedmetadata` 时 emit `loaded`，并通过 `defineExpose` 暴露 `seekTo`。WatchView 收到 `loaded` 后读 `t`，调用 `seekTo` 一次，再用 `router.replace` 去掉 `t`（保留 hash）。之后切换清晰度时 URL 里已经没有 `t`，不会再跳。
+  - 只带 `cid`、不带 `p` 时，`selectPage` 会先找包含该 cid 的分 P（以前固定落到 P1，P2 的弹幕跳过去会打开错误的分 P）。
+  - 评论 → `/watch/{bvid}#comments-title`。视频详情加载完成后，WatchView 按 URL hash `scrollIntoView`。
+- seed：P2 增加两条弹幕「彩虹桥打卡 到此一游」(42s)、「🌈彩虹桥再见」；已删除视频增加两条评论（其中一条含 XSS）。e2e 覆盖 2 字（LIKE）和 3 字（trigram）两种查询、类型切换、无结果、注入内容按文本显示、弹幕跳转后 `currentTime≈42` 且 URL 已去掉 `t`、评论跳转后评论标题在视口内。
+
+### PRD §5.1 增补
+无新增接口。
+
+### 遗留
+- 评论跳转只定位到评论区，不定位具体 rpid：评论列表是分页加载的，命中的评论不一定在第一页。
+- 弹幕跳转依赖视频可播放：如果分 P 未下载或编码不支持，没有 `loadedmetadata`，`t` 会留在 URL 中，也不会跳转。
+- 搜索页暂不支持按 `bvid` 限定范围（API 已支持），也没有从详情页进入「本视频内搜索」的入口。
