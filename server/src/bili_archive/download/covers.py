@@ -7,8 +7,8 @@ import os
 import uuid
 from pathlib import Path
 
-from ..download.tools import MediaTools
-from .storage import Storage
+from ..archive.storage import Storage
+from .tools import MediaTools
 
 COVER_WIDTHS = (160, 320, 640)
 

@@ -10,11 +10,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 
-from ..archive.covers import COVER_WIDTHS, cover_thumbnail
 from ..archive.storage import Storage
 from ..db import Database
 from ..db.enums import TrackKind
 from ..db.models import MediaTrack, Page, Video, VideoRevision
+from ..download.covers import COVER_WIDTHS, cover_thumbnail
 from ..download.export import export_mp4, pick_audio, pick_video
 from ..settings_store import effective_runtime
 from ..tokens import SCOPE_READ, UrlSigner, active_token
