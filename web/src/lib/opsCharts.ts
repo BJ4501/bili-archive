@@ -20,16 +20,32 @@ export const LIBRARY_METRICS: MetricOption[] = [
 
 export const QUEUE_METRICS = PRIORITIES.map((p) => `queue_by_priority.${p}`)
 
-export const endpointMetric = (endpoint: string): string => `endpoint_success.${endpoint}`
+export const ENDPOINTS = 'endpoint_success'
 
 export const formatPercent = (value: number): string => formatRate(value)
 
-export function opsMetrics(endpoints: string[]): string[] {
-  return [...LIBRARY_METRICS.map((m) => m.value), ...QUEUE_METRICS, ...endpoints.map(endpointMetric)]
+export const OPS_METRICS = [...LIBRARY_METRICS.map((m) => m.value), ...QUEUE_METRICS, ENDPOINTS]
+
+type Sample = OpsSeries['items'][number]
+
+const scalar = (value: unknown): number | null => (typeof value === 'number' ? value : null)
+
+const endpointRates = (item: Sample): Record<string, number | null> => {
+  const value = item.values[ENDPOINTS]
+  return value && typeof value === 'object' ? value : {}
 }
 
 export function metricSeries(data: OpsSeries | null, metric: string, label: string): Series {
-  return toSeries(data?.items ?? [], metric, label, (item) => item.values[metric])
+  return toSeries(data?.items ?? [], metric, label, (item) => scalar(item.values[metric]))
+}
+
+export function endpointNames(data: OpsSeries | null, live: string[] = []): string[] {
+  const sampled = (data?.items ?? []).flatMap((item) => Object.keys(endpointRates(item)))
+  return [...new Set([...live, ...sampled])].sort()
+}
+
+export function endpointSeries(data: OpsSeries | null, endpoint: string): Series {
+  return toSeries(data?.items ?? [], endpoint, '成功率', (item) => scalar(endpointRates(item)[endpoint]))
 }
 
 export function queueSeries(data: OpsSeries | null): Series[] {

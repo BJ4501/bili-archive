@@ -1,29 +1,42 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { getOpsSeries } from '../../api/admin'
 import FilterSelect from '../FilterSelect.vue'
 import StatusMessage from '../StatusMessage.vue'
 import LineChart from '../charts/LineChart.vue'
 import { formatCount } from '../../lib/format'
-import { LIBRARY_METRICS, endpointMetric, formatPercent, metricSeries, opsMetrics, queueSeries } from '../../lib/opsCharts'
+import {
+  LIBRARY_METRICS,
+  OPS_METRICS,
+  endpointNames,
+  endpointSeries,
+  formatPercent,
+  metricSeries,
+  queueSeries,
+} from '../../lib/opsCharts'
 import { useResource } from '../../lib/resource'
 import { RANGES, rangeFrom } from '../../lib/statSeries'
 
 const props = defineProps<{ endpoints: string[] }>()
 const range = ref<string>('7')
 const library = ref<string>('videos')
-const endpoint = ref<string>(props.endpoints[0] ?? '')
+const endpoint = ref<string>('')
 
 const { data, error, loading } = useResource(
-  (signal) => getOpsSeries(opsMetrics(props.endpoints), { from: rangeFrom(range.value) }, signal),
-  () => [range.value, props.endpoints.join(',')],
+  (signal) => getOpsSeries(OPS_METRICS, { from: rangeFrom(range.value) }, signal),
+  () => range.value,
 )
 
 const libraryMetric = computed(() => LIBRARY_METRICS.find((m) => m.value === library.value) ?? LIBRARY_METRICS[0]!)
 const libraryLines = computed(() => [metricSeries(data.value, libraryMetric.value.value, libraryMetric.value.label)])
 const queueLines = computed(() => queueSeries(data.value))
-const endpointOptions = computed(() => props.endpoints.map((e) => ({ value: e, label: e })))
-const endpointLines = computed(() => [metricSeries(data.value, endpointMetric(endpoint.value), '成功率')])
+const names = computed(() => endpointNames(data.value, props.endpoints))
+const endpointOptions = computed(() => names.value.map((e) => ({ value: e, label: e })))
+const endpointLines = computed(() => [endpointSeries(data.value, endpoint.value)])
+
+watch(names, (list) => {
+  if (!list.includes(endpoint.value)) endpoint.value = list[0] ?? ''
+})
 </script>
 
 <template>
@@ -42,8 +55,8 @@ const endpointLines = computed(() => [metricSeries(data.value, endpointMetric(en
         <LineChart title="队列（排队 + 运行中）" :series="queueLines" :height="164" :format="formatCount" />
       </div>
       <div class="panel">
-        <FilterSelect v-if="endpoints.length" v-model="endpoint" label="接口" :options="endpointOptions" />
-        <LineChart :title="'接口成功率'" :series="endpointLines" :height="140" :format="formatPercent" />
+        <FilterSelect v-if="names.length" v-model="endpoint" label="接口" :options="endpointOptions" />
+        <LineChart title="接口成功率" :series="endpointLines" :height="140" :format="formatPercent" />
         <p class="muted small">成功率计数保存在内存中，服务重启后曲线会出现断点。</p>
       </div>
     </div>

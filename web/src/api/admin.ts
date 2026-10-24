@@ -224,7 +224,7 @@ export const getStats = (signal?: AbortSignal) => api.get<AdminStats>('/api/stat
 
 export interface OpsSeries {
   metrics: string[]
-  items: { captured_at: string; values: Record<string, number | null> }[]
+  items: { captured_at: string; values: Record<string, number | Record<string, number | null> | null> }[]
 }
 
 export const getOpsSeries = (metrics: string[], range: { from?: string; to?: string } = {}, signal?: AbortSignal) =>
