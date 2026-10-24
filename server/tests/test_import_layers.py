@@ -126,3 +126,29 @@ def test_graph_sees_root_modules_and_subpackages() -> None:
 def test_no_package_level_cycles() -> None:
     sccs = _sccs(_graph())
     assert not sccs, f"package-level import cycles: {[sorted(c) for c in sccs]}"
+
+
+# Domain packages sit below the orchestration layers and must never import them.
+DOMAIN = {"db", "bili", "jobs", "archive", "download", "comments", "danmaku", "compat"}
+UPPER = {"runtime", "usecases", "api", "app", "services", "scheduler"}
+# Allowed outgoing edges for the lowest layers.
+ONLY = {
+    "jobs": {"db", "bili", "config"},
+    "bili": {"db"},
+}
+
+
+def test_domain_packages_do_not_import_upper_layers() -> None:
+    graph = _graph()
+    bad = {node: sorted(graph[node] & UPPER) for node in DOMAIN if graph[node] & UPPER}
+    assert not bad, f"domain packages import upper layers: {bad}"
+
+
+def test_core_packages_only_import_allowed_layers() -> None:
+    graph = _graph()
+    bad = {
+        node: sorted(graph[node] - allowed)
+        for node, allowed in ONLY.items()
+        if graph[node] - allowed
+    }
+    assert not bad, f"core packages import outside their allowlist: {bad}"
