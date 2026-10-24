@@ -20,7 +20,7 @@ from ..db.models import MediaTrack, Page, Video
 from ..download.fetcher import RangeFetcher
 from ..download.service import DownloadService
 from ..settings_store import effective_runtime
-from .full_comments import full_comment_request
+from .full_comments import full_comment_request, pending_full_comments
 from .history import history_request, pending_history
 from .queue import JobQueue
 from .registry import JobContext, JobRegistry, JobResult, JobSpec
@@ -267,16 +267,21 @@ def comment_service(ctx: JobContext) -> CommentService:
     )
 
 
-async def comment(ctx: JobContext) -> None:
-    """F-CM-1~3: top-level hot comment snapshot; partial without login."""
+async def comment(ctx: JobContext) -> JobResult:
+    """F-CM-1~3: top-level hot comment snapshot; partial without login. A full fetch queues
+    the P4 full comment walk for videos in full-comment-mode folders (F-CM-2)."""
     aid, bvid = _video_ref(ctx)
     snapshot = bool(ctx.job.payload.get("snapshot"))
     report = await comment_service(ctx).fetch(aid, snapshot=snapshot, priority=ctx.job.priority)
     if report is None:
         log.info("comments %s skipped: unknown video", bvid)
-        return
+        return JobResult()
     log.info("comments %s: %s", bvid, report.summary())
+    if snapshot:
+        return JobResult()
     await _mark_refreshed(ctx, RefreshTarget.COMMENT, aid)
+    async with ctx.services.db.read() as session:
+        return JobResult(await pending_full_comments(session, aids=[aid]))
 
 
 async def comment_full(ctx: JobContext) -> JobResult:

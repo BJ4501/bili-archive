@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 import pytest
@@ -11,12 +12,14 @@ from bili_archive.bili.reply import MAIN_URL
 from bili_archive.config import Settings
 from bili_archive.danmaku.service import Budget
 from bili_archive.db import Database
-from bili_archive.db.enums import JobStatus, Priority
-from bili_archive.db.models import Job, Video
-from bili_archive.jobs import JobQueue, JobView, handlers
+from bili_archive.db.enums import JobStatus, Priority, RemoteStatus
+from bili_archive.db.models import FavoriteFolder, FavoriteItem, Job, Video
+from bili_archive.jobs import JobQueue, JobResult, JobType, JobView, handlers
 from bili_archive.jobs.full_comments import full_comment_request
 from bili_archive.jobs.gates import Gates
 from bili_archive.jobs.handlers import default_registry
+from bili_archive.jobs.history import fav_sort_key
+from bili_archive.jobs.registry import JobContext
 from bili_archive.jobs.worker import LOGIN_RETRY, Worker
 from bili_archive.services import AppServices
 
@@ -149,3 +152,76 @@ async def test_job_logged_out_by_api_keeps_cursor(
     async with db.read() as session:
         row = await session.get_one(Video, AID)
     assert row.comment_fetched_at is None and row.comment_full_fetched_at is None
+
+
+# --- triggers --------------------------------------------------------------------
+
+
+async def seed_folders(db: Database) -> None:
+    """aid 1/2 in monitored full-mode folder 1 (2 favourited later); 3 in a plain folder;
+    4 unfavourited; 5 already done; 6 in an unmonitored full-mode folder; 7 deleted."""
+    async with db.write() as session:
+        session.add(
+            FavoriteFolder(media_id=1, title="full", monitored=True, full_comment_mode=True)
+        )
+        session.add(FavoriteFolder(media_id=2, title="hot", monitored=True))
+        session.add(FavoriteFolder(media_id=3, title="off", full_comment_mode=True))
+        for aid in range(1, 8):
+            session.add(
+                Video(
+                    aid=aid,
+                    bvid=f"BV{aid}",
+                    comment_full_fetched_at=FAV_TIME if aid == 5 else None,
+                    remote_status=RemoteStatus.DELETED if aid == 7 else RemoteStatus.NORMAL,
+                )
+            )
+            media_id = {3: 2, 6: 3}.get(aid, 1)
+            session.add(
+                FavoriteItem(
+                    media_id=media_id,
+                    resource_type=2,
+                    resource_id=aid,
+                    fav_time=FAV_TIME + timedelta(days=aid),
+                    unfavorited_at=FAV_TIME if aid == 4 else None,
+                )
+            )
+        session.add(FavoriteItem(media_id=2, resource_type=2, resource_id=1, fav_time=FAV_TIME))
+
+
+async def run_comment(env: JobEnv, aid: int, **payload: Any) -> JobResult:
+    env.clock.advance(timedelta(seconds=1))
+    job = JobView(
+        id=1,
+        type=JobType.COMMENT,
+        target=str(aid),
+        dedup_key=f"comment:{aid}",
+        priority=Priority.REFRESH,
+        sort_key=0,
+        payload={"aid": aid, "bvid": f"BV{aid}"} | payload,
+        status=JobStatus.RUNNING,
+        attempts=1,
+        next_run_at=env.clock.now(),
+        lease_owner="t",
+        lease_expires_at=None,
+        error=None,
+        created_at=env.clock.now(),
+    )
+
+    async def beat() -> bool:
+        return True
+
+    ctx = JobContext(job=job, clock=env.clock, services=env.services, heartbeat=beat)
+    return await handlers.comment(ctx)
+
+
+async def test_full_comment_fetch_queues_full_mode(
+    db: Database, env: JobEnv, replies: ReplyServer
+) -> None:
+    await seed_folders(db)
+    assert (await run_comment(env, 1, snapshot=True)).follow_ups == []
+    (request,) = (await run_comment(env, 1)).follow_ups
+    assert request.type == JobType.COMMENT_FULL and request.key == "comment_full:1"
+    assert request.priority == Priority.BACKFILL and request.payload == {"aid": 1, "bvid": "BV1"}
+    assert request.sort_key == fav_sort_key(FAV_TIME + timedelta(days=1))
+    for aid in range(3, 8):
+        assert (await run_comment(env, aid)).follow_ups == [], aid

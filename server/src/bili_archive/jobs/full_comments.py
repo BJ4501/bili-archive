@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from ..db.enums import Priority
+from collections.abc import Sequence
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..db.enums import Priority, RemoteStatus, ResourceType
+from ..db.models import FavoriteFolder, FavoriteItem, Video
+from .history import fav_sort_key
 from .types import JobRequest, JobType
 
 
@@ -21,3 +28,37 @@ def full_comment_request(
     if offset is not None:
         payload |= {"offset": offset, "pages": pages, "part": part}
     return JobRequest(JobType.COMMENT_FULL, str(aid), Priority.BACKFILL, payload, sort_key=sort_key)
+
+
+async def pending_full_comments(
+    session: AsyncSession, *, aids: Sequence[int] | None = None, media_id: int | None = None
+) -> list[JobRequest]:
+    """Normal videos still favourited in a monitored full-comment-mode folder whose full walk
+    has not finished, newest favourite first."""
+    query = (
+        select(Video.aid, Video.bvid, func.max(FavoriteItem.fav_time).label("fav_time"))
+        .join(
+            FavoriteItem,
+            (FavoriteItem.resource_id == Video.aid)
+            & (FavoriteItem.resource_type == ResourceType.VIDEO)
+            & FavoriteItem.unfavorited_at.is_(None),
+        )
+        .join(FavoriteFolder, FavoriteFolder.media_id == FavoriteItem.media_id)
+        .where(
+            FavoriteFolder.monitored.is_(True),
+            FavoriteFolder.full_comment_mode.is_(True),
+            Video.comment_full_fetched_at.is_(None),
+            Video.remote_status == RemoteStatus.NORMAL,
+        )
+        .group_by(Video.aid, Video.bvid)
+    )
+    if aids is not None:
+        query = query.where(Video.aid.in_(aids))
+    if media_id is not None:
+        query = query.where(FavoriteFolder.media_id == media_id)
+    query = query.order_by(func.max(FavoriteItem.fav_time).desc().nulls_last(), Video.aid)
+    rows = await session.execute(query)
+    return [
+        full_comment_request(aid, bvid, sort_key=fav_sort_key(fav_time))
+        for aid, bvid, fav_time in rows
+    ]
