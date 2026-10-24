@@ -29,6 +29,7 @@ from ..db import Database
 from ..db.enums import DanmakuSource, Priority
 from ..db.models import Danmaku, Page, Video
 from ..jobs.clock import Clock
+from .history_archive import archive_history_day
 from .records import DanmakuRecord, from_segment, from_xml
 
 log = logging.getLogger(__name__)
@@ -291,10 +292,9 @@ class DanmakuService:
         meter.spend()
         fetched_at = self.clock.now()
         content = await fetch_history_seg(self.client, target.cid, day.isoformat(), priority)
-        path = self.storage.danmaku_history_path(
-            target.bvid, target.cid, fetched_at, day.isoformat()
+        await archive_history_day(
+            self.storage, target.bvid, target.cid, fetched_at, day.isoformat(), content
         )
-        await self.storage.append_zst(path, content)
         records = from_segment(content)
         async with self.db.write() as session:
             meter.report.new += await merge_danmaku(

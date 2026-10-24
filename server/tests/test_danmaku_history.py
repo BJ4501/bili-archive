@@ -73,6 +73,10 @@ def test_history_path_matches_rebuild(tmp_path: Path) -> None:
     assert path.name == "20261024T010203456789Z.history.2026-09-03.pb.zst"
     match = DANMAKU_FILE.fullmatch(path.name)
     assert match is not None and match["kind"].startswith("history")
+    month = Storage(tmp_path).danmaku_history_month_path("BV1ASnE65EWM", CID, fetched_at, "2026-09")
+    assert month.name == "20261024T010203456789Z.history.2026-09.pb.zst"
+    match = DANMAKU_FILE.fullmatch(month.name)
+    assert match is not None and match["kind"].startswith("history")
 
 
 # --- endpoints -------------------------------------------------------------------
@@ -237,9 +241,7 @@ async def test_backfill_merges_days_by_dmid(
     page = await page_row(db)
     assert page.history_backfill_to == "2026-10-24" and page.history_done_at == clock.now()
     files = sorted(p.name for p in Storage(settings.data_dir).danmaku_dir(BVID, CID).iterdir())
-    assert [f.split(".", 1)[1] for f in files] == [
-        f"history.{d}.pb.zst" for d in ("2026-09-03", "2026-09-04", "2026-09-20")
-    ]
+    assert [f.split(".", 1)[1] for f in files] == ["history.2026-09.pb.zst"]
 
     history.calls.clear()
     again = await dm_service.backfill_history(AID, until=UNTIL)
