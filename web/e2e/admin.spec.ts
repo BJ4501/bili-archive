@@ -189,8 +189,14 @@ test('settings: validation, save survives reload, reset to env', async ({ page, 
   await page.getByLabel('带宽上限').fill('5MB')
   await page.getByLabel('清晰度策略').selectOption('max:720p')
   await page.getByLabel('下载 HDR/杜比视界').check()
+  await expect(page.getByLabel('最低剩余比例')).toHaveValue('10%')
+  await expect(page.getByLabel('最低剩余容量')).toHaveValue('50GB')
+  await page.getByLabel('最低剩余比例').fill('0%')
+  await page.getByLabel('最低剩余容量').fill('0')
   await page.getByRole('button', { name: '保存设置' }).click()
-  await expect(page.getByRole('status')).toHaveText('已保存 7 项设置')
+  await expect(page.getByRole('status')).toHaveText('已保存 9 项设置')
+  const disk = (await (await page.request.get('/api/stats')).json()).storage.disk
+  expect([disk.min_free_ratio, disk.min_free_bytes, disk.low]).toEqual([0, 0, false])
 
   await page.reload()
   await expect(poll).toHaveValue('45m')
@@ -200,6 +206,8 @@ test('settings: validation, save survives reload, reset to env', async ({ page, 
   await expect(page.getByLabel('带宽上限')).toHaveValue('5MB')
   await expect(page.getByLabel('清晰度策略')).toHaveValue('max:720p')
   await expect(page.getByLabel('下载 HDR/杜比视界')).toBeChecked()
+  await expect(page.getByLabel('最低剩余比例')).toHaveValue('0%')
+  await expect(page.getByLabel('最低剩余容量')).toHaveValue('0')
 
   await page.getByRole('button', { name: '保存设置' }).click()
   await expect(page.getByRole('status')).toHaveText('没有需要保存的修改')

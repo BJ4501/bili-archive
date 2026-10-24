@@ -3,12 +3,14 @@ import {
   SETTING_FIELDS,
   diffSettings,
   formatDuration,
+  formatRatio,
   formatSize,
   parseCodecs,
   parseDuration,
   parseField,
   parseQualityPolicy,
   parseQuietHours,
+  parseRatio,
   parseSize,
   toForm,
 } from './settingsForm'
@@ -28,6 +30,8 @@ const ENV = {
   codec_preference: 'avc,hevc,av1',
   hdr: false,
   extra_audio: false,
+  disk_min_free_ratio: 0.1,
+  disk_min_free_bytes: 50 * 1024 ** 3,
 }
 
 describe('duration', () => {
@@ -91,6 +95,19 @@ describe('sizes and codecs', () => {
     expect(parseSize('fast').ok).toBe(false)
     expect(formatSize(5 * 1024 ** 2)).toBe('5MB')
     expect(formatSize(1500)).toBe('1500')
+    expect(parseSize('1.5T')).toEqual({ ok: true, value: 1.5 * 1024 ** 4 })
+    expect(formatSize(50 * 1024 ** 3)).toBe('50GB')
+    expect(formatSize(2 * 1024 ** 4)).toBe('2TB')
+  })
+
+  it('parses disk ratios as percent or fraction', () => {
+    expect(parseRatio('10%')).toEqual({ ok: true, value: 0.1 })
+    expect(parseRatio('0.05')).toEqual({ ok: true, value: 0.05 })
+    expect(parseRatio('0')).toEqual({ ok: true, value: 0 })
+    expect(parseRatio('150%').ok).toBe(false)
+    expect(parseRatio('-1').ok).toBe(false)
+    expect(formatRatio(0.1)).toBe('10%')
+    expect(formatRatio(0.075)).toBe('7.5%')
   })
 
   it('validates codec lists', () => {
@@ -117,6 +134,8 @@ describe('diffSettings', () => {
       download_concurrency: '2',
       rate_limit_rps: '0.25',
       hdr: true,
+      disk_min_free_ratio: '5%',
+      disk_min_free_bytes: '100GB',
     }
     expect(diffSettings(form, ENV)).toEqual({
       changes: {
@@ -127,6 +146,8 @@ describe('diffSettings', () => {
         download_concurrency: 2,
         rate_limit_rps: 0.25,
         hdr: true,
+        disk_min_free_ratio: 0.05,
+        disk_min_free_bytes: 100 * 1024 ** 3,
       },
       errors: {},
     })

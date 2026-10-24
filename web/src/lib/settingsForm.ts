@@ -38,16 +38,17 @@ export function durationSeconds(serialized: unknown): number {
   return parsed.ok ? parsed.value : 0
 }
 
-const SIZE_UNITS: Record<string, number> = { '': 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3 }
+const SIZE_UNITS: Record<string, number> = { '': 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3, t: 1024 ** 4 }
 
 export function parseSize(text: string): Parsed<number> {
-  const match = /^(\d+(?:\.\d+)?)\s*([kmg]?)i?b?(?:\/s)?$/i.exec(text.trim())
-  if (!match) return fail('格式如 0（不限）、500KB、5MB')
+  const match = /^(\d+(?:\.\d+)?)\s*([kmgt]?)i?b?(?:\/s)?$/i.exec(text.trim())
+  if (!match) return fail('格式如 0、500KB、5MB、50GB')
   return ok(Math.floor(Number(match[1]) * SIZE_UNITS[match[2]!.toLowerCase()]!))
 }
 
 export function formatSize(bytes: number): string {
   for (const [unit, size] of [
+    ['TB', 1024 ** 4],
     ['GB', 1024 ** 3],
     ['MB', 1024 ** 2],
     ['KB', 1024],
@@ -55,6 +56,17 @@ export function formatSize(bytes: number): string {
     if (bytes >= size && bytes % size === 0) return `${bytes / size}${unit}`
   }
   return String(bytes)
+}
+
+export const formatRatio = (ratio: number): string => `${Number((ratio * 100).toFixed(4))}%`
+
+export function parseRatio(text: string): Parsed<number> {
+  const value = text.trim()
+  const match = /^(\d+(?:\.\d+)?)\s*(%?)$/.exec(value)
+  if (!match) return fail('格式如 10% 或 0.1')
+  const ratio = match[2] ? Number(match[1]) / 100 : Number(match[1])
+  if (ratio > 1) return fail('不能超过 100%')
+  return ok(Number(ratio.toFixed(6)))
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0')
@@ -134,7 +146,17 @@ function parseUrl(text: string): Parsed<string> {
   return fail('请输入 http(s) 地址或留空')
 }
 
-export type FieldKind = 'duration' | 'integer' | 'rate' | 'size' | 'quiet' | 'quality' | 'codecs' | 'bool' | 'url'
+export type FieldKind =
+  | 'duration'
+  | 'integer'
+  | 'rate'
+  | 'size'
+  | 'ratio'
+  | 'quiet'
+  | 'quality'
+  | 'codecs'
+  | 'bool'
+  | 'url'
 
 export interface SettingField {
   key: string
@@ -145,7 +167,7 @@ export interface SettingField {
   minSeconds?: number
 }
 
-export const SETTING_GROUPS = ['清晰度', '下载节奏', '限流', '刷新策略', '外部地址'] as const
+export const SETTING_GROUPS = ['清晰度', '下载节奏', '限流', '刷新策略', '磁盘', '外部地址'] as const
 
 export const SETTING_FIELDS: SettingField[] = [
   { key: 'quality_policy', label: '清晰度策略', kind: 'quality', group: '清晰度', hint: 'best 或 max:<清晰度>' },
@@ -158,6 +180,14 @@ export const SETTING_FIELDS: SettingField[] = [
   { key: 'quiet_hours', label: 'P1 静默时间窗', kind: 'quiet', group: '下载节奏', hint: '如 01:00-07:00,12:00-13:00；留空不限' },
   { key: 'rate_limit_rps', label: 'API 速率（次/秒）', kind: 'rate', group: '限流' },
   { key: 'poll_interval', label: '收藏夹轮询间隔', kind: 'duration', group: '刷新策略', hint: '不少于 10m', minSeconds: 600 },
+  {
+    key: 'disk_min_free_ratio',
+    label: '最低剩余比例',
+    kind: 'ratio',
+    group: '磁盘',
+    hint: '剩余低于该比例或下方容量即暂停 P1 下载并告警，如 10%',
+  },
+  { key: 'disk_min_free_bytes', label: '最低剩余容量', kind: 'size', group: '磁盘', hint: '如 50GB；0 为不按容量判断' },
   { key: 'public_base_url', label: '外部访问地址', kind: 'url', group: '外部地址', hint: '生成签名 URL 用' },
   { key: 'webhook_url', label: '告警 Webhook', kind: 'url', group: '外部地址' },
 ]
@@ -173,6 +203,8 @@ export function toFormValue(field: SettingField, raw: unknown): FormValue {
       return formatDuration(durationSeconds(raw))
     case 'size':
       return formatSize(Number(raw) || 0)
+    case 'ratio':
+      return formatRatio(Number(raw) || 0)
     default:
       return raw === null || raw === undefined ? '' : String(raw)
   }
@@ -199,6 +231,8 @@ export function parseField(field: SettingField, value: FormValue): Parsed<unknow
       return parseNumber(text, { exclusiveMin: 0 })
     case 'size':
       return parseSize(text)
+    case 'ratio':
+      return parseRatio(text)
     case 'quiet':
       return parseQuietHours(text)
     case 'quality':
