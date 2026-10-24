@@ -1,9 +1,13 @@
 import json
+from datetime import UTC, datetime
+from pathlib import Path
 
 import httpx
 import pytest
 import respx
 
+from bili_archive.archive.rebuild import DANMAKU_FILE
+from bili_archive.archive.storage import Storage
 from bili_archive.bili import BiliClient
 from bili_archive.bili.dm import (
     HISTORY_INDEX_URL,
@@ -32,6 +36,15 @@ def proto_response(content: bytes) -> httpx.Response:
     return httpx.Response(
         200, content=content, headers={"content-type": "application/octet-stream"}
     )
+
+
+def test_history_path_matches_rebuild(tmp_path: Path) -> None:
+    fetched_at = datetime(2026, 10, 24, 1, 2, 3, 456789, tzinfo=UTC)
+    path = Storage(tmp_path).danmaku_history_path("BV1ASnE65EWM", CID, fetched_at, "2026-09-03")
+    assert path.parent == Storage(tmp_path).danmaku_dir("BV1ASnE65EWM", CID)
+    assert path.name == "20261024T010203456789Z.history.2026-09-03.pb.zst"
+    match = DANMAKU_FILE.fullmatch(path.name)
+    assert match is not None and match["kind"].startswith("history")
 
 
 # --- endpoints -------------------------------------------------------------------

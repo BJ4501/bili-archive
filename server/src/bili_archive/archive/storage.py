@@ -67,6 +67,9 @@ class Storage:
     def danmaku_seg_path(self, bvid: str, cid: int, fetched_at: datetime, index: int) -> Path:
         return self.danmaku_dir(bvid, cid) / f"{stamp(fetched_at)}.seg{index}.pb.zst"
 
+    def danmaku_history_path(self, bvid: str, cid: int, fetched_at: datetime, day: str) -> Path:
+        return self.danmaku_dir(bvid, cid) / f"{stamp(fetched_at)}.history.{day}.pb.zst"
+
     def danmaku_xml_path(self, bvid: str, cid: int, fetched_at: datetime) -> Path:
         return self.danmaku_dir(bvid, cid) / f"{stamp(fetched_at)}.xml.zst"
 
