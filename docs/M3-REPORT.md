@@ -55,3 +55,24 @@
 - `rebuild-index` 不会恢复 `comment_full_fetched_at`，重建后 sweep 会把全量重走一遍（rpid upsert，入库结果不变）。
 - 请求量估算：TIME 每页 20 条，2000 页上限约 4 万条一级评论；在 0.5 req/s 下最多约 67 分钟令牌时间，分 34 片完成。
 - 设置页没有 `full_comment_jobs` 提示，也没有手动全量按钮（本模块不改 web/）。
+
+## M3-03 弹幕/评论全文搜索
+
+### 实现
+- 迁移 0009：`danmaku_fts`、`comment_fts`，FTS5 外部内容表（`content='danmaku'/'comment'`，rowid 为 `dmid`/`rpid`），`tokenize='trigram'`，迁移时 `rebuild` 回填。触发器为 `AFTER INSERT`、`AFTER UPDATE OF content`、`AFTER DELETE`。入库 upsert 只更新 `last_seen_at`（弹幕），或 `like`/`flags`/`last_seen_at` 等（评论），都不在 `SET` 里写 `content`，所以不会触发重建索引。删 page 级联删除弹幕时也会走删除触发器。
+- `db/fts.py`：`is_fts_table` 能识别三张 FTS 表及其影子表（alembic 比对时排除）。
+- `search.py` + `api/search.py`：查询词不少于 3 字时用 trigram `MATCH`（`phrase` 转义），少于 3 字用 `LIKE`（`autoescape`，`%`/`_` 按字面匹配）。按 `ctime DESC, id DESC` 排序。`total` 用 `LIMIT 1001` 计数，最多到 1000。
+
+### PRD §5.1 增补
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/search?q=&type=danmaku\|comment&bvid=&page=&page_size=` | admin。`q` 去掉首尾空白后为空时 422；`type` 必填，不支持 `all`；`bvid` 格式不对时 422；`page_size` ≤ 100。返回 `{q, type, page, page_size, total, total_capped, items}`。弹幕 item：`dmid,cid,aid,bvid,page_no,progress_ms,content,highlights,ctime,title`；评论 item：`rpid,aid,bvid,root,content,highlights,ctime,mid,uname,like,title`。ID 都是字符串，`ctime` 为 Unix 秒，`title` 取最新 revision。 |
+
+### 设计取舍
+- 高亮返回 `highlights: [[start, end), …]`，偏移单位是 **Unicode 码点**（Python 字符串下标），不是 UTF-16。前端要用 `Array.from(content)` 来切分，否则 emoji 之后的位置会错位。匹配不区分大小写，按顺序找、不重叠。`content` 原样返回，不返回 HTML。
+- 只按时间排序，不按相关度：trigram 词组匹配几乎没有有意义的 rank，而且按时间排更方便配合 `LIMIT` 分页。
+
+### 遗留
+- trigram 与 Python 高亮的大小写折叠规则可能不完全一致（例如 `İ` 这类小写后长度会变的字符），这种情况下可能命中了但 `highlights` 为空。
+- `total` 封顶 1000 只限制计数，翻页本身不限制；超过 1000 条后翻到很深的页，`OFFSET` 会变慢。
+- 评论通过 `comment.oid = video.aid` 关联，库里没有对应视频的评论搜不到。
