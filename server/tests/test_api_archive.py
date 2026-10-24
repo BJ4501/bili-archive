@@ -337,6 +337,21 @@ def test_manual_history_danmaku(admin: TestClient) -> None:
     assert admin.post(f"/api/videos/{av2bv(103)}/danmaku/history").status_code == 409
 
 
+def test_manual_full_comments(admin: TestClient) -> None:
+    url = f"/api/videos/{av2bv(103)}/comments/full"
+    first = admin.post(url)
+    assert first.status_code == 202 and first.json()["created"] and first.json()["aid"] == "103"
+    again = admin.post(url).json()
+    assert not again["created"] and again["id"] == first.json()["id"]
+    (job,) = jobs_in(admin)
+    assert (job.type, job.dedup_key) == ("comment_full", "comment_full:103")
+    assert job.priority == Priority.BACKFILL and job.sort_key == MANUAL
+    assert job.payload_json == {"aid": 103, "bvid": av2bv(103)}
+
+    assert admin.post(f"/api/videos/{av2bv(102)}/comments/full").status_code == 409
+    assert admin.post(f"/api/videos/{av2bv(999)}/comments/full").status_code == 404
+
+
 def run_db(admin: TestClient, action: Callable[[AsyncSession], Awaitable[object]]) -> None:
     async def go() -> None:
         async with admin.app.state.db.write() as session:

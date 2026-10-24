@@ -1,5 +1,5 @@
-"""Video list, detail, manual rescue and history danmaku backfill (F-WEB-1, F-WEB-4, F-FAV-6,
-F-DM-1)."""
+"""Video list, detail, manual rescue, history danmaku backfill and full comment walk (F-WEB-1,
+F-WEB-4, F-FAV-6, F-DM-1, F-CM-2)."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ from ..comments.query import CommentSort, list_comments, parse_cursor
 from ..db import Database
 from ..db.enums import ArchiveStatus, Priority, RemoteStatus
 from ..db.models import Video
+from ..jobs.full_comments import full_comment_request
 from ..jobs.history import pending_history
 from ..jobs.manual import request_download
 from ..jobs.ordering import MANUAL
@@ -192,6 +193,22 @@ async def danmaku_history(bvid: str, db: Db, queue: Queue, request: Request) -> 
     job, created = await queue.enqueue(replace(pending[0], sort_key=MANUAL))
     wake_worker(request)
     return {"id": job.id, "status": job.status.value, "created": created, "aid": str(aid)}
+
+
+@router.post("/{bvid}/comments/full", status_code=status.HTTP_202_ACCEPTED)
+async def comments_full(bvid: str, db: Db, queue: Queue, request: Request) -> dict[str, Any]:
+    """F-CM-2: queue the P4 full comment walk now, ahead of other backfills, whatever the
+    folder setting; a finished walk is done again."""
+    bvid = _bvid(bvid)
+    async with db.read() as session:
+        video = await session.scalar(select(Video).where(Video.bvid == bvid))
+    if video is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown video")
+    if video.remote_status is not RemoteStatus.NORMAL:
+        raise HTTPException(status.HTTP_409_CONFLICT, "comments of this video are unavailable")
+    job, created = await queue.enqueue(full_comment_request(video.aid, bvid, sort_key=MANUAL))
+    wake_worker(request)
+    return {"id": job.id, "status": job.status.value, "created": created, "aid": str(video.aid)}
 
 
 @router.get("/{bvid}/comments")
