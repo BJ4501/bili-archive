@@ -10,8 +10,9 @@ from bili_archive.bili.bvid import av2bv
 from bili_archive.db import Database
 from bili_archive.db.enums import ArchiveStatus, JobStatus, Priority
 from bili_archive.db.models import FavoriteFolder, FavoriteItem, Video
-from bili_archive.jobs import JobQueue, JobType
 from bili_archive.jobs.ordering import NORMAL, SUSPECT
+from bili_archive.jobs.queue import JobQueue
+from bili_archive.jobs.types import JobType
 
 from .fav_fixtures import BASE_FAV, FolderServer, media
 from .job_fakes import FakeClock

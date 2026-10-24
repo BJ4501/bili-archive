@@ -16,8 +16,9 @@ from bili_archive.config import Settings
 from bili_archive.db import Database
 from bili_archive.db.enums import JobStatus, Priority, RemoteStatus
 from bili_archive.db.models import FavoriteFolder, FavoriteItem, SyncExclusion, Video
-from bili_archive.jobs import JobQueue, JobRequest, JobResult, JobType, JobView
-from bili_archive.jobs.registry import JobContext
+from bili_archive.jobs.queue import JobQueue
+from bili_archive.jobs.registry import JobContext, JobResult
+from bili_archive.jobs.types import JobRequest, JobType, JobView
 from bili_archive.runtime.full_comments import pending_full_comments
 from bili_archive.runtime.handlers import default_registry
 from bili_archive.runtime.history import pending_history

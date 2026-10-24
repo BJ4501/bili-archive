@@ -36,8 +36,10 @@ from bili_archive.db.models import (
     Video,
     VideoRevision,
 )
-from bili_archive.jobs import JobContext, JobQueue, JobRequest, JobType
 from bili_archive.jobs.ordering import rescue_key
+from bili_archive.jobs.queue import JobQueue
+from bili_archive.jobs.registry import JobContext
+from bili_archive.jobs.types import JobRequest, JobType
 from bili_archive.runtime.handlers import meta_refresh, rescue
 from bili_archive.settings_store import put_value
 

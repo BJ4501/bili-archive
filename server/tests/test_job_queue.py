@@ -5,8 +5,8 @@ import pytest
 
 from bili_archive.db import Database
 from bili_archive.db.enums import JobStatus, Priority
-from bili_archive.jobs import JobConflictError, JobQueue, JobRequest
-from bili_archive.jobs.queue import LEASE_EXPIRED
+from bili_archive.jobs.queue import LEASE_EXPIRED, JobQueue
+from bili_archive.jobs.types import JobConflictError, JobRequest
 
 from .job_fakes import FakeClock
 

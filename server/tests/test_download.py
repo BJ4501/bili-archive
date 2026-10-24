@@ -27,7 +27,8 @@ from bili_archive.download.fmp4 import derive_segment_base, sidx_references_moof
 from bili_archive.download.service import INTERACTIVE, DownloadService, ValidationError
 from bili_archive.download.streams import RemoteFile
 from bili_archive.download.tools import MediaTools
-from bili_archive.jobs import JobContext, JobType, JobView
+from bili_archive.jobs.registry import JobContext
+from bili_archive.jobs.types import JobType, JobView
 from bili_archive.runtime.handlers import download, meta_refresh, quality_probe
 from bili_archive.services import AppServices
 

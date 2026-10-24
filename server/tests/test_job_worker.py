@@ -9,17 +9,10 @@ from bili_archive.bili.circuit import CircuitBreaker
 from bili_archive.bili.errors import CircuitOpenError
 from bili_archive.db import Database
 from bili_archive.db.enums import JobStatus, Priority
-from bili_archive.jobs import (
-    DeferJob,
-    JobContext,
-    JobQueue,
-    JobRegistry,
-    JobRequest,
-    JobResult,
-    JobSpec,
-    PermanentJobError,
-)
 from bili_archive.jobs.gates import DiskGuard, DiskUsage, Gates, PauseReason, disk_low
+from bili_archive.jobs.queue import JobQueue
+from bili_archive.jobs.registry import JobContext, JobRegistry, JobResult, JobSpec
+from bili_archive.jobs.types import DeferJob, JobRequest, PermanentJobError
 from bili_archive.runtime.worker import Worker
 
 from .job_fakes import FakeClock, Runtime

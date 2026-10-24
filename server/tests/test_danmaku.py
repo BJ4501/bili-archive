@@ -19,7 +19,8 @@ from bili_archive.danmaku.service import DanmakuService
 from bili_archive.db import Database
 from bili_archive.db.enums import DanmakuSource, JobStatus, Priority, RefreshTarget
 from bili_archive.db.models import Danmaku, Page, RefreshSchedule, Video
-from bili_archive.jobs import JobContext, JobType, JobView
+from bili_archive.jobs.registry import JobContext
+from bili_archive.jobs.types import JobType, JobView
 from bili_archive.runtime.handlers import danmaku as danmaku_handler
 from bili_archive.services import AppServices
 
