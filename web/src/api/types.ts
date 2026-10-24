@@ -192,6 +192,8 @@ export interface CommentPage {
   stored: number
   partial: boolean
   fetched_at: string | null
+  full_fetched_at: string | null
+  full_capped: boolean
   items: CommentItem[]
   next_cursor: string | null
 }

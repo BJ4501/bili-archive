@@ -494,6 +494,9 @@ async def test_full_capped_still_expands_nested(
 
     clock.advance(timedelta(seconds=1))
     await svc.fetch(AID)
+    async with db.read() as session:
+        listed = await list_comments(session, await session.get_one(Video, AID))
+    assert listed["full_capped"] is True and listed["partial"] is False
     clock.advance(timedelta(seconds=1))
     second = await svc.fetch_full(AID, first.next, budget=Budget(requests=4))
     assert second is not None and second.finished and not second.capped

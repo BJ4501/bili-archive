@@ -112,6 +112,10 @@ async def list_comments(
         "stored": stored or 0,
         "partial": video.comment_partial,
         "fetched_at": video.comment_fetched_at.isoformat() if video.comment_fetched_at else None,
+        "full_fetched_at": (
+            video.comment_full_fetched_at.isoformat() if video.comment_full_fetched_at else None
+        ),
+        "full_capped": bool(video.comment_full_capped),
         "items": [comment_json(c, u) for c, u in rows[:limit]],
         "next_cursor": str(offset + limit) if more else None,
     }

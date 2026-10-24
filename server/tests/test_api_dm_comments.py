@@ -91,6 +91,7 @@ def test_comments_hot_and_time(api: TestClient) -> None:
     hot = api.get(f"/api/videos/{BVID}/comments").json()
     assert hot["aid"] == str(AID) and hot["partial"] is True and hot["total"] == 1670
     assert hot["stored"] == 28 and len(hot["items"]) == 20
+    assert hot["full_fetched_at"] is None and hot["full_capped"] is False
     assert [i["rpid"] for i in hot["items"][:3]] == ["3", "2", "1"]
     assert hot["items"][0]["top"] is True and hot["items"][0]["uname"] == "someone"
     assert hot["items"][0]["mid"] == "42"
