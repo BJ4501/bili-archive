@@ -378,10 +378,11 @@ async def test_full_capped_at_total_pages(
         AID, FullCursor(offset="p5", pages_done=4, part=2)
     )
     assert report is not None and report.capped and report.finished and report.pages == 3
-    assert snapshots(storage)[0]["partial"] is True
+    assert snapshots(storage)[0]["capped"] is True and snapshots(storage)[0]["partial"] is False
     async with db.read() as session:
         row = await session.get_one(Video, AID)
-    assert row.comment_full_fetched_at is not None and row.comment_partial is True
+    assert row.comment_full_fetched_at is not None and row.comment_full_capped is True
+    assert row.comment_partial is False
 
 
 @pytest.mark.usefixtures("video")
@@ -490,7 +491,7 @@ async def test_full_capped_still_expands_nested(
     async with db.read() as session:
         row = await session.get_one(Video, AID)
     assert row.comment_full_fetched_at is None and row.comment_full_capped
-    assert row.comment_partial is True
+    assert row.comment_partial is False
 
     clock.advance(timedelta(seconds=1))
     await svc.fetch(AID)
@@ -500,7 +501,7 @@ async def test_full_capped_still_expands_nested(
     clock.advance(timedelta(seconds=1))
     second = await svc.fetch_full(AID, first.next, budget=Budget(requests=4))
     assert second is not None and second.finished and not second.capped
-    assert [s["partial"] for s in snapshots(storage)] == [True, False, True]
+    assert [s.get("capped") for s in snapshots(storage)] == [True, None, True]
     async with db.read() as session:
         row = await session.get_one(Video, AID)
     assert row.comment_full_fetched_at == clock.now() and row.comment_full_capped is True

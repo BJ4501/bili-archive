@@ -361,6 +361,8 @@ class IndexRebuilder:
             _, new = await upsert_comments(session, items, fetched_at)
             report.comments_new += new
             report.comment_files += 1
+            if "capped" in snapshot:
+                video.comment_full_capped = bool(snapshot["capped"])
             if video.comment_fetched_at is None or video.comment_fetched_at <= fetched_at:
                 video.comment_fetched_at = fetched_at
                 video.comment_partial = bool(snapshot.get("partial"))

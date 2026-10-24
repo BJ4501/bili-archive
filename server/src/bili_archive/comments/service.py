@@ -363,7 +363,7 @@ class CommentService:
             if row is not None:
                 row.comment_fetched_at = fetched_at
                 row.comment_full_capped = capped
-                row.comment_partial = capped
+                row.comment_partial = False
                 if report.total is not None:
                     row.comment_total = report.total
                 if report.finished:
@@ -517,7 +517,8 @@ class CommentService:
             "mode": int(ReplyMode.TIME),
             "limit": None,
             "logged_in": True,
-            "partial": capped,
+            "partial": False,
+            "capped": capped,
             "part": part,
             "phase": cursor.phase.value,
             "offset": cursor.offset,
