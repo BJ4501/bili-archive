@@ -1,7 +1,9 @@
-"""Danmaku endpoints (F-DM-1): protobuf `seg.so` segments, XML `list.so` fallback."""
+"""Danmaku endpoints (F-DM-1): protobuf `seg.so` segments, XML `list.so` fallback, and the
+login-only history date index / per-day segments (P4 backfill)."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Any
 
@@ -9,10 +11,12 @@ from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 from google.protobuf.message import Message
 
 from ..db.enums import Priority
-from .client import API, BiliClient
+from .client import API, BiliClient, BiliResponse, endpoint_of, raise_for_code
 
 SEG_URL = f"{API}/x/v2/dm/wbi/web/seg.so"
 XML_URL = f"{API}/x/v1/dm/list.so"
+HISTORY_INDEX_URL = f"{API}/x/v2/dm/history/index"
+HISTORY_SEG_URL = f"{API}/x/v2/dm/web/history/seg.so"
 SEGMENT_SECONDS = 360
 PACKAGE = "bilibili.community.service.dm.v1"
 
@@ -114,3 +118,36 @@ async def fetch_segment(
 async def fetch_xml(client: BiliClient, cid: int, priority: int = Priority.REFRESH) -> bytes:
     response = await client.call("GET", XML_URL, params={"oid": cid}, priority=priority)
     return response.http.content
+
+
+async def fetch_history_index(
+    client: BiliClient, cid: int, month: str, priority: int = Priority.BACKFILL
+) -> list[str]:
+    """Dates (YYYY-MM-DD) of `month` (YYYY-MM) that have history danmaku; -101 when logged out."""
+    params = {"type": 1, "oid": cid, "month": month}
+    data = await client.get(HISTORY_INDEX_URL, params=params, priority=priority)
+    return [str(d) for d in data or []]
+
+
+def _json_body(content: bytes) -> dict[str, Any] | None:
+    """seg.so answers errors (e.g. -101) as JSON even without a JSON content type; a
+    DmSegMobileReply never starts with `{` (field 15 is unused)."""
+    if not content.startswith(b"{"):
+        return None
+    try:
+        body = json.loads(content)
+    except ValueError:
+        return None
+    return body if isinstance(body, dict) else None
+
+
+async def fetch_history_seg(
+    client: BiliClient, cid: int, day: str, priority: int = Priority.BACKFILL
+) -> bytes:
+    """DmSegMobileReply of all danmaku visible on `day` (YYYY-MM-DD)."""
+    params = {"type": 1, "oid": cid, "date": day}
+    response = await client.call("GET", HISTORY_SEG_URL, params=params, priority=priority)
+    content = response.http.content
+    if response.payload is None and (body := _json_body(content)) is not None:
+        raise_for_code(endpoint_of(HISTORY_SEG_URL), BiliResponse(response.http, body))
+    return content
