@@ -21,5 +21,9 @@ export const downloadVideo = (bvid: string) => api.post<JobAck>(`${videoPath(bvi
 
 export const rescueVideo = (bvid: string) => api.post<JobAck>(`${videoPath(bvid)}/rescue`)
 
+export const backfillHistory = (bvid: string) => api.post<JobAck>(`${videoPath(bvid)}/danmaku/history`)
+
+export const fetchFullComments = (bvid: string) => api.post<JobAck>(`${videoPath(bvid)}/comments/full`)
+
 export const deleteVideo = (bvid: string, files: boolean) =>
   request<DeleteResult>(videoPath(bvid), { method: 'DELETE', query: { files } })

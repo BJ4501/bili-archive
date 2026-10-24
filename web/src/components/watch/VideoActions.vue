@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { JobAck, VideoDetail } from '../../api/types'
-import { deleteVideo, downloadVideo, rescueVideo } from '../../api/videos'
+import { backfillHistory, deleteVideo, downloadVideo, fetchFullComments, rescueVideo } from '../../api/videos'
 import { describeError } from '../../lib/resource'
 
 const props = defineProps<{ video: VideoDetail }>()
@@ -39,6 +39,16 @@ const rescue = () =>
     message.value = queued('抢救', await rescueVideo(props.video.bvid))
   })
 
+const history = () =>
+  run(async () => {
+    message.value = queued('历史弹幕回填', await backfillHistory(props.video.bvid))
+  })
+
+const fullComments = () =>
+  run(async () => {
+    message.value = queued('全量评论', await fetchFullComments(props.video.bvid))
+  })
+
 function openDelete(): void {
   withFiles.value = false
   failure.value = null
@@ -58,6 +68,8 @@ const confirmDelete = () =>
   <div class="actions">
     <button type="button" :disabled="busy" @click="download">重新下载</button>
     <button type="button" :disabled="busy" @click="rescue">抢救</button>
+    <button type="button" :disabled="busy" @click="history">回填历史弹幕</button>
+    <button type="button" :disabled="busy" @click="fullComments">全量评论</button>
     <button type="button" class="danger" :disabled="busy" @click="openDelete">删除…</button>
     <p v-if="message" class="notice" role="status">{{ message }}</p>
     <p v-if="failure && !confirming" class="notice error" role="alert">{{ failure }}</p>

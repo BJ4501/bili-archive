@@ -52,6 +52,14 @@ test('re-download and rescue enqueue jobs', async ({ page, seed }) => {
   await expect(page.getByRole('status').filter({ hasText: '抢救' })).toHaveText(/^已加入抢救队列（任务 #\d+）$/)
 })
 
+test('history backfill and full comment walk answer from the server', async ({ page, seed }) => {
+  await openLoggedIn(page, seed.password, `/watch/${seed.videos.main}`)
+  await page.getByRole('button', { name: '全量评论' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '全量评论' })).toHaveText(/^(已加入全量评论队列|全量评论任务已在队列中)（任务 #\d+）$/)
+  await page.getByRole('button', { name: '回填历史弹幕' }).click()
+  await expect(page.getByRole('status').or(page.getByRole('alert')).filter({ hasText: /历史/ })).toBeVisible()
+})
+
 test('delete asks for confirmation and removes the record and files', async ({ page, seed }) => {
   const bvid = seed.videos.disposable
   await openLoggedIn(page, seed.password, `/watch/${bvid}`)
