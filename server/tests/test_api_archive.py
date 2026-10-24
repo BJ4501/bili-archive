@@ -216,6 +216,31 @@ def test_patch_and_sync_folder(admin: TestClient) -> None:
     assert [j.target for j in jobs_in(admin)] == ["2", "1"]
 
 
+def test_patch_full_comment_mode_queues_full_walks(admin: TestClient) -> None:
+    def full_jobs() -> list[Job]:
+        return [j for j in jobs_in(admin) if j.type == "comment_full"]
+
+    turned_on = admin.patch("/api/folders/1", json={"full_comment_mode": True}).json()
+    assert turned_on["full_comment_mode"] and turned_on["full_comment_jobs"] == 1
+    (job,) = full_jobs()
+    assert (job.dedup_key, job.priority) == ("comment_full:101", Priority.BACKFILL)
+    assert job.sort_key == -int(T0.timestamp())
+
+    assert (
+        admin.patch("/api/folders/1", json={"full_comment_mode": True}).json()["full_comment_jobs"]
+        == 0
+    )
+    turned_off = admin.patch("/api/folders/1", json={"full_comment_mode": False}).json()
+    assert "full_comment_jobs" not in turned_off
+    assert [j.status for j in full_jobs()] == [JobStatus.QUEUED]
+
+    unmonitored = admin.patch("/api/folders/2", json={"full_comment_mode": True}).json()
+    assert unmonitored["full_comment_jobs"] == 0
+    monitored = admin.patch("/api/folders/2", json={"monitored": True}).json()
+    assert monitored["full_comment_jobs"] == 1
+    assert [j.target for j in full_jobs()] == ["101", "103"]
+
+
 def test_video_list_default_sort_and_fields(admin: TestClient) -> None:
     body = admin.get("/api/videos").json()
     assert body["total"] == 3

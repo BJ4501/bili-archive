@@ -1,4 +1,4 @@
-"""Favourite folders (F-FAV-1, F-FAV-6)."""
+"""Favourite folders (F-FAV-1, F-FAV-6, F-CM-2)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from ..bili.errors import BiliApiError, BiliError
 from ..db import Database
 from ..db.enums import AccountMode, Priority
 from ..db.models import FavoriteFolder, FavoriteItem
+from ..jobs.full_comments import pending_full_comments
 from ..jobs.ordering import FOLDER_SYNC
 from ..jobs.queue import JobQueue
 from ..jobs.types import JobRequest, JobType
@@ -88,6 +89,17 @@ async def _enqueue_sync(
     return {"id": job.id, "status": job.status.value, "priority": job.priority}
 
 
+async def _enqueue_full_comments(db: Database, queue: JobQueue, media_id: int) -> int:
+    """F-CM-2: queue the P4 full walk of every pending video in the folder; returns how many
+    jobs were created."""
+    created = 0
+    async with db.write() as session:
+        for job_request in await pending_full_comments(session, media_id=media_id):
+            _, new = await queue.enqueue_in(session, job_request)
+            created += new
+    return created
+
+
 @router.get("")
 async def list_folders(db: Db, accounts: Accounts, remote: bool = True) -> dict[str, Any]:
     account = await accounts.current()
@@ -158,6 +170,9 @@ async def patch_folder(
     result = _folder(folder, counts.get(media_id, 0))
     if started:
         result["job"] = await _enqueue_sync(queue, request, media_id, full=True)
+    if changes.get("full_comment_mode") or (started and folder.full_comment_mode):
+        result["full_comment_jobs"] = await _enqueue_full_comments(db, queue, media_id)
+        wake_worker(request)
     return result
 
 
