@@ -23,12 +23,15 @@ a {
 }
 
 a:hover {
+  color: var(--accent-hover);
   text-decoration: underline;
 }
 
 h1 {
-  font-size: 1.4rem;
-  margin: 0 0 1rem;
+  font-size: var(--font-size-h1);
+  font-weight: 500;
+  line-height: 1.4;
+  margin: 0 0 var(--space-4);
 }
 
 button,
@@ -47,20 +50,54 @@ button:disabled {
   opacity: 0.6;
 }
 
+button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 input,
 select {
-  padding: 0.45rem 0.6rem;
+  padding: 7px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   background: var(--surface);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+input::placeholder {
+  color: var(--weak);
+}
+
+input:hover,
+select:hover {
+  border-color: var(--border-strong);
+}
+
+input:focus,
+select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
 }
 
 .primary {
-  padding: 0.5rem 1rem;
-  border: 0;
-  border-radius: var(--radius);
+  padding: 7px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-control);
   background: var(--accent);
   color: var(--accent-text);
+  font-weight: 500;
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.primary:active:not(:disabled) {
+  background: var(--accent-active);
+  border-color: var(--accent-active);
 }
 
 .link-button {
@@ -71,27 +108,33 @@ select {
 }
 
 .link-button:hover {
-  color: var(--text);
+  color: var(--accent);
 }
 
 .topbar {
   display: flex;
   align-items: center;
-  gap: 1.5rem;
-  height: 52px;
-  padding: 0 1.5rem;
+  gap: var(--space-6);
+  height: 56px;
+  padding: 0 var(--space-6);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
 
 .brand {
+  font-size: var(--font-size-h2);
   font-weight: 600;
   color: var(--text);
 }
 
+.brand:hover {
+  color: var(--accent);
+  text-decoration: none;
+}
+
 .topnav {
   display: flex;
-  gap: 1rem;
+  gap: var(--space-6);
   flex: 1;
 }
 
@@ -99,8 +142,14 @@ select {
   color: var(--muted);
 }
 
+.topnav a:hover {
+  color: var(--accent);
+  text-decoration: none;
+}
+
 .topnav a.active {
   color: var(--accent);
+  font-weight: 500;
 }
 
 .page {
@@ -112,8 +161,9 @@ select {
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.5rem;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-6);
 }
 
 .login {
@@ -146,11 +196,12 @@ select {
 
 .badge {
   display: inline-block;
-  padding: 0 0.4rem;
-  margin-left: 0.4rem;
+  padding: 0 6px;
+  margin-left: var(--space-1);
   border: 1px solid var(--border);
   border-radius: 4px;
-  font-size: 0.8rem;
+  font-size: var(--font-size-sm);
+  line-height: 18px;
   color: var(--muted);
 }
 
@@ -202,10 +253,16 @@ select {
 }
 
 button:not(.primary, .link-button) {
-  padding: 0.4rem 0.9rem;
+  padding: 6px 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: var(--surface);
+  transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+}
+
+button:not(.primary, .link-button):hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 button.danger {
@@ -213,9 +270,16 @@ button.danger {
   color: var(--danger);
 }
 
+button.danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
 h2 {
-  font-size: 1.05rem;
-  margin: 0 0 0.75rem;
+  font-size: var(--font-size-h2);
+  font-weight: 500;
+  margin: 0 0 var(--space-3);
 }
 
 .badges {
@@ -229,18 +293,28 @@ h2 {
 }
 
 .badge.ok {
-  border-color: var(--ok);
+  border-color: transparent;
+  background: var(--ok-soft);
   color: var(--ok);
 }
 
 .badge.warn {
-  border-color: var(--warn);
+  border-color: transparent;
+  background: var(--warn-soft);
   color: var(--warn);
 }
 
 .badge.danger {
-  border-color: var(--danger);
+  border-color: transparent;
+  background: var(--danger-soft);
   color: var(--danger);
+}
+
+/* Emphasis / "liked" tags only — never use pink for large areas. */
+.badge.pink {
+  border-color: transparent;
+  background: var(--pink-soft);
+  color: var(--pink);
 }
 
 .search {
