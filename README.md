@@ -22,6 +22,7 @@ docker compose logs -f   # 未设置 ADMIN_PASSWORD 时，首次启动会在日�
 - 数据卷：`./config`（数据库、备份、日志）和 `./data`（媒体、弹幕、评论归档）。容器以 root 启动，按 `PUID`/`PGID` 修正这两个目录的属主后降权运行。
 - 启动时自动迁移数据库（迁移前自动备份到 `config/backups`）；健康检查：`GET /api/health`。
 - 环境变量完整列表见 [PRD §6](PRD.md#6-部署)，后台设置优先于环境变量。
+- 磁盘剩余低于 `DISK_MIN_FREE_RATIO`（默认 `0.10`）或 `DISK_MIN_FREE_BYTES`（默认 50 GiB；可写整数字节或 `500M`/`50G`/`1T`，1024 进制）时暂停 P1 下载并告警；后台「设置 → 磁盘」修改后立即生效。
 - HTTPS、反向代理、域名等网络接入需自行部署；使用油猴脚本或外部访问时请设置 `PUBLIC_BASE_URL`。
 
 从源码构建：
