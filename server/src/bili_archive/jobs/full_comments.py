@@ -7,10 +7,12 @@ from collections.abc import Sequence
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..db import Database
 from ..db.enums import Priority, RemoteStatus, ResourceType
 from ..db.models import FavoriteFolder, FavoriteItem, Video
 from .history import fav_sort_key
-from .types import JobRequest, JobType
+from .queue import JobQueue
+from .types import JobRequest, JobType, JobView
 
 
 def full_comment_request(
@@ -62,3 +64,14 @@ async def pending_full_comments(
         full_comment_request(aid, bvid, sort_key=fav_sort_key(fav_time))
         for aid, bvid, fav_time in rows
     ]
+
+
+async def sweep_full_comments(db: Database, queue: JobQueue) -> list[JobView]:
+    """Startup sweep: queue every pending full walk, newest favourite first."""
+    created = []
+    async with db.write() as session:
+        for request in await pending_full_comments(session):
+            job, new = await queue.enqueue_in(session, request)
+            if new:
+                created.append(job)
+    return created

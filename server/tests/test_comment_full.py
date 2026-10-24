@@ -20,6 +20,7 @@ from bili_archive.jobs.gates import Gates
 from bili_archive.jobs.handlers import default_registry
 from bili_archive.jobs.history import fav_sort_key
 from bili_archive.jobs.registry import JobContext
+from bili_archive.jobs.system import JobSystem
 from bili_archive.jobs.worker import LOGIN_RETRY, Worker
 from bili_archive.services import AppServices
 
@@ -225,3 +226,20 @@ async def test_full_comment_fetch_queues_full_mode(
     assert request.sort_key == fav_sort_key(FAV_TIME + timedelta(days=1))
     for aid in range(3, 8):
         assert (await run_comment(env, aid)).follow_ups == [], aid
+
+
+async def test_startup_sweep(
+    db: Database, settings: Settings, client: BiliClient, clock: FakeClock
+) -> None:
+    await seed_folders(db)
+    system = JobSystem(AppServices(db, settings, client, FakeAccounts()), clock=clock)  # type: ignore[arg-type]
+    await system.sweep_full_comments()
+    jobs = await system.queue.list()
+    assert [(j.target, j.sort_key) for j in sorted(jobs, key=lambda j: j.sort_key)] == [
+        ("2", fav_sort_key(FAV_TIME + timedelta(days=2))),
+        ("1", fav_sort_key(FAV_TIME + timedelta(days=1))),
+    ]
+    assert {(j.type, j.priority) for j in jobs} == {(JobType.COMMENT_FULL, Priority.BACKFILL)}
+
+    await system.sweep_full_comments()
+    assert len(await system.queue.list()) == 2

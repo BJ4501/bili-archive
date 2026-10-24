@@ -17,6 +17,7 @@ from ..download.export import cleanup_exports
 from ..services import AppServices
 from ..settings_store import effective_runtime
 from .clock import Clock, SystemClock
+from .full_comments import sweep_full_comments
 from .gates import DiskGuard, Gates
 from .handlers import default_registry
 from .history import sweep_history
@@ -139,6 +140,7 @@ class JobSystem:
     async def start(self) -> None:
         await self.worker.start()
         await self.sweep_history()
+        await self.sweep_full_comments()
         self._tasks = [
             asyncio.create_task(self.worker.run_forever(), name="job-worker"),
             asyncio.create_task(self.scheduler.run_forever(), name="job-scheduler"),
@@ -150,6 +152,11 @@ class JobSystem:
             return
         if swept := await sweep_history(self.services.db, self.queue):
             log.info("queued %d history danmaku backfills", len(swept))
+
+    async def sweep_full_comments(self) -> None:
+        """F-CM-2: once per start, for walks missed before M3 or by folder sync changes."""
+        if swept := await sweep_full_comments(self.services.db, self.queue):
+            log.info("queued %d full comment walks", len(swept))
 
     async def stop(self) -> None:
         self.scheduler.stop()
