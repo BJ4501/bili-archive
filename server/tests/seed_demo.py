@@ -77,6 +77,8 @@ AID_UNARCHIVED, CID_UNARCHIVED = 170099, 270991
 UP_MAIN, UP_XSS, USER_PLAIN, USER_XSS = 9001, 9002, 9101, 9102
 FOLDER_DEFAULT, FOLDER_STUDY = 1001, 1002
 RPID_WITH_REPLIES = 2
+SEARCH_DANMAKU = [(40_000, 42_000, "彩虹桥打卡 到此一游"), (40_001, 100_500, "🌈彩虹桥再见")]
+SEARCH_COMMENTS = [(900, USER_PLAIN, "彩虹桥下的第一条评论"), (901, USER_XSS, f"彩虹评论{XSS}")]
 SUB_REPLIES = [(201, UP_MAIN, "楼中楼：UP 的回复"), (202, USER_XSS, f"楼中楼注入{XSS}")]
 
 
@@ -428,6 +430,8 @@ class Seeder:
             window = second // DANMAKU_WINDOW
             text = f"窗口{window} 第{second}秒"
             rows.append(self._dm(CID_MAIN_P2, 20_000 + n, second * 1000, 1, 0xFFFFFF, 25, text))
+        for dmid, ms, text in SEARCH_DANMAKU:
+            rows.append(self._dm(CID_MAIN_P2, dmid, ms, 1, 0xFFFFFF, 25, text))
         rows.append(self._dm(CID_DELETED, 30_000, 1000, 1, 0xFFFFFF, 25, XSS))
         async with self.db.write() as session:
             session.add_all(rows)
@@ -492,6 +496,18 @@ class Seeder:
                 "dialog": rpid,
                 "ctime": int((NOW - timedelta(minutes=300 - rpid)).timestamp()),
                 "like": rpid % 10,
+                "member": members[mid],
+                "content": {"message": message},
+            }
+            rows.append(comment_row(reply, CommentFlag(0), NOW))
+        for rpid, mid, message in SEARCH_COMMENTS:
+            reply = {
+                "rpid": rpid,
+                "oid": AID_DELETED,
+                "type": 1,
+                "mid": mid,
+                "ctime": int((NOW - timedelta(minutes=rpid)).timestamp()),
+                "like": 1,
                 "member": members[mid],
                 "content": {"message": message},
             }
@@ -626,6 +642,7 @@ def summary(password: str) -> dict[str, Any]:
         },
         "reply_root": str(RPID_WITH_REPLIES),
         "long_seconds": LONG_SECONDS,
+        "search_dm_seconds": SEARCH_DANMAKU[0][1] // 1000,
     }
 
 

@@ -93,6 +93,23 @@ def test_seeded_danmaku_comments_ops(
     assert len(folders) == 2 and not any(f["monitored"] for f in folders)
 
 
+def test_seeded_search(api: TestClient, demo: tuple[Path, Path, dict[str, Any]]) -> None:
+    info = demo[2]
+
+    def search(q: str, type: str) -> list[dict[str, Any]]:
+        return api.get("/api/search", params={"q": q, "type": type}).json()["items"]
+
+    for q in ("彩虹", "彩虹桥"):
+        hits = search(q, "danmaku")
+        assert [h["content"] for h in hits] == ["彩虹桥打卡 到此一游", "🌈彩虹桥再见"]
+        assert hits[0]["cid"] == info["cids"]["main_p2"] and hits[0]["page_no"] == 2
+        assert hits[1]["highlights"] == [[1, 1 + len(q)]]
+    comments = [h["content"] for h in search("彩虹", "comment")]
+    assert comments == ["彩虹桥下的第一条评论", f"彩虹评论{XSS}"]
+    assert [h["bvid"] for h in search("彩虹桥", "comment")] == [info["videos"]["deleted"]]
+    assert any(XSS in h["content"] for h in search("弹幕", "danmaku"))
+
+
 def test_seeded_compat(api: TestClient, demo: tuple[Path, Path, dict[str, Any]]) -> None:
     info = demo[2]
     auth = {"Authorization": f"Bearer {info['token']}"}
