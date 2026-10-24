@@ -1174,3 +1174,10 @@ textarea {
   font-size: 13px;
   cursor: pointer;
 }
+
+.stat-chart-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}

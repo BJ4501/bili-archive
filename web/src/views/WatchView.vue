@@ -7,6 +7,7 @@ import VideoPlayer from '../components/player/VideoPlayer.vue'
 import CommentList from '../components/watch/CommentList.vue'
 import PageList from '../components/watch/PageList.vue'
 import RevisionList from '../components/watch/RevisionList.vue'
+import StatChart from '../components/watch/StatChart.vue'
 import VideoActions from '../components/watch/VideoActions.vue'
 import VideoInfo from '../components/watch/VideoInfo.vue'
 import { groupPages } from '../lib/pages'
@@ -71,6 +72,7 @@ function onDeleted(): void {
         <PageList :pages="data.pages" :selected="selection?.group.page_no ?? null" :cid="selection?.page.cid ?? null" />
         <RevisionList :revisions="data.revisions" />
       </div>
+      <StatChart :bvid="data.bvid" />
       <CommentList :bvid="data.bvid" />
     </article>
   </section>
