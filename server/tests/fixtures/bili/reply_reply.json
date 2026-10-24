@@ -1,0 +1,915 @@
+{
+  "code": 0,
+  "message": "0",
+  "ttl": 1,
+  "data": {
+    "config": {
+      "showtopic": 1,
+      "show_up_flag": true,
+      "read_only": false
+    },
+    "control": {
+      "input_disable": false,
+      "root_input_text": "哎呦，不错哦，发条评论吧",
+      "child_input_text": "哎呦，不错哦，发条评论吧",
+      "giveup_input_text": "不发没关系，请继续友善哦~",
+      "screenshot_icon_state": 1,
+      "upload_picture_icon_state": 1,
+      "answer_guide_text": "需要升级成为lv2会员后才可以评论，先去答题转正吧！",
+      "answer_guide_icon_url": "http://i0.hdslb.com/bfs/emote/96940d16602cacbbac796245b7bb99fa9b5c970c.png",
+      "answer_guide_ios_url": "https://www.bilibili.com/h5/newbie/entry?navhide=1&re_src=12",
+      "answer_guide_android_url": "https://www.bilibili.com/h5/newbie/entry?navhide=1&re_src=6",
+      "bg_text": "",
+      "empty_page": null,
+      "show_type": 1,
+      "show_text": "",
+      "web_selection": false,
+      "disable_jump_emote": false,
+      "enable_charged": false,
+      "enable_cm_biz_helper": false,
+      "preload_resources": null
+    },
+    "page": {
+      "count": 2,
+      "num": 1,
+      "size": 10
+    },
+    "replies": [
+      {
+        "rpid": 321336500001,
+        "oid": 117465275176769,
+        "type": 1,
+        "mid": 3546001,
+        "root": 321335992080,
+        "parent": 321335992080,
+        "dialog": 321336500001,
+        "count": 0,
+        "rcount": 0,
+        "state": 0,
+        "fansgrade": 0,
+        "attr": 134217728,
+        "ctime": 1792502656,
+        "mid_str": "3546001",
+        "oid_str": "117465275176769",
+        "rpid_str": "321336500001",
+        "root_str": "321335992080",
+        "parent_str": "321335992080",
+        "dialog_str": "321336500001",
+        "like": 3,
+        "action": 0,
+        "member": {
+          "mid": "3546001",
+          "uname": "回复者1",
+          "handle": "",
+          "sex": "男",
+          "sign": "名声在外，有好有坏。\n以前是以前，现在是变态。",
+          "avatar": "https://i0.hdslb.com/bfs/face/916db45b904ebb196a26d7c6dff489f1565d44f5.jpg",
+          "rank": "10000",
+          "face_nft_new": 0,
+          "is_senior_member": 0,
+          "senior": {},
+          "level_info": {
+            "current_level": 5,
+            "current_min": 0,
+            "current_exp": 0,
+            "next_exp": 0
+          },
+          "pendant": {
+            "pid": 451,
+            "name": "汉化日记",
+            "image": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+            "expire": 0,
+            "image_enhance": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+            "image_enhance_frame": "",
+            "n_pid": 451
+          },
+          "nameplate": {
+            "nid": 0,
+            "name": "",
+            "image": "",
+            "image_small": "",
+            "level": "",
+            "condition": ""
+          },
+          "official_verify": {
+            "type": -1,
+            "desc": ""
+          },
+          "vip": {
+            "vipType": 2,
+            "vipDueDate": 1814457600000,
+            "dueRemark": "",
+            "accessStatus": 0,
+            "vipStatus": 1,
+            "vipStatusWarn": "",
+            "themeType": 0,
+            "label": {
+              "path": "http://i0.hdslb.com/bfs/vip/label_annual.png",
+              "text": "年度大会员",
+              "label_theme": "annual_vip",
+              "text_color": "#FFFFFF",
+              "bg_style": 1,
+              "bg_color": "#FB7299",
+              "border_color": "",
+              "use_img_label": true,
+              "img_label_uri_hans": "",
+              "img_label_uri_hant": "",
+              "img_label_uri_hans_static": "https://i0.hdslb.com/bfs/vip/8d4f8bfc713826a5412a0a27eaaac4d6b9ede1d9.png",
+              "img_label_uri_hant_static": "https://i0.hdslb.com/bfs/activity-plat/static/20220614/e369244d0b14644f5e1a06431e22a4d5/VEW8fCC0hg.png",
+              "label_id": -22,
+              "label_goto": {
+                "mobile": "https://big.bilibili.com/mobile/index?navhide=1&from_spmid=vipicon",
+                "pc_web": "https://account.bilibili.com/big?from_spmid=vipicon"
+              },
+              "img_label_uri_i18n": "",
+              "img_label_uri_i18n_static": "",
+              "label_type": 1
+            },
+            "avatar_subscript": 1,
+            "nickname_color": "#FB7299"
+          },
+          "fans_detail": null,
+          "tribee": null,
+          "user_sailing": {
+            "pendant": {
+              "id": 451,
+              "name": "汉化日记",
+              "image": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+              "jump_url": "",
+              "type": "vip",
+              "image_enhance": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+              "image_enhance_frame": ""
+            },
+            "cardbg": null,
+            "cardbg_with_focus": null
+          },
+          "user_sailing_v2": {
+            "pendant": {
+              "id": 451,
+              "name": "汉化日记",
+              "image": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+              "type": "vip",
+              "image_enhance": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png"
+            }
+          },
+          "is_contractor": false,
+          "contract_desc": "",
+          "nft_interaction": null,
+          "avatar_item": {
+            "container_size": {
+              "width": 1.8,
+              "height": 1.8
+            },
+            "fallback_layers": {
+              "layers": [
+                {
+                  "visible": true,
+                  "general_spec": {
+                    "pos_spec": {
+                      "coordinate_pos": 2,
+                      "axis_x": 0.9,
+                      "axis_y": 0.9
+                    },
+                    "size_spec": {
+                      "width": 0.787,
+                      "height": 0.787
+                    },
+                    "render_spec": {
+                      "opacity": 1
+                    }
+                  },
+                  "layer_config": {
+                    "tags": {
+                      "AVATAR_LAYER": {},
+                      "GENERAL_CFG": {
+                        "config_type": 1,
+                        "general_config": {
+                          "web_css_style": {
+                            "borderRadius": "50%"
+                          }
+                        }
+                      }
+                    },
+                    "is_critical": true
+                  },
+                  "resource": {
+                    "res_type": 3,
+                    "res_image": {
+                      "image_src": {
+                        "src_type": 1,
+                        "placeholder": 6,
+                        "remote": {
+                          "url": "https://i0.hdslb.com/bfs/face/916db45b904ebb196a26d7c6dff489f1565d44f5.jpg",
+                          "bfs_style": "widget-layer-avatar"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "visible": true,
+                  "general_spec": {
+                    "pos_spec": {
+                      "coordinate_pos": 2,
+                      "axis_x": 0.9,
+                      "axis_y": 0.9
+                    },
+                    "size_spec": {
+                      "width": 1.375,
+                      "height": 1.375
+                    },
+                    "render_spec": {
+                      "opacity": 1
+                    }
+                  },
+                  "layer_config": {
+                    "tags": {
+                      "PENDENT_LAYER": {}
+                    }
+                  },
+                  "resource": {
+                    "res_type": 3,
+                    "res_image": {
+                      "image_src": {
+                        "src_type": 1,
+                        "remote": {
+                          "url": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+                          "bfs_style": "widget-layer-avatar"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "visible": true,
+                  "general_spec": {
+                    "pos_spec": {
+                      "coordinate_pos": 1,
+                      "axis_x": 0.9685,
+                      "axis_y": 0.9851666666666666
+                    },
+                    "size_spec": {
+                      "width": 0.41666666666666663,
+                      "height": 0.41666666666666663
+                    },
+                    "render_spec": {
+                      "opacity": 1
+                    }
+                  },
+                  "layer_config": {
+                    "tags": {
+                      "GENERAL_CFG": {
+                        "config_type": 1,
+                        "general_config": {
+                          "web_css_style": {
+                            "background-color": "rgb(255,255,255)",
+                            "border": "2px solid rgba(255,255,255,1)",
+                            "borderRadius": "50%",
+                            "boxSizing": "border-box"
+                          }
+                        }
+                      },
+                      "ICON_LAYER": {}
+                    }
+                  },
+                  "resource": {
+                    "res_type": 3,
+                    "res_image": {
+                      "image_src": {
+                        "src_type": 2,
+                        "local": 1
+                      }
+                    }
+                  }
+                }
+              ],
+              "is_critical_group": true
+            },
+            "mid": "269987910"
+          }
+        },
+        "content": {
+          "message": "同感",
+          "members": [],
+          "jump_url": {},
+          "max_line": 6
+        },
+        "replies": null,
+        "assist": 0,
+        "up_action": {
+          "like": false,
+          "reply": false
+        },
+        "invisible": false,
+        "reply_control": {
+          "max_line": 6,
+          "sub_reply_entry_text": "共2条回复",
+          "sub_reply_title_text": "相关回复共2条",
+          "time_desc": "14小时前发布",
+          "biz_scene": "opus_1261278117868077060",
+          "is_note_v2": true,
+          "translation_switch": 1,
+          "support_share": true
+        },
+        "folder": {
+          "has_folded": false,
+          "is_folded": false,
+          "rule": ""
+        },
+        "dynamic_id": 1261278117868077060,
+        "dynamic_id_str": "1261278117868077060",
+        "note_cvid_str": "0",
+        "track_info": "{\"track_id\":\"reply_0.router-reply-2479594-z8jn4.1792554591055.482\"}"
+      },
+      {
+        "rpid": 321336500002,
+        "oid": 117465275176769,
+        "type": 1,
+        "mid": 3546002,
+        "root": 321335992080,
+        "parent": 321335992080,
+        "dialog": 321336500002,
+        "count": 0,
+        "rcount": 0,
+        "state": 0,
+        "fansgrade": 0,
+        "attr": 134217728,
+        "ctime": 1792502716,
+        "mid_str": "3546002",
+        "oid_str": "117465275176769",
+        "rpid_str": "321336500002",
+        "root_str": "321335992080",
+        "parent_str": "321335992080",
+        "dialog_str": "321336500002",
+        "like": 1,
+        "action": 0,
+        "member": {
+          "mid": "3546002",
+          "uname": "回复者2",
+          "handle": "",
+          "sex": "男",
+          "sign": "名声在外，有好有坏。\n以前是以前，现在是变态。",
+          "avatar": "https://i0.hdslb.com/bfs/face/916db45b904ebb196a26d7c6dff489f1565d44f5.jpg",
+          "rank": "10000",
+          "face_nft_new": 0,
+          "is_senior_member": 0,
+          "senior": {},
+          "level_info": {
+            "current_level": 5,
+            "current_min": 0,
+            "current_exp": 0,
+            "next_exp": 0
+          },
+          "pendant": {
+            "pid": 451,
+            "name": "汉化日记",
+            "image": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+            "expire": 0,
+            "image_enhance": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+            "image_enhance_frame": "",
+            "n_pid": 451
+          },
+          "nameplate": {
+            "nid": 0,
+            "name": "",
+            "image": "",
+            "image_small": "",
+            "level": "",
+            "condition": ""
+          },
+          "official_verify": {
+            "type": -1,
+            "desc": ""
+          },
+          "vip": {
+            "vipType": 2,
+            "vipDueDate": 1814457600000,
+            "dueRemark": "",
+            "accessStatus": 0,
+            "vipStatus": 1,
+            "vipStatusWarn": "",
+            "themeType": 0,
+            "label": {
+              "path": "http://i0.hdslb.com/bfs/vip/label_annual.png",
+              "text": "年度大会员",
+              "label_theme": "annual_vip",
+              "text_color": "#FFFFFF",
+              "bg_style": 1,
+              "bg_color": "#FB7299",
+              "border_color": "",
+              "use_img_label": true,
+              "img_label_uri_hans": "",
+              "img_label_uri_hant": "",
+              "img_label_uri_hans_static": "https://i0.hdslb.com/bfs/vip/8d4f8bfc713826a5412a0a27eaaac4d6b9ede1d9.png",
+              "img_label_uri_hant_static": "https://i0.hdslb.com/bfs/activity-plat/static/20220614/e369244d0b14644f5e1a06431e22a4d5/VEW8fCC0hg.png",
+              "label_id": -22,
+              "label_goto": {
+                "mobile": "https://big.bilibili.com/mobile/index?navhide=1&from_spmid=vipicon",
+                "pc_web": "https://account.bilibili.com/big?from_spmid=vipicon"
+              },
+              "img_label_uri_i18n": "",
+              "img_label_uri_i18n_static": "",
+              "label_type": 1
+            },
+            "avatar_subscript": 1,
+            "nickname_color": "#FB7299"
+          },
+          "fans_detail": null,
+          "tribee": null,
+          "user_sailing": {
+            "pendant": {
+              "id": 451,
+              "name": "汉化日记",
+              "image": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+              "jump_url": "",
+              "type": "vip",
+              "image_enhance": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+              "image_enhance_frame": ""
+            },
+            "cardbg": null,
+            "cardbg_with_focus": null
+          },
+          "user_sailing_v2": {
+            "pendant": {
+              "id": 451,
+              "name": "汉化日记",
+              "image": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+              "type": "vip",
+              "image_enhance": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png"
+            }
+          },
+          "is_contractor": false,
+          "contract_desc": "",
+          "nft_interaction": null,
+          "avatar_item": {
+            "container_size": {
+              "width": 1.8,
+              "height": 1.8
+            },
+            "fallback_layers": {
+              "layers": [
+                {
+                  "visible": true,
+                  "general_spec": {
+                    "pos_spec": {
+                      "coordinate_pos": 2,
+                      "axis_x": 0.9,
+                      "axis_y": 0.9
+                    },
+                    "size_spec": {
+                      "width": 0.787,
+                      "height": 0.787
+                    },
+                    "render_spec": {
+                      "opacity": 1
+                    }
+                  },
+                  "layer_config": {
+                    "tags": {
+                      "AVATAR_LAYER": {},
+                      "GENERAL_CFG": {
+                        "config_type": 1,
+                        "general_config": {
+                          "web_css_style": {
+                            "borderRadius": "50%"
+                          }
+                        }
+                      }
+                    },
+                    "is_critical": true
+                  },
+                  "resource": {
+                    "res_type": 3,
+                    "res_image": {
+                      "image_src": {
+                        "src_type": 1,
+                        "placeholder": 6,
+                        "remote": {
+                          "url": "https://i0.hdslb.com/bfs/face/916db45b904ebb196a26d7c6dff489f1565d44f5.jpg",
+                          "bfs_style": "widget-layer-avatar"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "visible": true,
+                  "general_spec": {
+                    "pos_spec": {
+                      "coordinate_pos": 2,
+                      "axis_x": 0.9,
+                      "axis_y": 0.9
+                    },
+                    "size_spec": {
+                      "width": 1.375,
+                      "height": 1.375
+                    },
+                    "render_spec": {
+                      "opacity": 1
+                    }
+                  },
+                  "layer_config": {
+                    "tags": {
+                      "PENDENT_LAYER": {}
+                    }
+                  },
+                  "resource": {
+                    "res_type": 3,
+                    "res_image": {
+                      "image_src": {
+                        "src_type": 1,
+                        "remote": {
+                          "url": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+                          "bfs_style": "widget-layer-avatar"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "visible": true,
+                  "general_spec": {
+                    "pos_spec": {
+                      "coordinate_pos": 1,
+                      "axis_x": 0.9685,
+                      "axis_y": 0.9851666666666666
+                    },
+                    "size_spec": {
+                      "width": 0.41666666666666663,
+                      "height": 0.41666666666666663
+                    },
+                    "render_spec": {
+                      "opacity": 1
+                    }
+                  },
+                  "layer_config": {
+                    "tags": {
+                      "GENERAL_CFG": {
+                        "config_type": 1,
+                        "general_config": {
+                          "web_css_style": {
+                            "background-color": "rgb(255,255,255)",
+                            "border": "2px solid rgba(255,255,255,1)",
+                            "borderRadius": "50%",
+                            "boxSizing": "border-box"
+                          }
+                        }
+                      },
+                      "ICON_LAYER": {}
+                    }
+                  },
+                  "resource": {
+                    "res_type": 3,
+                    "res_image": {
+                      "image_src": {
+                        "src_type": 2,
+                        "local": 1
+                      }
+                    }
+                  }
+                }
+              ],
+              "is_critical_group": true
+            },
+            "mid": "269987910"
+          }
+        },
+        "content": {
+          "message": "回复 @爱闯祸的大橘 :哈哈",
+          "members": [],
+          "jump_url": {},
+          "max_line": 6
+        },
+        "replies": null,
+        "assist": 0,
+        "up_action": {
+          "like": false,
+          "reply": false
+        },
+        "invisible": false,
+        "reply_control": {
+          "max_line": 6,
+          "sub_reply_entry_text": "共2条回复",
+          "sub_reply_title_text": "相关回复共2条",
+          "time_desc": "14小时前发布",
+          "biz_scene": "opus_1261278117868077060",
+          "is_note_v2": true,
+          "translation_switch": 1,
+          "support_share": true
+        },
+        "folder": {
+          "has_folded": false,
+          "is_folded": false,
+          "rule": ""
+        },
+        "dynamic_id": 1261278117868077060,
+        "dynamic_id_str": "1261278117868077060",
+        "note_cvid_str": "0",
+        "track_info": "{\"track_id\":\"reply_0.router-reply-2479594-z8jn4.1792554591055.482\"}"
+      }
+    ],
+    "root": {
+      "rpid": 321335992080,
+      "oid": 117465275176769,
+      "type": 1,
+      "mid": 269987910,
+      "root": 0,
+      "parent": 0,
+      "dialog": 0,
+      "count": 2,
+      "rcount": 2,
+      "state": 0,
+      "fansgrade": 0,
+      "attr": 134217728,
+      "ctime": 1792502596,
+      "mid_str": "269987910",
+      "oid_str": "117465275176769",
+      "rpid_str": "321335992080",
+      "root_str": "0",
+      "parent_str": "0",
+      "dialog_str": "0",
+      "like": 37,
+      "action": 0,
+      "member": {
+        "mid": "269987910",
+        "uname": "爱闯祸的大橘",
+        "handle": "",
+        "sex": "男",
+        "sign": "名声在外，有好有坏。\n以前是以前，现在是变态。",
+        "avatar": "https://i0.hdslb.com/bfs/face/916db45b904ebb196a26d7c6dff489f1565d44f5.jpg",
+        "rank": "10000",
+        "face_nft_new": 0,
+        "is_senior_member": 0,
+        "senior": {},
+        "level_info": {
+          "current_level": 5,
+          "current_min": 0,
+          "current_exp": 0,
+          "next_exp": 0
+        },
+        "pendant": {
+          "pid": 451,
+          "name": "汉化日记",
+          "image": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+          "expire": 0,
+          "image_enhance": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+          "image_enhance_frame": "",
+          "n_pid": 451
+        },
+        "nameplate": {
+          "nid": 0,
+          "name": "",
+          "image": "",
+          "image_small": "",
+          "level": "",
+          "condition": ""
+        },
+        "official_verify": {
+          "type": -1,
+          "desc": ""
+        },
+        "vip": {
+          "vipType": 2,
+          "vipDueDate": 1814457600000,
+          "dueRemark": "",
+          "accessStatus": 0,
+          "vipStatus": 1,
+          "vipStatusWarn": "",
+          "themeType": 0,
+          "label": {
+            "path": "http://i0.hdslb.com/bfs/vip/label_annual.png",
+            "text": "年度大会员",
+            "label_theme": "annual_vip",
+            "text_color": "#FFFFFF",
+            "bg_style": 1,
+            "bg_color": "#FB7299",
+            "border_color": "",
+            "use_img_label": true,
+            "img_label_uri_hans": "",
+            "img_label_uri_hant": "",
+            "img_label_uri_hans_static": "https://i0.hdslb.com/bfs/vip/8d4f8bfc713826a5412a0a27eaaac4d6b9ede1d9.png",
+            "img_label_uri_hant_static": "https://i0.hdslb.com/bfs/activity-plat/static/20220614/e369244d0b14644f5e1a06431e22a4d5/VEW8fCC0hg.png",
+            "label_id": -22,
+            "label_goto": {
+              "mobile": "https://big.bilibili.com/mobile/index?navhide=1&from_spmid=vipicon",
+              "pc_web": "https://account.bilibili.com/big?from_spmid=vipicon"
+            },
+            "img_label_uri_i18n": "",
+            "img_label_uri_i18n_static": "",
+            "label_type": 1
+          },
+          "avatar_subscript": 1,
+          "nickname_color": "#FB7299"
+        },
+        "fans_detail": null,
+        "tribee": null,
+        "user_sailing": {
+          "pendant": {
+            "id": 451,
+            "name": "汉化日记",
+            "image": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+            "jump_url": "",
+            "type": "vip",
+            "image_enhance": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+            "image_enhance_frame": ""
+          },
+          "cardbg": null,
+          "cardbg_with_focus": null
+        },
+        "user_sailing_v2": {
+          "pendant": {
+            "id": 451,
+            "name": "汉化日记",
+            "image": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+            "type": "vip",
+            "image_enhance": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png"
+          }
+        },
+        "is_contractor": false,
+        "contract_desc": "",
+        "nft_interaction": null,
+        "avatar_item": {
+          "container_size": {
+            "width": 1.8,
+            "height": 1.8
+          },
+          "fallback_layers": {
+            "layers": [
+              {
+                "visible": true,
+                "general_spec": {
+                  "pos_spec": {
+                    "coordinate_pos": 2,
+                    "axis_x": 0.9,
+                    "axis_y": 0.9
+                  },
+                  "size_spec": {
+                    "width": 0.787,
+                    "height": 0.787
+                  },
+                  "render_spec": {
+                    "opacity": 1
+                  }
+                },
+                "layer_config": {
+                  "tags": {
+                    "AVATAR_LAYER": {},
+                    "GENERAL_CFG": {
+                      "config_type": 1,
+                      "general_config": {
+                        "web_css_style": {
+                          "borderRadius": "50%"
+                        }
+                      }
+                    }
+                  },
+                  "is_critical": true
+                },
+                "resource": {
+                  "res_type": 3,
+                  "res_image": {
+                    "image_src": {
+                      "src_type": 1,
+                      "placeholder": 6,
+                      "remote": {
+                        "url": "https://i0.hdslb.com/bfs/face/916db45b904ebb196a26d7c6dff489f1565d44f5.jpg",
+                        "bfs_style": "widget-layer-avatar"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "visible": true,
+                "general_spec": {
+                  "pos_spec": {
+                    "coordinate_pos": 2,
+                    "axis_x": 0.9,
+                    "axis_y": 0.9
+                  },
+                  "size_spec": {
+                    "width": 1.375,
+                    "height": 1.375
+                  },
+                  "render_spec": {
+                    "opacity": 1
+                  }
+                },
+                "layer_config": {
+                  "tags": {
+                    "PENDENT_LAYER": {}
+                  }
+                },
+                "resource": {
+                  "res_type": 3,
+                  "res_image": {
+                    "image_src": {
+                      "src_type": 1,
+                      "remote": {
+                        "url": "https://i0.hdslb.com/bfs/face/0f1f8ec045abd1fc572f537a6652207bcbf70a40.png",
+                        "bfs_style": "widget-layer-avatar"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "visible": true,
+                "general_spec": {
+                  "pos_spec": {
+                    "coordinate_pos": 1,
+                    "axis_x": 0.9685,
+                    "axis_y": 0.9851666666666666
+                  },
+                  "size_spec": {
+                    "width": 0.41666666666666663,
+                    "height": 0.41666666666666663
+                  },
+                  "render_spec": {
+                    "opacity": 1
+                  }
+                },
+                "layer_config": {
+                  "tags": {
+                    "GENERAL_CFG": {
+                      "config_type": 1,
+                      "general_config": {
+                        "web_css_style": {
+                          "background-color": "rgb(255,255,255)",
+                          "border": "2px solid rgba(255,255,255,1)",
+                          "borderRadius": "50%",
+                          "boxSizing": "border-box"
+                        }
+                      }
+                    },
+                    "ICON_LAYER": {}
+                  }
+                },
+                "resource": {
+                  "res_type": 3,
+                  "res_image": {
+                    "image_src": {
+                      "src_type": 2,
+                      "local": 1
+                    }
+                  }
+                }
+              }
+            ],
+            "is_critical_group": true
+          },
+          "mid": "269987910"
+        }
+      },
+      "content": {
+        "message": "～",
+        "members": [],
+        "jump_url": {},
+        "max_line": 6,
+        "pictures": [
+          {
+            "img_src": "http://i0.hdslb.com/bfs/new_dyn/5e0ca13387268e78502a6fb8fc5ba151269987910.gif",
+            "img_width": 300,
+            "img_height": 225,
+            "img_size": 1258.94,
+            "top_right_icon": "https://i0.hdslb.com/bfs/activity-plat/static/20230425/b66bfe4ccfd6bed05bdb54008ff5c7aa/0ufQJIxBvt.png",
+            "play_gif_thumbnail": true
+          }
+        ],
+        "picture_scale": 1.2
+      },
+      "replies": [],
+      "assist": 0,
+      "up_action": {
+        "like": false,
+        "reply": false
+      },
+      "invisible": false,
+      "reply_control": {
+        "max_line": 6,
+        "sub_reply_entry_text": "共2条回复",
+        "sub_reply_title_text": "相关回复共2条",
+        "time_desc": "14小时前发布",
+        "biz_scene": "opus_1261278117868077060",
+        "is_note_v2": true,
+        "translation_switch": 1,
+        "support_share": true
+      },
+      "folder": {
+        "has_folded": false,
+        "is_folded": false,
+        "rule": ""
+      },
+      "dynamic_id": 1261278117868077060,
+      "dynamic_id_str": "1261278117868077060",
+      "note_cvid_str": "0",
+      "track_info": "{\"track_id\":\"reply_0.router-reply-2479594-z8jn4.1792554591055.482\"}"
+    },
+    "show_bvid": true,
+    "show_text": "",
+    "show_type": 1,
+    "upper": {
+      "mid": 1
+    }
+  }
+}

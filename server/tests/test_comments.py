@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from bili_archive.archive.storage import Storage, zstd_decompress
 from bili_archive.bili import BiliClient
 from bili_archive.bili.errors import NotLoggedInError
-from bili_archive.bili.reply import MAIN_URL
+from bili_archive.bili.reply import MAIN_URL, REPLY_URL, reply_page
 from bili_archive.comments import service as comment_service
 from bili_archive.comments.query import CommentSort, list_comments
 from bili_archive.comments.service import CommentFlag, CommentService
@@ -25,6 +25,7 @@ from .job_fakes import FakeClock
 
 AID, BVID = 117465275176769, "BV1ASnE65EWM"
 RECORDED = json.loads((RAW_DIR / "reply.json").read_text())
+RECORDED_NESTED = json.loads((RAW_DIR / "reply_reply.json").read_text())
 TEMPLATE = RECORDED["data"]["replies"][0]
 PER_PAGE = 20
 
@@ -244,6 +245,20 @@ async def test_recorded_reply_page(
     first = next(i for i in items if i["rpid"] == "321335992080")
     assert first["mid"] == "269987910" and first["uname"] == "爱闯祸的大橘"
     assert first["pictures"] and first["pictures"][0]["src"].endswith(".gif")
+
+
+async def test_reply_page_is_unsigned_root_page(
+    client: BiliClient, bili_mock: respx.MockRouter
+) -> None:
+    route = bili_mock.get(REPLY_URL).mock(return_value=httpx.Response(200, json=RECORDED_NESTED))
+    data = await reply_page(client, AID, 321335992080, ps=10)
+    params = dict(route.calls.last.request.url.params)
+    assert params == {"oid": str(AID), "type": "1", "root": "321335992080", "pn": "1", "ps": "10"}
+    assert [r["root"] for r in data["replies"]] == [321335992080, 321335992080]
+
+    route.mock(return_value=httpx.Response(200, json={"code": -101, "message": "账号未登录"}))
+    with pytest.raises(NotLoggedInError):
+        await reply_page(client, AID, 321335992080)
 
 
 # --- full mode (F-CM-2) ----------------------------------------------------------

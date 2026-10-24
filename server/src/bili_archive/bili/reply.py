@@ -1,4 +1,5 @@
-"""Comment endpoint (F-CM-1/F-CM-2): WBI cursor pagination via `pagination_str`."""
+"""Comment endpoints (F-CM-1/F-CM-2): WBI cursor pagination via `pagination_str` for top-level
+replies; the unsigned `reply/reply` endpoint pages the sub-replies of one root."""
 
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ from ..db.enums import Priority
 from .client import API, BiliClient
 
 MAIN_URL = f"{API}/x/v2/reply/wbi/main"
+REPLY_URL = f"{API}/x/v2/reply/reply"
 TYPE_VIDEO = 1
 WEB_LOCATION = 1315875
 
@@ -48,4 +50,18 @@ async def main_page(
         "web_location": WEB_LOCATION,
     }
     data = await client.get(MAIN_URL, params=params, priority=priority, signed=True)
+    return data if isinstance(data, dict) else {}
+
+
+async def reply_page(
+    client: BiliClient,
+    aid: int,
+    root: int,
+    *,
+    pn: int = 1,
+    ps: int = 10,
+    priority: int = Priority.BACKFILL,
+) -> dict[str, Any]:
+    params = {"oid": aid, "type": TYPE_VIDEO, "root": root, "pn": pn, "ps": ps}
+    data = await client.get(REPLY_URL, params=params, priority=priority)
     return data if isinstance(data, dict) else {}
