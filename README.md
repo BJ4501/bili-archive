@@ -31,6 +31,10 @@ docker compose build                       # 本机架构
 scripts/build-multiarch.sh 1.0.0 --push    # amd64 + arm64，需要 docker buildx（arm64 交叉构建需 QEMU/binfmt）
 ```
 
+## M3：历史弹幕、全量评论、搜索与统计曲线
+
+登录 B 站账号后，空闲时会以最低优先级（P4）分片回溯历史弹幕。收藏夹开启 `full_comment_mode` 后，会按时间序抓取全部主楼评论。顶栏「搜索」可以全文搜索已归档的弹幕和评论；播放页和后台统计页有统计曲线。接口、迁移、预算和遗留问题见 [docs/M3-REPORT.md](docs/M3-REPORT.md)。
+
 ## 油猴脚本
 
 装好 Tampermonkey（Chrome 需在扩展详情里打开“允许用户脚本”）后访问 `http://<NAS 地址>:8686/userscript/bili-archive.user.js` 安装，在 NAS 后台“脚本 Token”创建 `us:read` Token，再在脚本菜单“设置”里填 NAS 地址和 Token。B 站视频页上已归档的视频会改用 NAS 的视频、弹幕、评论和字幕。真机验收步骤见 [docs/M2-ACCEPTANCE.md](docs/M2-ACCEPTANCE.md)。
@@ -60,6 +64,7 @@ npm run build                    # 产物在 web/dist；后端设置 WEB_DIST_DI
 npx playwright install chromium  # 首次运行 e2e 前
 npm run e2e                      # 需先 build；自动写入演示数据并在 18686 端口启动隔离后端
 npm run screenshots -- <base-url> <管理员密码> ../docs/web-assets [bvid]  # 1440x900 截图：库、播放页、管理统计
+npm run screenshots -- --m3 <base-url> <管理员密码> ../docs/m3-assets <bvid>  # M3 截图：搜索、统计曲线、P4 任务
 ```
 
 油猴脚本（`userscript/`，Node ≥ 20.19）：
