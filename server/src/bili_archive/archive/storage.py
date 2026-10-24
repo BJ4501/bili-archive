@@ -70,6 +70,12 @@ class Storage:
     def danmaku_history_path(self, bvid: str, cid: int, fetched_at: datetime, day: str) -> Path:
         return self.danmaku_dir(bvid, cid) / f"{stamp(fetched_at)}.history.{day}.pb.zst"
 
+    def danmaku_history_month_path(
+        self, bvid: str, cid: int, fetched_at: datetime | str, month: str
+    ) -> Path:
+        prefix = fetched_at if isinstance(fetched_at, str) else stamp(fetched_at)
+        return self.danmaku_dir(bvid, cid) / f"{prefix}.history.{month}.pb.zst"
+
     def danmaku_xml_path(self, bvid: str, cid: int, fetched_at: datetime) -> Path:
         return self.danmaku_dir(bvid, cid) / f"{stamp(fetched_at)}.xml.zst"
 
@@ -109,7 +115,7 @@ class Storage:
         os.replace(src, dest)
 
     async def write_bytes(self, path: Path, content: bytes) -> None:
-        await asyncio.to_thread(self._write_atomic, path, content)
+        await asyncio.to_thread(self.write_atomic, path, content)
 
     async def write_json(self, path: Path, value: Any) -> None:
         await self.write_bytes(path, json.dumps(value, ensure_ascii=False, indent=1).encode())
@@ -121,9 +127,9 @@ class Storage:
     def _write_new(self, path: Path, content: bytes) -> None:
         if path.exists():
             raise FileExistsError(path)
-        self._write_atomic(path, content)
+        self.write_atomic(path, content)
 
-    def _write_atomic(self, path: Path, content: bytes) -> None:
+    def write_atomic(self, path: Path, content: bytes) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.tmp_dir.mkdir(parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=self.tmp_dir, prefix=".write-")
