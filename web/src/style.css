@@ -1286,38 +1286,64 @@ textarea {
 }
 
 .search-types {
-  margin: 0 0 0.75rem;
+  margin: 0 0 var(--space-4);
+}
+
+.search-types button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: transparent;
 }
 
 .search-results {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
 
 .search-hit {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.6rem 0;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
   border-bottom: 1px solid var(--border);
+}
+
+.search-hit:last-child {
+  border-bottom: 0;
 }
 
 .hit-content {
   color: var(--text);
+  line-height: var(--line-height-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.hit-content mark {
-  background: none;
+.hit-content:hover {
   color: var(--accent);
-  font-weight: 600;
+  text-decoration: none;
+}
+
+.hit-content mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 500;
 }
 
 .hit-meta {
-  font-size: 0.85rem;
+  font-size: var(--font-size-sm);
+  color: var(--weak);
   overflow-wrap: anywhere;
+}
+
+.hit-meta .uname {
+  color: var(--muted);
 }
 
 .line-chart {
