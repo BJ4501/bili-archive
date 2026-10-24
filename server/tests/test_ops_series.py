@@ -85,7 +85,8 @@ def test_parse_metrics() -> None:
         "videos",
         "queue_by_priority.4",
     ]
-    for bad in ("", "nope", "videos.1", "queue_by_priority", "endpoint_success."):
+    assert parse_metrics("endpoint_success") == ["endpoint_success"]
+    for bad in ("", "nope", "videos.1", "endpoint_success."):
         with pytest.raises(ValueError):
             parse_metrics(bad)
 
@@ -94,3 +95,4 @@ def test_metric_value_tolerates_missing_keys() -> None:
     assert metric_value({"queue_by_priority": {"4": 2}}, "queue_by_priority.4") == 2
     assert metric_value({"queue_by_priority": {}}, "queue_by_priority.4") is None
     assert metric_value({}, "disk_free_bytes") is None
+    assert metric_value({"endpoint_success": {"a": 0.5}}, "endpoint_success") == {"a": 0.5}

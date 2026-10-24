@@ -244,7 +244,11 @@ async def add_samples(services: Any) -> None:
                 ),
                 OpsMetricSnapshot(
                     captured_at=T0 + timedelta(hours=1),
-                    payload_json={"videos": 2, "queue_by_priority": {"4": 5}},
+                    payload_json={
+                        "videos": 2,
+                        "queue_by_priority": {"4": 5},
+                        "endpoint_success": {"api.bilibili.com/x/web-interface/view": 0.5},
+                    },
                 ),
             ]
         )
@@ -269,6 +273,11 @@ def test_stats_series(admin: TestClient) -> None:
     until = int(T0.timestamp())
     early = admin.get(f"/api/stats/series?metrics=videos&to={until}").json()
     assert [i["values"]["videos"] for i in early["items"]] == [1]
+    groups = admin.get("/api/stats/series?metrics=endpoint_success").json()["items"]
+    assert [i["values"]["endpoint_success"] for i in groups] == [
+        None,
+        {"api.bilibili.com/x/web-interface/view": 0.5},
+    ]
 
 
 @pytest.mark.parametrize(

@@ -65,13 +65,14 @@ async def record_ops_snapshot(
 
 
 def parse_metrics(value: str) -> list[str]:
-    """Dotted paths such as `videos` or `queue_by_priority.4`; raises ValueError."""
+    """Dotted paths such as `videos` or `queue_by_priority.4`; a bare group key such as
+    `endpoint_success` selects its whole mapping. Raises ValueError."""
     paths = list(dict.fromkeys(p.strip() for p in value.split(",") if p.strip()))
     if not paths:
         raise ValueError("metrics is required")
     for path in paths:
         head, _, rest = path.partition(".")
-        if not (head in SCALARS and not rest or head in GROUPS and rest):
+        if not (head in SCALARS and not rest or head in GROUPS and (rest or path == head)):
             raise ValueError(f"unknown metric {path!r}")
     return paths
 
