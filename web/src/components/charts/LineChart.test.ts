@@ -45,6 +45,7 @@ describe('LineChart', () => {
   it('says there is no data when every value is null', async () => {
     const html = await render([{ key: 'a', label: '视频', points: [{ t: T0, v: null }] }])
     expect(html).toContain('暂无数据')
+    expect(html).toContain('height:160px')
     expect(html).not.toContain('<svg')
   })
 })

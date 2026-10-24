@@ -40,7 +40,12 @@ const series = computed(() => [toSeries(data.value?.items ?? [], field.value, la
       <FilterSelect v-model="field" label="指标" :options="FIELDS" />
       <FilterSelect v-model="range" label="范围" :options="[...RANGES]" />
     </div>
-    <StatusMessage :loading="loading && !data" :error="error" />
-    <LineChart v-if="data" :title="`${label}（${data.items.length} 次采样）`" :series="series" :format="formatCount" />
+    <StatusMessage :error="error" />
+    <LineChart
+      :title="data ? `${label}（${data.items.length} 次采样）` : label"
+      :series="series"
+      :format="formatCount"
+      :empty="loading && !data ? '加载中…' : '暂无数据'"
+    />
   </section>
 </template>

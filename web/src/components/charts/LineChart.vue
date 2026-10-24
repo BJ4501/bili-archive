@@ -21,8 +21,9 @@ const props = withDefaults(
     series: Series[]
     height?: number
     format?: (value: number) => string
+    empty?: string
   }>(),
-  { height: 160, format: (value: number) => String(value) },
+  { height: 160, format: (value: number) => String(value), empty: '暂无数据' },
 )
 
 const MARGIN = { top: 8, right: 12, bottom: 22, left: 56 }
@@ -106,7 +107,7 @@ const show = (value: number | null): string => (value === null ? '—' : props.f
         </span>
       </span>
     </figcaption>
-    <p v-if="!bounds" class="muted line-chart-empty">暂无数据</p>
+    <p v-if="!bounds" class="muted line-chart-empty" :style="{ height: `${height}px` }">{{ empty }}</p>
     <div v-else class="line-chart-body">
       <svg
         :width="width"
@@ -177,7 +178,7 @@ const show = (value: number | null): string => (value === null ? '—' : props.f
         </div>
       </div>
     </div>
-    <details v-if="bounds" class="line-chart-table">
+    <details class="line-chart-table">
       <summary>数据表</summary>
       <table class="data-table">
         <thead>
