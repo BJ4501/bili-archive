@@ -19,12 +19,12 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table("video", schema=None) as batch_op:
-        batch_op.add_column(
-            sa.Column("comment_full_fetched_at", bili_archive.db.types.UTCDateTime(), nullable=True)
-        )
+    """Plain ALTER TABLE: a batch copy of `video` would break the video_fts triggers."""
+    op.add_column(
+        "video",
+        sa.Column("comment_full_fetched_at", bili_archive.db.types.UTCDateTime(), nullable=True),
+    )
 
 
 def downgrade() -> None:
-    with op.batch_alter_table("video", schema=None) as batch_op:
-        batch_op.drop_column("comment_full_fetched_at")
+    op.drop_column("video", "comment_full_fetched_at")
