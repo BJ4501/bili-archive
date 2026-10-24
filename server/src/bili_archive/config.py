@@ -34,6 +34,7 @@ PLACEHOLDER_SECRETS = frozenset(
 )
 MIN_SECRET_LENGTH = 16
 MIN_POLL_INTERVAL = timedelta(minutes=10)
+MIN_OPS_SNAPSHOT_INTERVAL = timedelta(minutes=1)
 
 
 def parse_duration(value: Any) -> timedelta:
@@ -199,6 +200,7 @@ class Settings(BaseSettings):
 
     cors_origins: CorsOrigins = DEFAULT_CORS_ORIGINS
     compat_dm_seg_limit: int = Field(default=3000, ge=1)
+    ops_snapshot_interval: Duration = timedelta(minutes=30)
 
     config_dir: Path = Path("/config")
     data_dir: Path = Path("/data")
@@ -215,6 +217,13 @@ class Settings(BaseSettings):
             raise ValueError("APP_SECRET_KEY is missing or uses an example value")
         if len(v) < MIN_SECRET_LENGTH:
             raise ValueError(f"APP_SECRET_KEY must be at least {MIN_SECRET_LENGTH} characters")
+        return v
+
+    @field_validator("ops_snapshot_interval")
+    @classmethod
+    def _min_ops_interval(cls, v: timedelta) -> timedelta:
+        if v < MIN_OPS_SNAPSHOT_INTERVAL:
+            raise ValueError("ops_snapshot_interval must be at least 1 minute")
         return v
 
     @field_validator("admin_password")

@@ -14,6 +14,7 @@ from ..archive.storage import Storage
 from ..backup import daily_backup
 from ..config import RuntimeSettings
 from ..download.export import cleanup_exports
+from ..ops_series import record_ops_snapshot
 from ..services import AppServices
 from ..settings_store import effective_runtime
 from .clock import Clock, SystemClock
@@ -64,6 +65,22 @@ def maintenance_tasks(services: AppServices) -> list[Periodic]:
         watchdog = build_watchdog(services, services.alerter)
         tasks.append(Periodic("watchdog", timedelta(minutes=1), watchdog.check, uses_api=False))
     return tasks
+
+
+def ops_snapshot_task(services: AppServices, queue: JobQueue, clock: Clock) -> Periodic:
+    """M3 ops curves: sample library/queue/disk/endpoint metrics outside the job queue."""
+
+    async def capture() -> None:
+        await record_ops_snapshot(
+            services.db,
+            now=clock.now(),
+            data_dir=services.settings.data_dir,
+            counts=await queue.counts(),
+            endpoints=services.client.stats.snapshot(),
+        )
+
+    interval = services.settings.ops_snapshot_interval
+    return Periodic("ops_snapshot", interval, capture, uses_api=False, jitter=0.0)
 
 
 def build_watchdog(services: AppServices, alerter: Alerter) -> Watchdog:
@@ -122,7 +139,10 @@ class JobSystem:
             self.queue,
             clock=self.clock,
             runtime=self.runtime,
-            periodic=maintenance_tasks(services),
+            periodic=[
+                *maintenance_tasks(services),
+                ops_snapshot_task(services, self.queue, self.clock),
+            ],
             api_paused=lambda: breaker.paused_for() > 0,
             on_enqueue=self.worker.wake,
         )

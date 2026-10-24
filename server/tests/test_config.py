@@ -24,6 +24,7 @@ def test_defaults_match_prd(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.webhook_url == ""
     assert s.port == 8686
     assert s.compat_dm_seg_limit == 3000
+    assert s.ops_snapshot_interval == timedelta(minutes=30)
     assert s.history_danmaku_enabled is True
     assert str(s.db_path) == "/config/app.db"
 
@@ -44,6 +45,7 @@ def test_env_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
         "PUBLIC_BASE_URL": "https://nas.example/",
         "WEBHOOK_URL": "https://hook.example/x",
         "COMPAT_DM_SEG_LIMIT": "500",
+        "OPS_SNAPSHOT_INTERVAL": "10m",
     }
     for k, v in env.items():
         monkeypatch.setenv(k, v)
@@ -63,6 +65,7 @@ def test_env_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.webhook_url == "https://hook.example/x"
     assert s.compat_dm_seg_limit == 500
     assert "compat_dm_seg_limit" not in s.runtime().model_dump()
+    assert s.ops_snapshot_interval == timedelta(minutes=10)
 
 
 def test_empty_admin_password_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -94,6 +97,7 @@ def test_secret_not_in_repr() -> None:
         ("bandwidth_limit", "fast"),
         ("quiet_hours", "late"),
         ("download_interval", "soon"),
+        ("ops_snapshot_interval", "30s"),
     ],
 )
 def test_invalid_runtime_values(field: str, value: str) -> None:

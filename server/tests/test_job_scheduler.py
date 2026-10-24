@@ -11,7 +11,13 @@ from bili_archive.config import Settings
 from bili_archive.crypto import CredentialCipher
 from bili_archive.db import Database
 from bili_archive.db.enums import JobStatus, Priority, RefreshTarget, RemoteStatus
-from bili_archive.db.models import FavoriteFolder, FavoriteItem, RefreshSchedule, Video
+from bili_archive.db.models import (
+    FavoriteFolder,
+    FavoriteItem,
+    OpsMetricSnapshot,
+    RefreshSchedule,
+    Video,
+)
 from bili_archive.jobs import JobQueue, JobRequest, JobType
 from bili_archive.jobs.policy import DORMANT_RECHECK
 from bili_archive.jobs.scheduler import JobScheduler, Periodic
@@ -281,6 +287,23 @@ async def test_maintenance_tasks(logged_in: bool, settings: Settings) -> None:
         await task.action()
     assert client.calls == ["ensure_ready", "wbi"]
     assert accounts.calls == (["check_login", "refresh"] if logged_in else [])
+
+
+async def test_job_system_samples_ops_metrics(
+    db: Database, settings: Settings, client: BiliClient
+) -> None:
+    clock = FakeClock()
+    settings = settings.model_copy(update={"ops_snapshot_interval": timedelta(minutes=5)})
+    system = JobSystem(AppServices(db, settings, client, None), clock=clock)  # type: ignore[arg-type]
+    await system.queue.enqueue(JobRequest(JobType.DANMAKU, "1", Priority.BACKFILL))
+    [task] = [t for t in system.scheduler.periodic if t.name == "ops_snapshot"]
+    assert task.interval == timedelta(minutes=5) and not task.uses_api
+    await system.scheduler.run_periodic(clock.now())
+    await system.scheduler.run_periodic(clock.now() + timedelta(minutes=1))
+    async with db.read() as session:
+        [row] = await session.scalars(select(OpsMetricSnapshot))
+    assert row.captured_at == clock.now()
+    assert row.payload_json["queue_by_priority"]["4"] == 1
 
 
 async def test_job_system_start_stop(
