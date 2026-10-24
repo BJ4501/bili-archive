@@ -96,3 +96,30 @@
 - 评论跳转只定位到评论区，不定位具体 rpid：评论列表是分页加载的，命中的评论不一定在第一页。
 - 弹幕跳转依赖视频可播放：如果分 P 未下载或编码不支持，没有 `loadedmetadata`，`t` 会留在 URL 中，也不会跳转。
 - 搜索页暂不支持按 `bvid` 限定范围（API 已支持），也没有从详情页进入「本视频内搜索」的入口。
+
+## M3-05 统计时间序列与曲线
+
+### 实现
+- 视频维度：`archive/catalog.stat_series` 按 `captured_at` 升序读取 `stat_snapshot`，null 字段原样返回。时间参数解析从 `api/videos.py` 抽到 `api/params.moment`（Unix 秒或 ISO，无时区按 UTC，非法值 422），列表筛选与两个 series 接口共用。
+- 运维维度：迁移 0010 `ops_metric_snapshot(captured_at PK, payload_json)`。`ops_series.record_ops_snapshot` 写一行，并在同一事务中删除早于 180 天的行。payload 的键固定为 `videos, danmaku, comments, media_bytes, disk_free_bytes, queue_by_priority{"0".."4"}, endpoint_success{endpoint: rate}`；`queue_by_priority` 只计 queued + running 的任务。
+- 采样：`jobs/system.ops_snapshot_task` 是 `Periodic("ops_snapshot", uses_api=False, jitter=0)`，挂在 JobScheduler 上，不经过 job 队列。间隔由环境变量 `OPS_SNAPSHOT_INTERVAL` 设置（默认 30m，最小 1m），只在启动时读取，不在后台设置里。
+- 前端：`components/charts/LineChart.vue` 是原生 SVG 实现，没有新增 npm 依赖。纯逻辑在 `lib/charts/lineChart.ts`。null 处把线断开、不补零，孤立的点画成圆点；悬停显示十字线和 tooltip；2 条及以上序列时显示图例；每张图下有可折叠的「数据表」。系列色 `--series-1..5` 按亮/暗主题分别取值，已用 dataviz 校验脚本检查（亮色模式下 aqua/yellow/magenta 与白底对比度低于 3:1，靠图例、tooltip 和数据表弥补）。
+  - WatchView 新增「统计曲线」面板：可选指标（播放/点赞/投币/收藏/弹幕/评论）和范围（全部 / 30 天 / 7 天）。每张图只有一个指标，不用双轴。
+  - StatsView 新增「趋势」区（默认近 7 天）：库规模（可选视频/弹幕/评论/媒体占用/磁盘剩余）、队列 P0–P4、接口成功率（可选端点，列表取自采样历史与当前 `/api/stats` 的并集）。原有的瞬时面板都保留。
+- seed：主视频 8 天的每日 stat，其中一天点赞为 null（曲线会断开）。另有一周的半小时 ops 样本，其中 2 天前有 2 小时没有端点数据，用来模拟重启造成的断点。e2e `charts.spec.ts` 覆盖了这两处。
+
+### PRD §5.1 增补
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/videos/{bvid}/stats/series?from=&to=` | admin。返回 `{aid, bvid, items:[{captured_at, view, like, coin, fav, danmaku, reply}]}`，按时间升序，区间为闭区间；bvid 格式不对或时间非法时 422，视频未知时 404。 |
+| GET | `/api/stats/series?metrics=&from=&to=` | admin。`metrics` 用逗号分隔的点号路径（`videos`、`queue_by_priority.4`、`endpoint_success.<endpoint>`）；只写分组键（如 `endpoint_success`）时返回整个映射。为空或未知时 422。返回 `{metrics, items:[{captured_at, values:{path: value\|null}}]}`，样本里缺的键为 null。 |
+
+### 设计取舍
+- endpoint 成功率取自内存里的 `client.stats`，是进程启动以来的累计比例，不是区间比例。重启后计数清零，曲线会有断点或跳变，页面上有说明。
+- ops 采样不走队列：它只读本地 DB 和磁盘，不该被 P0–P4 的调度、熔断或静默时段卡住，也不该挤占 worker 的 slot。
+- 接口不做降采样：180 天 × 48 次/天 ≈ 8640 行，单次查询和 SVG 渲染都能承受。
+
+### 遗留
+- 字节类指标的 y 轴刻度按十进制取整，显示成 745.1 GB 这类不整齐的值。
+- `OPS_SNAPSHOT_INTERVAL` 改了要重启才生效。
+- 截图留到 M3-06。
