@@ -97,6 +97,14 @@ class JobScheduler:
         return created
 
     async def poll_folders(self, now: datetime) -> list[JobView]:
+        """Enqueue a `JobType.FOLDER_SYNC` at `Priority.RESCUE` for each monitored folder
+        that is due (F-FAV-2); returns only newly created jobs.
+
+        Due times live in memory (`folder_due`), seeded from `last_synced_at` and advanced
+        by the jittered poll interval. A sync is marked `full` once per `FULL_SYNC_EVERY`;
+        the last full time is persisted under `FULL_SYNC_KEY` only when the enqueued job
+        actually carries the flag. Runs in one `Database.write` transaction.
+        """
         interval = (await self.runtime()).poll_interval
         async with self.db.write() as session:
             folders = list(

@@ -104,6 +104,10 @@ def metric_families(
     library: Mapping[str, Any],
     disk: Mapping[str, Any],
 ) -> list[Family]:
+    """Prometheus families for /metrics (§7) from already collected snapshots: job outcome
+    counters and failure streak, queue sizes by priority and status, per-endpoint API
+    outcomes and success ratio, circuit breaker state and trips, library size by archive
+    status, and disk space when the data volume size is known. Does no I/O itself."""
     jobs = Family("jobs_total", "counter", "Finished job runs by type and outcome")
     for (job_type, outcome), count in sorted(outcomes.counts.items()):
         jobs.add(count, type=job_type, outcome=outcome.value)

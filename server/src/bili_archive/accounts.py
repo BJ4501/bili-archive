@@ -263,6 +263,10 @@ class AccountService:
             return True
 
     async def status(self) -> dict[str, Any]:
+        """Admin view of the current account and client session (F-WEB-6): login state,
+        credential refresh capability, last check, fingerprint, WBI key day, circuit and
+        rate limit. `notices` collects runtime warnings, the alt-mode and missing
+        `refresh_token` hints (F-AUTH-2) and the last refresh error, deduplicated in order."""
         account = await self.current()
         credential = self.client.credential
         fingerprint = self.client.fingerprint
