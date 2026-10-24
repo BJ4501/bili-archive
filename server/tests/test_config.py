@@ -26,6 +26,7 @@ def test_defaults_match_prd(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.compat_dm_seg_limit == 3000
     assert s.ops_snapshot_interval == timedelta(minutes=30)
     assert s.history_danmaku_enabled is True
+    assert (s.disk_min_free_ratio, s.disk_min_free_bytes) == (0.10, 50 * 1024**3)
     assert str(s.db_path) == "/config/app.db"
 
 
@@ -46,6 +47,8 @@ def test_env_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
         "WEBHOOK_URL": "https://hook.example/x",
         "COMPAT_DM_SEG_LIMIT": "500",
         "OPS_SNAPSHOT_INTERVAL": "10m",
+        "DISK_MIN_FREE_RATIO": "0.05",
+        "DISK_MIN_FREE_BYTES": "1.5T",
     }
     for k, v in env.items():
         monkeypatch.setenv(k, v)
@@ -66,6 +69,8 @@ def test_env_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.compat_dm_seg_limit == 500
     assert "compat_dm_seg_limit" not in s.runtime().model_dump()
     assert s.ops_snapshot_interval == timedelta(minutes=10)
+    assert s.runtime().disk_min_free_ratio == 0.05
+    assert s.runtime().disk_min_free_bytes == int(1.5 * 1024**4)
 
 
 def test_empty_admin_password_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -98,6 +103,10 @@ def test_secret_not_in_repr() -> None:
         ("quiet_hours", "late"),
         ("download_interval", "soon"),
         ("ops_snapshot_interval", "30s"),
+        ("disk_min_free_ratio", "1.5"),
+        ("disk_min_free_ratio", "-0.1"),
+        ("disk_min_free_bytes", "-1"),
+        ("disk_min_free_bytes", "lots"),
     ],
 )
 def test_invalid_runtime_values(field: str, value: str) -> None:
@@ -112,3 +121,4 @@ def test_parsers() -> None:
     assert parse_size("0") == 0
     assert parse_size("512K") == 512 * 1024
     assert parse_size("1.5MB/s") == int(1.5 * 1024**2)
+    assert parse_size("50GiB") == 50 * 1024**3

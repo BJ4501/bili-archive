@@ -19,6 +19,8 @@ services:
       - RATE_LIMIT_RPS=${RATE_LIMIT_RPS:-0.5}
       - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-}
       - WEBHOOK_URL=${WEBHOOK_URL:-}
+      - DISK_MIN_FREE_RATIO=${DISK_MIN_FREE_RATIO:-0.10}
+      - DISK_MIN_FREE_BYTES=${DISK_MIN_FREE_BYTES:-50G}
     volumes:
       - ./config:/config
       - ./data:/data

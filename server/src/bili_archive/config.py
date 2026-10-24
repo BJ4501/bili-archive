@@ -11,8 +11,8 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _DURATION_RE = re.compile(r"(\d+(?:\.\d+)?)([smhd])")
 _DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
-_SIZE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([kmg]?)i?b?(?:/s)?", re.IGNORECASE)
-_SIZE_UNITS = {"": 1, "k": 1024, "m": 1024**2, "g": 1024**3}
+_SIZE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*([kmgt]?)i?b?(?:/s)?", re.IGNORECASE)
+_SIZE_UNITS = {"": 1, "k": 1024, "m": 1024**2, "g": 1024**3, "t": 1024**4}
 _QUIET_RE = re.compile(r"(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})")
 QUALITY_POLICY_RE = re.compile(r"best|max:[0-9a-z+]+")
 CODECS = ("avc", "hevc", "av1")
@@ -35,6 +35,8 @@ PLACEHOLDER_SECRETS = frozenset(
 MIN_SECRET_LENGTH = 16
 MIN_POLL_INTERVAL = timedelta(minutes=10)
 MIN_OPS_SNAPSHOT_INTERVAL = timedelta(minutes=1)
+DISK_MIN_FREE_RATIO = 0.10
+DISK_MIN_FREE_BYTES = 50 * 1024**3
 
 
 def parse_duration(value: Any) -> timedelta:
@@ -94,6 +96,7 @@ Duration = Annotated[
     timedelta, BeforeValidator(parse_duration), PlainSerializer(format_duration, return_type=str)
 ]
 ByteRate = Annotated[int, BeforeValidator(parse_size), Field(ge=0)]
+ByteSize = ByteRate
 
 
 def parse_codecs(value: Any) -> list[str]:
@@ -151,6 +154,8 @@ class RuntimeSettings(BaseModel):
     hdr: bool = False
     extra_audio: bool = False
     history_danmaku_enabled: bool = True
+    disk_min_free_ratio: float = Field(default=DISK_MIN_FREE_RATIO, ge=0, le=1)
+    disk_min_free_bytes: ByteSize = DISK_MIN_FREE_BYTES
 
     @field_validator("poll_interval")
     @classmethod
@@ -197,6 +202,8 @@ class Settings(BaseSettings):
     hdr: bool = False
     extra_audio: bool = False
     history_danmaku_enabled: bool = True
+    disk_min_free_ratio: float = DISK_MIN_FREE_RATIO
+    disk_min_free_bytes: ByteSize = DISK_MIN_FREE_BYTES
 
     cors_origins: CorsOrigins = DEFAULT_CORS_ORIGINS
     compat_dm_seg_limit: int = Field(default=3000, ge=1)

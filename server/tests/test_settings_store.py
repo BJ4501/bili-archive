@@ -40,6 +40,15 @@ async def test_override_roundtrip_of_complex_types(db: Database, settings: Setti
     assert runtime.bandwidth_limit == 2 * 1024**2
 
 
+async def test_disk_thresholds_override(db: Database, settings: Settings) -> None:
+    runtime = await update_overrides(
+        db, settings, {"disk_min_free_ratio": 0.2, "disk_min_free_bytes": "10G"}
+    )
+    assert (runtime.disk_min_free_ratio, runtime.disk_min_free_bytes) == (0.2, 10 * 1024**3)
+    with pytest.raises(ValidationError):
+        await update_overrides(db, settings, {"disk_min_free_ratio": 2})
+
+
 async def test_invalid_override_rejected_and_not_stored(db: Database, settings: Settings) -> None:
     with pytest.raises(ValidationError):
         await update_overrides(db, settings, {"poll_interval": "1m"})

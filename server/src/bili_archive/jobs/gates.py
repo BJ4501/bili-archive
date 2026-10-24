@@ -13,10 +13,7 @@ from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 from ..bili.circuit import CircuitBreaker
-from ..config import QuietWindow
-
-DISK_MIN_FREE_RATIO = 0.10
-DISK_MIN_FREE_BYTES = 50 * 1024**3
+from ..config import DISK_MIN_FREE_BYTES, DISK_MIN_FREE_RATIO, QuietWindow
 
 
 class PauseReason(StrEnum):
