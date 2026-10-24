@@ -35,6 +35,7 @@ from bili_archive.db.models import (
     Page,
     RefreshSchedule,
     StatSnapshot,
+    SyncExclusion,
     Video,
     VideoRevision,
 )
@@ -489,6 +490,14 @@ async def add_extras(session: AsyncSession) -> None:
     )
 
 
+def exclusions(admin: TestClient) -> list[SyncExclusion]:
+    async def fetch() -> list[SyncExclusion]:
+        async with admin.app.state.db.read() as session:
+            return list(await session.scalars(select(SyncExclusion).order_by(SyncExclusion.aid)))
+
+    return admin.portal.call(fetch)
+
+
 def test_delete_video(admin: TestClient, settings: Settings) -> None:
     run_db(admin, add_extras)
     bvid = av2bv(103)
@@ -529,6 +538,13 @@ def test_delete_video(admin: TestClient, settings: Settings) -> None:
         ("rescue", JobStatus.FAILED),
         ("rescue", JobStatus.CANCELLED),
     }
+    [excluded] = exclusions(admin)
+    assert (excluded.aid, excluded.bvid, excluded.title, excluded.reason) == (
+        103,
+        bvid,
+        "教程",
+        "manual",
+    )
     assert admin.delete(f"/api/videos/{bvid}").status_code == 404
 
     other = av2bv(101)
@@ -541,4 +557,5 @@ def test_delete_video(admin: TestClient, settings: Settings) -> None:
     assert response.json()["files_deleted"] is True
     assert not other_dir.exists() and not cached.exists() and video_dir.is_dir()
     assert aids(admin.get("/api/videos").json()) == [102]
+    assert [e.aid for e in exclusions(admin)] == [101, 103]
     assert admin.delete("/api/videos/av1").status_code == 422

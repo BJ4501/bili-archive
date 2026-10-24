@@ -113,8 +113,8 @@ async def video(bvid: str, db: Db) -> dict[str, Any]:
 
 @router.delete("/{bvid}")
 async def remove(bvid: str, db: Db, request: Request, files: bool = False) -> dict[str, Any]:
-    """Delete the video's records and cancel its active jobs; `files=true` also removes
-    /data/videos/…/{bvid}/."""
+    """F-FAV-7: move the video to the 「不再同步」list, cancel its active jobs and delete its
+    records; `files=true` also removes /data/videos/…/{bvid}/. Nothing is enqueued."""
     bvid = _bvid(bvid)
     async with db.write() as session:
         video = await session.scalar(select(Video).where(Video.bvid == bvid))

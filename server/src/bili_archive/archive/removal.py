@@ -21,6 +21,7 @@ from ..db.models import (
     VideoRevision,
 )
 from ..jobs.types import JobType
+from .exclusions import exclude
 from .storage import Storage
 
 VIDEO_COMMENT_TYPE = 1
@@ -33,8 +34,10 @@ class Removal:
 
 
 async def delete_video(session: AsyncSession, video: Video) -> Removal:
-    """Drop the video's rows and cancel its active jobs; favourite items are folder state."""
+    """F-FAV-7: record the aid in `sync_exclusion`, cancel its active jobs and drop the
+    video's rows; favourite items are folder state."""
     aid = video.aid
+    await exclude(session, video)
     cids = select(Page.cid).where(Page.aid == aid).scalar_subquery()
     cancelled = await session.execute(
         update(Job)
