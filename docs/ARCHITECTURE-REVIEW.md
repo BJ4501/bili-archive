@@ -251,3 +251,7 @@ sandbox (GM 特权, 持 Token) ──内联注入字符串──▶ page (页面
 6. **前端零碎项**：P2-4、P2-5、P2-6。
 
 ARCH_REVIEW_DONE
+
+## 实施状态
+
+本报告的 P1-1、P1-2、P1-3、P2-3、P2-4、P2-6、P2-7 已实施，P1-4、P1-5 部分实施；P2-1、P2-2、P2-5、P2-9 按计划未做。过程、新分层、环检测方法和遗留见 [ARCHITECTURE-REFACTOR.md](ARCHITECTURE-REFACTOR.md)。实施范围为 `a1576a1..HEAD`（提交前缀 `Arch:`），以该文档所在提交为准。
