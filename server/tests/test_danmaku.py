@@ -20,7 +20,7 @@ from bili_archive.db import Database
 from bili_archive.db.enums import DanmakuSource, JobStatus, Priority, RefreshTarget
 from bili_archive.db.models import Danmaku, Page, RefreshSchedule, Video
 from bili_archive.jobs import JobContext, JobType, JobView
-from bili_archive.jobs.handlers import danmaku as danmaku_handler
+from bili_archive.runtime.handlers import danmaku as danmaku_handler
 from bili_archive.services import AppServices
 
 from .bili_fixtures import RAW_DIR, envelope

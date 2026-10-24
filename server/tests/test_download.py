@@ -28,7 +28,7 @@ from bili_archive.download.service import INTERACTIVE, DownloadService, Validati
 from bili_archive.download.streams import RemoteFile
 from bili_archive.download.tools import MediaTools
 from bili_archive.jobs import JobContext, JobType, JobView
-from bili_archive.jobs.handlers import download, meta_refresh, quality_probe
+from bili_archive.runtime.handlers import download, meta_refresh, quality_probe
 from bili_archive.services import AppServices
 
 from .fav_fixtures import VideoServer, view_data

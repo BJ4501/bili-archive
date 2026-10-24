@@ -19,13 +19,13 @@ from ..bili.errors import CircuitOpenError, NotLoggedInError, RiskControlError
 from ..config import RuntimeSettings
 from ..db import Database
 from ..db.enums import Priority
+from ..jobs.clock import Clock
+from ..jobs.gates import Gates, PauseState
+from ..jobs.outcomes import JobOutcome, JobOutcomes
+from ..jobs.queue import JobQueue
+from ..jobs.registry import JobContext, JobRegistry, JobResult, JobSpec, UnknownJobTypeError
+from ..jobs.types import DeferJob, JobView, PermanentJobError
 from ..settings_store import get_value, put_value
-from .clock import Clock
-from .gates import Gates, PauseState
-from .outcomes import JobOutcome, JobOutcomes
-from .queue import JobQueue
-from .registry import JobContext, JobRegistry, JobResult, JobSpec, UnknownJobTypeError
-from .types import DeferJob, JobView, PermanentJobError
 
 log = logging.getLogger(__name__)
 

@@ -26,12 +26,12 @@ from ..comments.query import CommentSort, list_comments, parse_cursor
 from ..db import Database
 from ..db.enums import ArchiveStatus, Priority, RemoteStatus
 from ..db.models import Video
-from ..jobs.full_comments import full_comment_request
-from ..jobs.history import pending_history
-from ..jobs.manual import request_download
 from ..jobs.ordering import MANUAL
 from ..jobs.queue import JobQueue
 from ..jobs.types import JobRequest, JobType
+from ..runtime.full_comments import full_comment_request
+from ..runtime.history import pending_history
+from ..runtime.manual import request_download
 from ..settings_store import effective_runtime
 from .deps import job_queue, require_admin, wake_worker
 from .exclusions import reject_excluded

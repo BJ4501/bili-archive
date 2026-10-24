@@ -33,14 +33,15 @@ from bili_archive.db.models import (
     RefreshSchedule,
     Video,
 )
-from bili_archive.jobs import JobQueue, JobResult, JobType, JobView, handlers
+from bili_archive.jobs import JobQueue, JobResult, JobType, JobView
 from bili_archive.jobs.budget import Budget
 from bili_archive.jobs.gates import Gates
-from bili_archive.jobs.handlers import danmaku as danmaku_handler
-from bili_archive.jobs.handlers import default_registry
-from bili_archive.jobs.history import fav_sort_key, history_request
-from bili_archive.jobs.system import JobSystem
-from bili_archive.jobs.worker import LOGIN_RETRY, Worker
+from bili_archive.runtime import handlers
+from bili_archive.runtime.handlers import danmaku as danmaku_handler
+from bili_archive.runtime.handlers import default_registry
+from bili_archive.runtime.history import fav_sort_key, history_request
+from bili_archive.runtime.system import JobSystem
+from bili_archive.runtime.worker import LOGIN_RETRY, Worker
 from bili_archive.services import AppServices
 from bili_archive.settings_store import update_overrides
 

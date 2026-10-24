@@ -20,7 +20,7 @@ from bili_archive.jobs import (
     PermanentJobError,
 )
 from bili_archive.jobs.gates import DiskGuard, DiskUsage, Gates, PauseReason, disk_low
-from bili_archive.jobs.worker import Worker
+from bili_archive.runtime.worker import Worker
 
 from .job_fakes import FakeClock, Runtime
 

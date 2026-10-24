@@ -14,15 +14,16 @@ from bili_archive.config import Settings
 from bili_archive.db import Database
 from bili_archive.db.enums import JobStatus, Priority, RemoteStatus
 from bili_archive.db.models import FavoriteFolder, FavoriteItem, Job, Video
-from bili_archive.jobs import JobQueue, JobResult, JobType, JobView, handlers
+from bili_archive.jobs import JobQueue, JobResult, JobType, JobView
 from bili_archive.jobs.budget import Budget
-from bili_archive.jobs.full_comments import full_comment_request
 from bili_archive.jobs.gates import Gates
-from bili_archive.jobs.handlers import default_registry
-from bili_archive.jobs.history import fav_sort_key
 from bili_archive.jobs.registry import JobContext
-from bili_archive.jobs.system import JobSystem
-from bili_archive.jobs.worker import LOGIN_RETRY, Worker
+from bili_archive.runtime import handlers
+from bili_archive.runtime.full_comments import full_comment_request
+from bili_archive.runtime.handlers import default_registry
+from bili_archive.runtime.history import fav_sort_key
+from bili_archive.runtime.system import JobSystem
+from bili_archive.runtime.worker import LOGIN_RETRY, Worker
 from bili_archive.services import AppServices
 
 from .job_fakes import FakeClock, Runtime

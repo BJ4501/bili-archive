@@ -6,7 +6,7 @@ from bili_archive.bili import BiliClient
 from bili_archive.config import Settings
 from bili_archive.db import Database
 from bili_archive.db.models import Video
-from bili_archive.jobs.system import maintenance_tasks
+from bili_archive.runtime.system import maintenance_tasks
 from bili_archive.services import AppServices
 
 

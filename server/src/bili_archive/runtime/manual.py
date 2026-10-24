@@ -10,9 +10,9 @@ from ..bili.bvid import bv2av
 from ..db import Database
 from ..db.enums import Priority
 from ..db.models import Video
-from .ordering import MANUAL
-from .queue import JobQueue
-from .types import JobRequest, JobType, JobView
+from ..jobs.ordering import MANUAL
+from ..jobs.queue import JobQueue
+from ..jobs.types import JobRequest, JobType, JobView
 
 
 @dataclass(frozen=True)

@@ -16,10 +16,10 @@ from ..bili.errors import BiliApiError, BiliError
 from ..db import Database
 from ..db.enums import AccountMode, Priority
 from ..db.models import FavoriteFolder, FavoriteItem
-from ..jobs.full_comments import pending_full_comments
 from ..jobs.ordering import FOLDER_SYNC
 from ..jobs.queue import JobQueue
 from ..jobs.types import JobRequest, JobType
+from ..runtime.full_comments import pending_full_comments
 from .deps import account_service, job_queue, require_admin, wake_worker
 from .errors import bili_http_error
 

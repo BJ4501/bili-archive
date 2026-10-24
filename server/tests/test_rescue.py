@@ -37,8 +37,8 @@ from bili_archive.db.models import (
     VideoRevision,
 )
 from bili_archive.jobs import JobContext, JobQueue, JobRequest, JobType
-from bili_archive.jobs.handlers import meta_refresh, rescue
 from bili_archive.jobs.ordering import rescue_key
+from bili_archive.runtime.handlers import meta_refresh, rescue
 from bili_archive.settings_store import put_value
 
 from .fav_fixtures import BASE_FAV, IMAGE, FolderServer, VideoServer, media, view_data

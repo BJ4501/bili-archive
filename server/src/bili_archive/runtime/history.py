@@ -12,8 +12,8 @@ from ..archive.exclusions import not_excluded
 from ..db import Database
 from ..db.enums import Priority, RefreshTarget, ResourceType
 from ..db.models import FavoriteItem, Page, RefreshSchedule, Video
-from .queue import JobQueue
-from .types import JobRequest, JobType, JobView
+from ..jobs.queue import JobQueue
+from ..jobs.types import JobRequest, JobType, JobView
 
 
 def history_request(

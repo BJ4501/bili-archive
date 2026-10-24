@@ -14,9 +14,9 @@ from bili_archive.config import Settings
 from bili_archive.db.enums import JobStatus, Priority
 from bili_archive.db.models import OpsMetricSnapshot
 from bili_archive.jobs.outcomes import JobOutcome
-from bili_archive.jobs.system import JobSystem, build_watchdog
 from bili_archive.jobs.types import JobRequest, JobType
 from bili_archive.logs import LOG_FILE
+from bili_archive.runtime.system import JobSystem, build_watchdog
 
 PASSWORD = "admin-pass-123"
 

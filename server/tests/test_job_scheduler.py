@@ -20,9 +20,9 @@ from bili_archive.db.models import (
 )
 from bili_archive.jobs import JobQueue, JobRequest, JobType
 from bili_archive.jobs.policy import DORMANT_RECHECK
-from bili_archive.jobs.scheduler import JobScheduler, Periodic
 from bili_archive.jobs.schedules import ensure_refresh_schedules, schedule_quality_probe
-from bili_archive.jobs.system import JobSystem, maintenance_tasks
+from bili_archive.runtime.scheduler import JobScheduler, Periodic
+from bili_archive.runtime.system import JobSystem, maintenance_tasks
 from bili_archive.services import AppServices
 
 from .job_fakes import START, FakeClock, Runtime

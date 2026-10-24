@@ -22,17 +22,7 @@ PKG = "bili_archive"
 EXCLUDED = {"migrations", "__init__", "__main__"}
 
 # Known package-level cycles. Shrink only; empty once the refactor is done.
-KNOWN_CYCLE_NODES = {
-    "alerts",
-    "archive",
-    "comments",
-    "danmaku",
-    "download",
-    "jobs",
-    "metrics",
-    "ops_series",
-    "services",
-}
+KNOWN_CYCLE_NODES = {"archive", "comments", "danmaku", "download"}
 
 
 def _nodes() -> set[str]:

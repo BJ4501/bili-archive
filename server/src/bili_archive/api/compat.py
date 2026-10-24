@@ -27,7 +27,7 @@ from ..compat.subtitles import BCC_EXT, VTT_EXT, subtitle_file
 from ..compat.view import view_data, view_sources
 from ..db.models import ApiToken, MediaTrack, Page, Video
 from ..download.subtitles import safe_lang, vtt_to_bcc
-from ..jobs.manual import request_download
+from ..runtime.manual import request_download
 from ..settings_store import effective_runtime
 from ..tokens import SCOPE_ENQUEUE, SCOPE_READ, SCOPES, UrlSigner
 from .deps import database, job_queue, require_scope, scoped_token, wake_worker

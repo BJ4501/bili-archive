@@ -17,11 +17,11 @@ from bili_archive.db import Database
 from bili_archive.db.enums import JobStatus, Priority, RemoteStatus
 from bili_archive.db.models import FavoriteFolder, FavoriteItem, SyncExclusion, Video
 from bili_archive.jobs import JobQueue, JobRequest, JobResult, JobType, JobView
-from bili_archive.jobs.full_comments import pending_full_comments
-from bili_archive.jobs.handlers import default_registry
-from bili_archive.jobs.history import pending_history
 from bili_archive.jobs.registry import JobContext
-from bili_archive.jobs.system import JobSystem
+from bili_archive.runtime.full_comments import pending_full_comments
+from bili_archive.runtime.handlers import default_registry
+from bili_archive.runtime.history import pending_history
+from bili_archive.runtime.system import JobSystem
 from bili_archive.services import AppServices
 
 from .fav_fixtures import BASE_FAV, FolderServer, VideoServer, media, view_data

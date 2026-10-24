@@ -12,9 +12,9 @@ from ..comments.service import FullCursor
 from ..db import Database
 from ..db.enums import Priority, RemoteStatus, ResourceType
 from ..db.models import FavoriteFolder, FavoriteItem, Video
+from ..jobs.queue import JobQueue
+from ..jobs.types import JobRequest, JobType, JobView
 from .history import fav_sort_key
-from .queue import JobQueue
-from .types import JobRequest, JobType, JobView
 
 
 def full_comment_request(

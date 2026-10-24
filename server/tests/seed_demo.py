@@ -643,9 +643,9 @@ class Seeder:
 def write_logs(log_dir: Path) -> None:
     log_dir.mkdir(parents=True, exist_ok=True)
     entries = [
-        ("INFO", "bili_archive.jobs.worker", "job 2 download succeeded"),
+        ("INFO", "bili_archive.runtime.worker", "job 2 download succeeded"),
         ("WARNING", "bili_archive.bili.client", "rate limited, backing off"),
-        ("ERROR", "bili_archive.jobs.worker", f"job 3 meta_refresh failed: {XSS}"),
+        ("ERROR", "bili_archive.runtime.worker", f"job 3 meta_refresh failed: {XSS}"),
     ]
     lines = [
         json.dumps(
