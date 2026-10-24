@@ -34,7 +34,11 @@ scripts/build-multiarch.sh 1.0.0 --push    # amd64 + arm64，需要 docker build
 
 ## M3：历史弹幕、全量评论、搜索与统计曲线
 
-登录 B 站账号后，空闲时会以最低优先级（P4）分片回溯历史弹幕。收藏夹开启 `full_comment_mode` 后，会按时间序抓取全部主楼评论。顶栏「搜索」可以全文搜索已归档的弹幕和评论；播放页和后台统计页有统计曲线。接口、迁移、预算和遗留问题见 [docs/M3-REPORT.md](docs/M3-REPORT.md)。
+登录 B 站账号后，空闲时会以最低优先级（P4）分片回溯历史弹幕。收藏夹开启 `full_comment_mode` 后，会按时间序抓取全部主楼评论，再展开回复最多的 50 条主楼的楼中楼（各 10 条）。顶栏「搜索」可以全文搜索已归档的弹幕和评论；播放页和后台统计页有统计曲线。接口、迁移、预算和遗留问题见 [docs/M3-REPORT.md](docs/M3-REPORT.md)。
+
+## PRD v1.3 对齐（Gaps）
+
+「不再同步」列表、全量评论楼中楼、历史弹幕按月合并、可配磁盘阈值、F-DL-11 按 accept_quality 探测已对齐 PRD v1.3，见 [docs/GAPS-REPORT.md](docs/GAPS-REPORT.md)；仍未对齐的项见 [docs/PRD-v1.3-CODE-GAPS.md](docs/PRD-v1.3-CODE-GAPS.md)。
 
 ## 油猴脚本
 
