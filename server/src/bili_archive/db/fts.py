@@ -1,17 +1,21 @@
-"""FTS5 trigram index over the latest revision (F-WEB-1); kept in sync by triggers (0006)."""
+"""FTS5 trigram indexes kept in sync by triggers: video_fts over the latest revision (F-WEB-1,
+0006), danmaku_fts / comment_fts over content (0009)."""
 
 from __future__ import annotations
 
 VIDEO_FTS = "video_fts"
+DANMAKU_FTS = "danmaku_fts"
+COMMENT_FTS = "comment_fts"
+FTS_TABLES = (VIDEO_FTS, DANMAKU_FTS, COMMENT_FTS)
 MIN_TRIGRAM_CHARS = 3
 
 
 def is_fts_table(name: str | None) -> bool:
-    return bool(name) and (name == VIDEO_FTS or name.startswith(f"{VIDEO_FTS}_"))
+    return name is not None and any(name == t or name.startswith(f"{t}_") for t in FTS_TABLES)
 
 
 def include_name(name: str | None, type_: str, _parents: object) -> bool:
-    """Alembic filter: the FTS virtual table and its shadow tables are not in the models."""
+    """Alembic filter: the FTS virtual tables and their shadow tables are not in the models."""
     return not (type_ == "table" and is_fts_table(name))
 
 
