@@ -1,4 +1,4 @@
-"""Logs, stats and Prometheus metrics (§5.1, §7, F-WEB-6)."""
+"""Logs, stats, stat series and Prometheus metrics (§5.1, §7, F-WEB-6)."""
 
 from __future__ import annotations
 
@@ -12,8 +12,10 @@ from fastapi.responses import PlainTextResponse
 from .. import __version__
 from ..logs import DEFAULT_LIMIT, LogQuery, parse_level, read_logs
 from ..metrics import disk_stats, library_stats, metric_families, queue_stats, render_prometheus
+from ..ops_series import ops_series, parse_metrics
 from ..services import AppServices
 from .deps import job_queue, require_admin
+from .params import moment
 
 router = APIRouter()
 admin = [Depends(require_admin)]
@@ -78,6 +80,24 @@ async def stats(request: Request, services: Services) -> dict[str, Any]:
         "rate_limit": {"rps": client.limiter.rate, "waiting": client.limiter.waiting},
         "alerts": services.alerter.snapshot() if services.alerter else [],
     }
+
+
+@router.get("/api/stats/series", dependencies=admin)
+async def stats_series(
+    services: Services,
+    metrics: str = "",
+    start: Annotated[str | None, Query(alias="from")] = None,
+    end: Annotated[str | None, Query(alias="to")] = None,
+) -> dict[str, Any]:
+    """M3 ops curves: sampled values of dotted `metrics` paths within [from, to]."""
+    try:
+        paths = parse_metrics(metrics)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    since, until = moment(start), moment(end)
+    async with services.db.read() as session:
+        items = await ops_series(session, paths, since, until)
+    return {"metrics": paths, "items": items}
 
 
 @router.get("/metrics", response_class=PlainTextResponse)

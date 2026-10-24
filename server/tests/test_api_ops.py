@@ -12,6 +12,7 @@ from bili_archive.app import create_app
 from bili_archive.bili.stats import Outcome
 from bili_archive.config import Settings
 from bili_archive.db.enums import JobStatus, Priority
+from bili_archive.db.models import OpsMetricSnapshot
 from bili_archive.jobs.outcomes import JobOutcome
 from bili_archive.jobs.types import JobRequest, JobType
 from bili_archive.logs import LOG_FILE
@@ -52,6 +53,7 @@ def enqueue(api: TestClient, job_type: str, target: str, priority: int) -> int:
         ("put", "/api/settings"),
         ("get", "/api/logs"),
         ("get", "/api/stats"),
+        ("get", "/api/stats/series?metrics=videos"),
     ],
 )
 def test_ops_endpoints_require_admin(api: TestClient, method: str, path: str) -> None:
@@ -227,3 +229,50 @@ def test_cors_origins_from_env(monkeypatch: pytest.MonkeyPatch, settings: Settin
     assert Settings().cors_origins == ["https://a.example", "https://b.example"]
     monkeypatch.setenv("CORS_ORIGINS", "")
     assert Settings().cors_origins == []
+
+
+T0 = datetime(2026, 10, 1, tzinfo=UTC)
+
+
+async def add_samples(services: Any) -> None:
+    async with services.db.write() as session:
+        session.add_all(
+            [
+                OpsMetricSnapshot(
+                    captured_at=T0,
+                    payload_json={"videos": 1, "queue_by_priority": {"4": 7}, "disk_free_bytes": 9},
+                ),
+                OpsMetricSnapshot(
+                    captured_at=T0 + timedelta(hours=1),
+                    payload_json={"videos": 2, "queue_by_priority": {"4": 5}},
+                ),
+            ]
+        )
+
+
+def test_stats_series(admin: TestClient) -> None:
+    call(admin, add_samples, admin.app.state.services)
+    body = admin.get(
+        "/api/stats/series", params={"metrics": "videos,queue_by_priority.4,disk_free_bytes"}
+    ).json()
+    assert body["metrics"] == ["videos", "queue_by_priority.4", "disk_free_bytes"]
+    assert [i["captured_at"] for i in body["items"]] == [
+        "2026-10-01T00:00:00Z",
+        "2026-10-01T01:00:00Z",
+    ]
+    assert [i["values"] for i in body["items"]] == [
+        {"videos": 1, "queue_by_priority.4": 7, "disk_free_bytes": 9},
+        {"videos": 2, "queue_by_priority.4": 5, "disk_free_bytes": None},
+    ]
+    later = admin.get("/api/stats/series?metrics=videos&from=2026-10-01T00:30:00").json()
+    assert [i["values"]["videos"] for i in later["items"]] == [2]
+    until = int(T0.timestamp())
+    early = admin.get(f"/api/stats/series?metrics=videos&to={until}").json()
+    assert [i["values"]["videos"] for i in early["items"]] == [1]
+
+
+@pytest.mark.parametrize(
+    "query", ["", "metrics=", "metrics=bogus", "metrics=videos.1", "metrics=videos&from=soon"]
+)
+def test_stats_series_rejects_bad_params(admin: TestClient, query: str) -> None:
+    assert admin.get(f"/api/stats/series?{query}").status_code == 422
