@@ -7,7 +7,13 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..db.models import Danmaku
+from ..db.models import Danmaku, Page
+
+
+async def page_aid(session: AsyncSession, cid: int) -> int | None:
+    """The aid owning page `cid`, or None when the page is unknown."""
+    page = await session.get(Page, cid)
+    return page.aid if page else None
 
 
 async def window(

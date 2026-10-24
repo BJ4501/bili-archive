@@ -4,25 +4,26 @@ from __future__ import annotations
 
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import FileResponse
-from sqlalchemy import select
 
 from ..archive.storage import Storage
 from ..danmaku.export import to_ass, to_xml
-from ..danmaku.query import as_json, window
+from ..danmaku.query import as_json, page_aid, window
 from ..db import Database
 from ..db.enums import TrackKind
-from ..db.models import MediaTrack, Page, Video
 from ..download.mpd import build_mpd
+from ..download.query import page_tracks, page_video
 from ..download.subtitles import safe_lang
-from .deps import require_admin
+from .deps import database, require_admin, storage
 
 router = APIRouter(prefix="/api/pages", dependencies=[Depends(require_admin)])
 MPD_TYPE = "application/dash+xml"
 VTT_TYPE = "text/vtt; charset=utf-8"
+Db = Annotated[Database, Depends(database)]
+Store = Annotated[Storage, Depends(storage)]
 
 
 class DanmakuFormat(StrEnum):
@@ -32,12 +33,10 @@ class DanmakuFormat(StrEnum):
 
 
 @router.get("/{cid}/manifest.mpd")
-async def manifest(cid: int, request: Request, qn: int | None = None) -> Response:
-    db: Database = request.app.state.db
+async def manifest(cid: int, db: Db, qn: int | None = None) -> Response:
     async with db.read() as session:
-        page = await session.get(Page, cid)
-        video = await session.get(Video, page.aid) if page else None
-        tracks = list(await session.scalars(select(MediaTrack).where(MediaTrack.cid == cid)))
+        page, video = await page_video(session, cid)
+        tracks = await page_tracks(session, cid)
     if page is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown page")
     if qn is not None:
@@ -56,16 +55,15 @@ def _ms(seconds: float | None) -> int | None:
 @router.get("/{cid}/danmaku", response_model=None)
 async def danmaku(
     cid: int,
-    request: Request,
+    db: Db,
     from_: float | None = Query(default=None, alias="from", ge=0),
     to: float | None = Query(default=None, ge=0),
     format: DanmakuFormat = DanmakuFormat.JSON,
 ) -> dict[str, Any] | Response:
     """Time window in seconds: from <= t < to."""
-    db: Database = request.app.state.db
     async with db.read() as session:
-        page = await session.get(Page, cid)
-        if page is None:
+        aid = await page_aid(session, cid)
+        if aid is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown page")
         items = await window(session, cid, _ms(from_), _ms(to))
     if format is DanmakuFormat.XML:
@@ -75,7 +73,7 @@ async def danmaku(
         return Response(to_ass(items), media_type="text/x-ssa; charset=utf-8", headers=headers)
     return {
         "cid": str(cid),
-        "aid": str(page.aid),
+        "aid": str(aid),
         "from": from_,
         "to": to,
         "count": len(items),
@@ -83,20 +81,18 @@ async def danmaku(
     }
 
 
-async def _subtitle_dir(request: Request, cid: int) -> tuple[Path, str]:
-    db: Database = request.app.state.db
+async def _subtitle_dir(db: Database, store: Storage, cid: int) -> tuple[Path, str]:
     async with db.read() as session:
-        page = await session.get(Page, cid)
-        video = await session.get(Video, page.aid) if page else None
+        page, video = await page_video(session, cid)
     if page is None or video is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown page")
-    return Storage(request.app.state.settings.data_dir).subtitle_dir(video.bvid), f"{cid}."
+    return store.subtitle_dir(video.bvid), f"{cid}."
 
 
 @router.get("/{cid}/subtitles")
-async def subtitles(cid: int, request: Request) -> list[dict[str, str]]:
+async def subtitles(cid: int, db: Db, store: Store) -> list[dict[str, str]]:
     """WebVTT subtitles stored as subtitles/{cid}.{lang}.vtt."""
-    folder, prefix = await _subtitle_dir(request, cid)
+    folder, prefix = await _subtitle_dir(db, store, cid)
     langs = sorted(
         lang
         for path in (folder.glob(f"{prefix}*.vtt") if folder.is_dir() else [])
@@ -106,10 +102,10 @@ async def subtitles(cid: int, request: Request) -> list[dict[str, str]]:
 
 
 @router.get("/{cid}/subtitles/{lang}.vtt")
-async def subtitle(cid: int, lang: str, request: Request) -> FileResponse:
+async def subtitle(cid: int, lang: str, db: Db, store: Store) -> FileResponse:
     if lang != safe_lang(lang):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "bad subtitle language")
-    folder, prefix = await _subtitle_dir(request, cid)
+    folder, prefix = await _subtitle_dir(db, store, cid)
     path = folder / f"{prefix}{lang}.vtt"
     if not path.is_file():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "subtitle not found")
