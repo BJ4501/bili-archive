@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..archive.exclusions import not_excluded
 from ..db import Database
 from ..db.enums import Priority, RemoteStatus, ResourceType
 from ..db.models import FavoriteFolder, FavoriteItem, Video
@@ -36,7 +37,7 @@ async def pending_full_comments(
     session: AsyncSession, *, aids: Sequence[int] | None = None, media_id: int | None = None
 ) -> list[JobRequest]:
     """Normal videos still favourited in a monitored full-comment-mode folder whose full walk
-    has not finished, newest favourite first."""
+    has not finished and not excluded (F-FAV-7), newest favourite first."""
     query = (
         select(Video.aid, Video.bvid, func.max(FavoriteItem.fav_time).label("fav_time"))
         .join(
@@ -51,6 +52,7 @@ async def pending_full_comments(
             FavoriteFolder.full_comment_mode.is_(True),
             Video.comment_full_fetched_at.is_(None),
             Video.remote_status == RemoteStatus.NORMAL,
+            not_excluded(Video.aid),
         )
         .group_by(Video.aid, Video.bvid)
     )

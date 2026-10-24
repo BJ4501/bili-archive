@@ -8,6 +8,7 @@ from datetime import date, datetime
 from sqlalchemy import String, cast, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..archive.exclusions import not_excluded
 from ..db import Database
 from ..db.enums import Priority, RefreshTarget, ResourceType
 from ..db.models import FavoriteItem, Page, RefreshSchedule, Video
@@ -37,7 +38,8 @@ async def pending_history(
     session: AsyncSession, *, aids: Sequence[int] | None = None, after_full_fetch: bool = False
 ) -> list[JobRequest]:
     """Videos with an active page whose history backfill is not done; `after_full_fetch`
-    keeps only those that already had a non-snapshot danmaku fetch."""
+    keeps only those that already had a non-snapshot danmaku fetch. Excluded aids never
+    qualify (F-FAV-7)."""
     pending = exists().where(
         Page.aid == Video.aid, Page.removed_at.is_(None), Page.history_done_at.is_(None)
     )
@@ -50,7 +52,7 @@ async def pending_history(
     query = (
         select(Video.aid, Video.bvid, fav.c.fav_time)
         .outerjoin(fav, fav.c.resource_id == Video.aid)
-        .where(pending)
+        .where(pending, not_excluded(Video.aid))
     )
     if aids is not None:
         query = query.where(Video.aid.in_(aids))

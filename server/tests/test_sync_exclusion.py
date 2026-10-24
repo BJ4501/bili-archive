@@ -7,10 +7,17 @@ from bili_archive.bili import BiliClient
 from bili_archive.bili.bvid import av2bv
 from bili_archive.db import Database
 from bili_archive.db.models import FavoriteFolder, FavoriteItem, SyncExclusion, Video
+from bili_archive.config import Settings
 from bili_archive.jobs import JobQueue
+from bili_archive.jobs.full_comments import pending_full_comments
+from bili_archive.jobs.history import pending_history
+from bili_archive.jobs.system import JobSystem
+from bili_archive.services import AppServices
 
 from .fav_fixtures import BASE_FAV, FolderServer, media
 from .job_fakes import FakeClock
+from .test_comment_full import FakeAccounts, seed_folders
+from .test_danmaku_history import seed_sweep
 
 FOLDER = 1001
 
@@ -43,3 +50,31 @@ async def test_folder_sync_registers_but_skips_excluded(
         videos = set(await session.scalars(select(Video.aid)))
     assert items == {100, 101, 102} and videos == {100, 102}
     assert {j.target for j in await queue.list()} == {"100", "102"}
+
+
+def job_system(db: Database, settings: Settings, client: BiliClient, clock: FakeClock) -> JobSystem:
+    return JobSystem(AppServices(db, settings, client, FakeAccounts()), clock=clock)  # type: ignore[arg-type]
+
+
+async def test_history_pending_and_sweep_skip_excluded(
+    db: Database, settings: Settings, client: BiliClient, clock: FakeClock
+) -> None:
+    await seed_sweep(db, clock)
+    await exclude(db, 2)
+    async with db.read() as session:
+        assert await pending_history(session, aids=[2]) == []
+    system = job_system(db, settings, client, clock)
+    await system.sweep_history()
+    assert [j.target for j in await system.queue.list()] == ["1"]
+
+
+async def test_full_comments_pending_and_sweep_skip_excluded(
+    db: Database, settings: Settings, client: BiliClient, clock: FakeClock
+) -> None:
+    await seed_folders(db)
+    await exclude(db, 2)
+    async with db.read() as session:
+        assert [r.target for r in await pending_full_comments(session, media_id=1)] == ["1"]
+    system = job_system(db, settings, client, clock)
+    await system.sweep_full_comments()
+    assert [j.target for j in await system.queue.list()] == ["1"]
