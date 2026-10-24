@@ -243,6 +243,16 @@ def _track(track: MediaTrack) -> dict[str, Any]:
     }
 
 
+async def video_by_bvid(session: AsyncSession, bvid: str) -> Video | None:
+    """The stored `Video` for `bvid`, or None when it is unknown."""
+    return await session.scalar(select(Video).where(Video.bvid == bvid))
+
+
+async def aid_of(session: AsyncSession, bvid: str) -> int | None:
+    """The stored aid for `bvid`, or None when the video is unknown."""
+    return await session.scalar(select(Video.aid).where(Video.bvid == bvid))
+
+
 async def video_detail(session: AsyncSession, bvid: str) -> dict[str, Any] | None:
     """Detail page payload (F-WEB-4), or None for an unknown bvid.
 

@@ -8,24 +8,24 @@ from dataclasses import replace
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
 
 from ..archive.catalog import (
     MAX_PAGE_SIZE,
     SortField,
     SortOrder,
     VideoFilter,
+    aid_of,
     list_videos,
     stat_series,
+    video_by_bvid,
     video_detail,
 )
 from ..archive.removal import delete_video, delete_video_files
-from ..archive.storage import Storage
 from ..bili.bvid import bv2av, is_bvid
 from ..comments.query import CommentSort, list_comments, parse_cursor
+from ..config import Settings
 from ..db import Database
 from ..db.enums import ArchiveStatus, Priority, RemoteStatus
-from ..db.models import Video
 from ..jobs.ordering import MANUAL
 from ..jobs.queue import JobQueue
 from ..jobs.types import JobRequest, JobType
@@ -33,19 +33,14 @@ from ..runtime.full_comments import full_comment_request
 from ..runtime.history import pending_history
 from ..runtime.manual import request_download
 from ..settings_store import effective_runtime
-from .deps import job_queue, require_admin, wake_worker
+from .deps import database, job_queue, require_admin, settings, storage, wake_worker
 from .exclusions import reject_excluded
 from .params import moment
 
 router = APIRouter(prefix="/api/videos", dependencies=[Depends(require_admin)])
 Queue = Annotated[JobQueue, Depends(job_queue)]
-
-
-def _db(request: Request) -> Database:
-    return request.app.state.db
-
-
-Db = Annotated[Database, Depends(_db)]
+Db = Annotated[Database, Depends(database)]
+Config = Annotated[Settings, Depends(settings)]
 
 
 def _enums[E: (RemoteStatus, ArchiveStatus)](cls: type[E], value: str | None) -> list[E] | None:
@@ -118,13 +113,12 @@ async def remove(bvid: str, db: Db, request: Request, files: bool = False) -> di
     records; `files=true` also removes /data/videos/…/{bvid}/. Nothing is enqueued."""
     bvid = _bvid(bvid)
     async with db.write() as session:
-        video = await session.scalar(select(Video).where(Video.bvid == bvid))
+        video = await video_by_bvid(session, bvid)
         if video is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown video")
         removal = await delete_video(session, video)
     if files:
-        storage = Storage(request.app.state.settings.data_dir)
-        await asyncio.to_thread(delete_video_files, storage, bvid)
+        await asyncio.to_thread(delete_video_files, storage(request), bvid)
     return {
         "aid": str(removal.aid),
         "bvid": bvid,
@@ -155,7 +149,7 @@ async def rescue(bvid: str, db: Db, queue: Queue, request: Request) -> dict[str,
     bvid = _bvid(bvid)
     await reject_excluded(db, bvid)
     async with db.read() as session:
-        known = await session.scalar(select(Video.aid).where(Video.bvid == bvid))
+        known = await aid_of(session, bvid)
     aid = known or bv2av(bvid)
     job, created = await queue.enqueue(
         JobRequest(
@@ -171,14 +165,16 @@ async def rescue(bvid: str, db: Db, queue: Queue, request: Request) -> dict[str,
 
 
 @router.post("/{bvid}/danmaku/history", status_code=status.HTTP_202_ACCEPTED)
-async def danmaku_history(bvid: str, db: Db, queue: Queue, request: Request) -> dict[str, Any]:
+async def danmaku_history(
+    bvid: str, db: Db, config: Config, queue: Queue, request: Request
+) -> dict[str, Any]:
     """F-DM-1: queue the P4 history backfill now, ahead of other backfills."""
     bvid = _bvid(bvid)
     await reject_excluded(db, bvid)
-    if not (await effective_runtime(db, request.app.state.settings)).history_danmaku_enabled:
+    if not (await effective_runtime(db, config)).history_danmaku_enabled:
         raise HTTPException(status.HTTP_409_CONFLICT, "history danmaku is disabled")
     async with db.read() as session:
-        aid = await session.scalar(select(Video.aid).where(Video.bvid == bvid))
+        aid = await aid_of(session, bvid)
         if aid is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown video")
         pending = await pending_history(session, aids=[aid])
@@ -196,7 +192,7 @@ async def comments_full(bvid: str, db: Db, queue: Queue, request: Request) -> di
     bvid = _bvid(bvid)
     await reject_excluded(db, bvid)
     async with db.read() as session:
-        video = await session.scalar(select(Video).where(Video.bvid == bvid))
+        video = await video_by_bvid(session, bvid)
     if video is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown video")
     if video.remote_status is not RemoteStatus.NORMAL:
@@ -217,7 +213,7 @@ async def stats_series(
     bvid = _bvid(bvid)
     since, until = moment(start), moment(end)
     async with db.read() as session:
-        aid = await session.scalar(select(Video.aid).where(Video.bvid == bvid))
+        aid = await aid_of(session, bvid)
         if aid is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown video")
         items = await stat_series(session, aid, since, until)
@@ -235,7 +231,7 @@ async def comments(
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     async with db.read() as session:
-        video = await session.scalar(select(Video).where(Video.bvid == bvid))
+        video = await video_by_bvid(session, bvid)
         if video is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "unknown video")
         return await list_comments(session, video, sort, offset)
