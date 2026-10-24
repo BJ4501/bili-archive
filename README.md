@@ -40,6 +40,10 @@ scripts/build-multiarch.sh 1.0.0 --push    # amd64 + arm64，需要 docker build
 
 「不再同步」列表、全量评论楼中楼、历史弹幕按月合并、可配磁盘阈值、F-DL-11 按 accept_quality 探测已对齐 PRD v1.3，见 [docs/GAPS-REPORT.md](docs/GAPS-REPORT.md)；仍未对齐的项见 [docs/PRD-v1.3-CODE-GAPS.md](docs/PRD-v1.3-CODE-GAPS.md)。
 
+## 架构
+
+分层、循环依赖与注释的审查见 [docs/ARCHITECTURE-REVIEW.md](docs/ARCHITECTURE-REVIEW.md)；据此完成的重构、新分层图和环检测方法见 [docs/ARCHITECTURE-REFACTOR.md](docs/ARCHITECTURE-REFACTOR.md)。
+
 ## 油猴脚本
 
 装好 Tampermonkey（Chrome 需在扩展详情里打开“允许用户脚本”）后访问 `http://<NAS 地址>:8686/userscript/bili-archive.user.js` 安装，在 NAS 后台“脚本 Token”创建 `us:read` Token，再在脚本菜单“设置”里填 NAS 地址和 Token。B 站视频页上已归档的视频会改用 NAS 的视频、弹幕、评论和字幕。真机验收步骤见 [docs/M2-ACCEPTANCE.md](docs/M2-ACCEPTANCE.md)。
