@@ -180,6 +180,7 @@ export const SETTING_FIELDS: SettingField[] = [
   { key: 'quiet_hours', label: 'P1 静默时间窗', kind: 'quiet', group: '下载节奏', hint: '如 01:00-07:00,12:00-13:00；留空不限' },
   { key: 'rate_limit_rps', label: 'API 速率（次/秒）', kind: 'rate', group: '限流' },
   { key: 'poll_interval', label: '收藏夹轮询间隔', kind: 'duration', group: '刷新策略', hint: '不少于 10m', minSeconds: 600 },
+  { key: 'history_danmaku_enabled', label: '回填历史弹幕（P4，需登录）', kind: 'bool', group: '刷新策略' },
   {
     key: 'disk_min_free_ratio',
     label: '最低剩余比例',

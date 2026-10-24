@@ -30,6 +30,7 @@ const ENV = {
   codec_preference: 'avc,hevc,av1',
   hdr: false,
   extra_audio: false,
+  history_danmaku_enabled: true,
   disk_min_free_ratio: 0.1,
   disk_min_free_bytes: 50 * 1024 ** 3,
 }
@@ -134,6 +135,7 @@ describe('diffSettings', () => {
       download_concurrency: '2',
       rate_limit_rps: '0.25',
       hdr: true,
+      history_danmaku_enabled: false,
       disk_min_free_ratio: '5%',
       disk_min_free_bytes: '100GB',
     }
@@ -146,6 +148,7 @@ describe('diffSettings', () => {
         download_concurrency: 2,
         rate_limit_rps: 0.25,
         hdr: true,
+        history_danmaku_enabled: false,
         disk_min_free_ratio: 0.05,
         disk_min_free_bytes: 100 * 1024 ** 3,
       },
