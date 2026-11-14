@@ -10,13 +10,12 @@ import httpx
 from playwright.async_api import async_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(HERE, "..", "sim-page"))
 import sim  # noqa: E402
 
 EXT = os.path.join(HERE, "data", "tm-ext")
 PROFILE = os.path.join(HERE, "data", "profile")
-ASSETS = os.path.join(REPO, "docs", "m0-assets")
+ASSETS = os.path.join(HERE, "data", "screenshots")
 OUT = {}
 
 

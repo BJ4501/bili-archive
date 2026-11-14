@@ -1,7 +1,8 @@
 # hook — page-context hook + Playwright runner (A1/A2/A3)
 
-`hook.js` is installed with `context.add_init_script` (= Tampermonkey `@run-at document-start`
-injecting into the page context). It traps `__playinfo__` / `__INITIAL_STATE__` with
+`hook.js` is installed with `context.add_init_script` in the page context. Real script-manager
+injection timing requires the separate verification listed in [TODO](../../docs/TODO.md).
+It traps `__playinfo__` / `__INITIAL_STATE__` with
 `defineProperty` setters, wraps `fetch` / `XMLHttpRequest`, `Worker` (optional Blob-wrapper
 injection of `worker-hook.js`), `RTCPeerConnection`, MSE, and logs media events.
 In NAS mode it answers playurl / seg.so / reply from the mock NAS through an emulated
@@ -21,4 +22,4 @@ cd hook
 ../.venv/bin/python run.py --bvid BV... --name live1 --hook-workers
 ../.venv/bin/python run.py --bvid BV... --name live2 --suppress --delay 1500
 ```
-Run outputs: `hook/data/runs/*.json` (git-ignored); screenshots: `docs/m0-assets/`.
+Run outputs: `hook/data/runs/*.json` (git-ignored); screenshots: `hook/data/screenshots/`.

@@ -1,6 +1,6 @@
-# M0 spikes
+# Technical probes
 
-Throwaway verification code for PRD v1.1 §9 (M0). **Not M1 code.** Report: `docs/M0-REPORT.md`.
+Standalone verification prototypes. Production behavior is described in the [current design](../docs/DESIGN.md); outstanding verification work is listed in [TODO](../docs/TODO.md).
 
 Setup (once):
 ```sh
@@ -13,8 +13,8 @@ spikes/.venv/bin/playwright install --with-deps chromium
 | dir | what |
 |---|---|
 | `common/` | rate-limited anonymous client (>=2 s global spacing, request log in `common/data/requests.log`), WBI signing |
-| `hook/` | page-context hook (`hook.js`, = userscript's injected script), worker hook, Playwright runner `run.py`, metrics, throughput bench |
-| `sim-page/` | fully local *simulated* bilibili origin (SSR-like page + dash.js stand-in player) used because the box is risk-blocked (412) |
+| `hook/` | prototype page-context hook (`hook.js`), worker hook, Playwright runner `run.py`, metrics, throughput bench |
+| `sim-page/` | local simulated bilibili page with a dash.js stand-in player |
 | `mock-nas/` | mock NAS: `/compat/*` + `/media/track/{id}` (Range 206) |
 | `fmp4/` | non-DASH fallback: MP4 → fMP4 split tracks with sidx + segment_base computation |
 | `danmaku/` | `dm.proto` (DmSegMobileReply) + parser |

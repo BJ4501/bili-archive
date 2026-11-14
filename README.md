@@ -45,7 +45,7 @@ bili-archive/
 │   └── tests/           # 后端测试
 ├── web/                 # Vue 前端，源码位于 src/，端到端测试位于 e2e/
 ├── userscript/          # 油猴脚本，包含源码、单元测试与浏览器测试
-├── docs/                # 文档索引、需求、审查记录与报告配图
+├── docs/                # 当前设计与 TODO
 ├── docker/              # 容器启动脚本
 ├── scripts/             # 镜像构建脚本
 ├── spikes/              # 技术验证代码
@@ -54,7 +54,7 @@ bili-archive/
 └── .env.example         # 环境变量模板
 ```
 
-需求、设计和阶段报告统一见[文档索引](docs/README.md)。
+系统的当前实现见[设计文档](docs/DESIGN.md)，已知问题和重构待办见 [TODO](docs/TODO.md)。
 
 ## 开发与测试
 

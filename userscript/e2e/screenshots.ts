@@ -1,10 +1,10 @@
-// Screenshots for docs/m2-assets (1440x900) on the simulated bilibili: `npm run screenshots`.
+// Screenshots in test-results/screenshots (1440x900) on the simulated bilibili: `npm run screenshots`.
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { ROOT } from './env'
 import { expect, test } from './fixtures'
 
-const ASSETS = join(ROOT, '..', 'docs', 'm2-assets')
+const ASSETS = join(ROOT, 'test-results', 'screenshots')
 const shot = (page: Page, name: string) => page.screenshot({ path: join(ASSETS, `${name}.png`) })
 const currentTime = (page: Page): Promise<number> => page.locator('#v').evaluate((v: HTMLVideoElement) => v.currentTime)
 

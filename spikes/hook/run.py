@@ -6,7 +6,7 @@ Examples:
   python run.py --bvid BV1xx --name a1b --suppress --delay 1500
   python run.py --bvid BV1xx --name nas-route --nas --seg-mode route
   python run.py --bvid BV1xx --name nas-bridge --nas --seg-mode bridge
-Results: data/runs/<name>.json, screenshots in docs/m0-assets/.
+Results: data/runs/<name>.json, screenshots in data/screenshots/.
 """
 import argparse, asyncio, base64, json, os, sys, time
 import httpx
@@ -17,7 +17,7 @@ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from common.bili import UA, log as reqlog  # noqa: E402
 
-ASSETS = os.path.join(REPO, "docs", "m0-assets")
+ASSETS = os.path.join(HERE, "data", "screenshots")
 RUNS = os.path.join(HERE, "data", "runs")
 os.makedirs(RUNS, exist_ok=True)
 os.makedirs(ASSETS, exist_ok=True)
