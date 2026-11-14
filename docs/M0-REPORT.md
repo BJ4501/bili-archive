@@ -3,7 +3,7 @@
 | 项 | 内容 |
 |---|---|
 | 日期 | 2026-10-20（所有实验与探针均在当日完成） |
-| 需求基线 | `PRD.md` v1.1 §9 待验证清单 + §2.8 三个关键假设（本报告**不修改** PRD） |
+| 需求基线 | [PRD v1.1](prd/PRD.v1.1.md) §9 待验证清单 + §2.8 三个关键假设（本报告**不修改** PRD） |
 | 环境 | Linux 容器（美国数据中心出口 IP）；Playwright 1.64.0 + 自带 Chromium（build 1248）；Python 3.13.5；SQLite 3.46.1；dash.js 4.7.4；Tampermonkey 5.5.1（crx 解包加载）；**全程未登录 B 站** |
 | 代码 | `spikes/`（一次性验证代码，非 M1 代码），说明见 `spikes/README.md` 与各子目录 README |
 | 原始数据 | `spikes/**/data/`（含媒体，已 git-ignore，不入库）；截图 `docs/m0-assets/` |

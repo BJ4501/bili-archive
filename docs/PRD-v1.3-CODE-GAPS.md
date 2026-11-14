@@ -1,6 +1,6 @@
 # PRD v1.3 待对齐实现
 
-PRD 已定稿为 v1.3。本表对照 `PRD.md` 与代码，记录 Gaps 阶段（gaps-01～05）后的对齐状态；总览见 `docs/GAPS-REPORT.md`。
+PRD 已定稿为 v1.3。本表对照 [PRD.md](prd/PRD.md) 与代码，记录 Gaps 阶段（gaps-01～05）后的对齐状态；总览见 `docs/GAPS-REPORT.md`。
 
 ## 行为缺口（仍未做）
 

@@ -6,7 +6,7 @@
   2. 运行时：用 `server/.venv` 的解释器，每个模块各开一个全新进程 `python -c "import <mod>"`。
   3. 反事实验证：在包图上模拟「把某几个模块移出所在包」，看包级环会不会消失，借此找出造成环的最少几条边。
   4. TS：用正则扫 `import … from` / `import()`，解析相对路径与 `@/`，按目录分层统计并求 SCC。
-  5. 注释：用 AST 统计各包的模块 `__doc__`，以及公共类/函数 docstring 的覆盖率；`grep` 统计 `#` 注释和 TS/Vue 注释；核对代码中引用的 F-ID 和 § 章节在 `PRD.md` 里是否存在。
+  5. 注释：用 AST 统计各包的模块 `__doc__`，以及公共类/函数 docstring 的覆盖率；`grep` 统计 `#` 注释和 TS/Vue 注释；核对代码中引用的 F-ID 和 § 章节在 [PRD.md](prd/PRD.md) 里是否存在。
   6. 脚本放在仓库外的 `/tmp/archrev/`；没有修改任何业务代码或测试。
 
 ## 1. 总览
@@ -144,7 +144,7 @@ sandbox (GM 特权, 持 Token) ──内联注入字符串──▶ page (页面
 - `bili/ratelimit.py:41` 的 `RateLimiter`：写明按优先级服务等待者，以及 quota 不会阻塞其他优先级；`bili/circuit.py:33` 写明风控退避公式；`bili/client.py:97` 写明哪些请求走令牌桶、哪些（CDN）绕过。
 - `archive/rebuild.py:1-3`：写明幂等 upsert，以及哪些数据不在 `/data` 中。`comments/service.py:1-5` 写清了热门、全量和分片预算策略。
 - userscript 入口和安全边界写得清楚：`sandbox/index.ts:1`（持有 GM 与 Token）、`page/index.ts:1`（无 GM）、`shared/bridge.ts:1-3`（命名空间、随机 channel、只读白名单）、`sandbox/nas.ts:1-2`（Token 只在这里附加）、`page/net.ts:1-4`（三种结果的语义）。
-- 引用都能对上：代码中出现的 62 个 F-ID **全部**存在于 `PRD.md` v1.3；所有 § 引用都对应 PRD 的章节标题（`download/select.py:127` 的 `M0 §3.4` 已注明出自 M0 报告）。全仓库没有 TODO、FIXME 或 HACK。
+- 引用都能对上：代码中出现的 62 个 F-ID **全部**存在于 [PRD.md](prd/PRD.md) v1.3；所有 § 引用都对应 PRD 的章节标题（`download/select.py:127` 的 `M0 §3.4` 已注明出自 M0 报告）。全仓库没有 TODO、FIXME 或 HACK。
 
 ### 4.3 缺口（按重要度）
 1. **`db/engine.py` 的并发模型完全没有文字说明。** `Database.write()` 用 `BEGIN IMMEDIATE`（`db/engine.py:65`）做全局写串行化，而 `JobQueue.claim`（`jobs/queue.py:91`，**没有 docstring**）先 SELECT 再 UPDATE 来抢任务，它的排他性**完全靠**这个 IMMEDIATE 事务。去重的最终保证是部分唯一索引 `uq_job_active_dedup_key`（`db/models.py:276-280`），`enqueue_in` 里的查询只是快速路径。这三点是这个系统最关键的不变量，代码里一处都没写。
