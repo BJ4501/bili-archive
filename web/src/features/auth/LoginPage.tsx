@@ -5,6 +5,7 @@ import { describeError } from '@/shared/lib/errors';
 import { Button, Input, cardClass } from '@/shared/ui/primitives';
 import { safeNext } from './model/navigation';
 
+/** 区分密码错误与请求故障，登录成功后仅跳转到校验过的站内地址。 */
 export default function LoginPage() {
   const navigate = useNavigate();
   const [query] = useSearchParams();
@@ -15,8 +16,10 @@ export default function LoginPage() {
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     if (!password || busy) return;
+
     setBusy(true);
     setError(null);
+
     try {
       if (await login(password)) await navigate(safeNext(query.get('next')), { replace: true });
       else setError('密码错误');

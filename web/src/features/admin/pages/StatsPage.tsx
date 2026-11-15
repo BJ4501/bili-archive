@@ -12,6 +12,7 @@ import { CIRCUIT_LABELS, diskThresholdText, formatRate, rateClass } from '../mod
 
 const rateColors: Record<string, string> = { danger: 'text-danger', warn: 'text-warn', ok: 'text-ok' };
 
+/** 展示即时运维状态并挂载独立的历史趋势；缺失计数显示占位符，不当作零。 */
 export default function StatsPage() {
   const { data, error, loading, reload } = useResource(getStats);
   const low = data?.storage.disk.low ?? false;
@@ -26,6 +27,7 @@ export default function StatsPage() {
         ['评论', data.library.comments],
       ] as const)
     : [];
+
   return (
     <AdminPage>
       <AdminHeader>

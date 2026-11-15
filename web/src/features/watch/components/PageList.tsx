@@ -4,6 +4,7 @@ import { formatDate, formatDuration } from '@/shared/lib/format';
 import { Badge, Panel } from '@/shared/ui/primitives';
 import { groupPages, trackSummary } from '../model/pages';
 
+/** 同一分 P 下同时保留当前和历史 cid 的入口，已下线版本仍可选中回放。 */
 export default function PageList({
   pages,
   selected,
@@ -14,6 +15,7 @@ export default function PageList({
   cid: string | null;
 }) {
   const groups = groupPages(pages);
+
   return (
     <Panel>
       <h2>分 P（{groups.length}）</h2>

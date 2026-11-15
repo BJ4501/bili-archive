@@ -18,6 +18,7 @@ import {
 } from '../model/charts';
 import { adminGridClass } from './structure';
 
+/** 一次读取多个运维指标，切换图表选项复用采样，仅时间范围变化时重新请求。 */
 export default function OpsCharts({ endpoints }: { endpoints: string[] }) {
   const [range, setRange] = useState('7');
   const [library, setLibrary] = useState('videos');
@@ -26,9 +27,11 @@ export default function OpsCharts({ endpoints }: { endpoints: string[] }) {
     (signal) => getOpsSeries(OPS_METRICS, { from: rangeFrom(range) }, signal),
     range,
   );
+
   const metric = LIBRARY_METRICS.find((item) => item.value === library) ?? LIBRARY_METRICS[0]!;
   const names = endpointNames(data, endpoints);
   const endpoint = names.includes(selectedEndpoint) ? selectedEndpoint : (names[0] ?? '');
+
   return (
     <section className="ops-charts" aria-label="趋势">
       <div className="admin-head mb-3 flex flex-wrap items-end gap-4">

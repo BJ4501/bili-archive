@@ -1,6 +1,6 @@
-/* Design tokens — components consume these; never hard-code palette values. */
+/* 全局设计变量；组件通过语义变量取值，避免各自维护色板。 */
 :root {
-  /* Palette */
+  /* 色板 */
   --accent: #00a1d6;
   --accent-hover: #00b5e5;
   --accent-active: #008ac5;
@@ -23,14 +23,14 @@
   --warn-soft: rgb(255 127 36 / 10%);
   --danger-soft: rgb(248 90 84 / 10%);
 
-  /* Radius */
+  /* 圆角 */
   --radius-control: 6px;
   --radius-card: 10px;
   --radius-modal: 14px;
   --radius-cover: 6px;
   --radius: 8px;
 
-  /* Spacing (4px step) */
+  /* 间距以 4px 为基准步长。 */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -38,12 +38,12 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  /* Elevation — keep it barely there */
+  /* 轻量阴影区分层级，避免抢占内容的视觉重点。 */
   --shadow-card: 0 1px 2px rgb(0 0 0 / 4%);
   --shadow-pop: 0 4px 16px rgb(0 0 0 / 8%);
   --focus-ring: 0 0 0 3px rgb(0 161 214 / 20%);
 
-  /* Typography */
+  /* 字体与字号 */
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC',
     system-ui, sans-serif;
@@ -53,7 +53,7 @@
   --font-size-h2: 16px;
   --line-height-body: 1.6;
 
-  /* Chart series */
+  /* 图表序列色 */
   --series-1: #2a78d6;
   --series-2: #eb6834;
   --series-3: #1baf7a;
@@ -84,9 +84,11 @@
     --ok-soft: rgb(59 210 115 / 14%);
     --warn-soft: rgb(255 143 63 / 14%);
     --danger-soft: rgb(255 109 103 / 14%);
+
     --shadow-card: none;
     --shadow-pop: 0 4px 16px rgb(0 0 0 / 40%);
     --focus-ring: 0 0 0 3px rgb(31 176 224 / 30%);
+
     --series-1: #3987e5;
     --series-2: #d95926;
     --series-3: #199e70;

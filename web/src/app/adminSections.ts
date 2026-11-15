@@ -1,5 +1,4 @@
-// Admin sub-pages shared by the router (child routes) and AdminLayout (nav links).
-// Kept out of router.tsx so AdminLayout does not import the router module it is loaded from.
+/** 路由与侧栏共用的后台页面定义；独立存放，避免布局反向导入路由形成循环依赖。 */
 export const ADMIN_SECTIONS = [
   { path: 'stats', title: '统计', load: () => import('@/features/admin/pages/StatsPage') },
   { path: 'account', title: '账号', load: () => import('@/features/admin/pages/AccountPage') },

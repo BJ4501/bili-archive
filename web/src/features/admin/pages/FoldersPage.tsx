@@ -11,17 +11,20 @@ import { AdminHeader, AdminPage, inlineFormClass, cellTitleClass, nowrapClass } 
 
 const folderName = (folder: AdminFolder): string => folder.title || String(folder.media_id);
 
+/** 默认展示本地收藏夹，远端刷新需显式触发；配置更新可能附带后台任务。 */
 export default function FoldersPage() {
   const { data, setData, error, loading, reload } = useResource((signal) => listFolders(false, signal));
   const action = useAction();
   const addAction = useAction();
   const [mediaId, setMediaId] = useState('');
   const [monitorNew, setMonitorNew] = useState(true);
+
   const refreshRemote = () =>
     action.run(async () => {
       setData(await listFolders(true));
       return '已从 B 站刷新收藏夹列表';
     });
+
   const update = (folder: AdminFolder, patch: FolderPatch) =>
     action.run(async () => {
       const { job, full_comment_jobs: fullJobs, ...updated } = await patchFolder(folder.media_id, patch);
@@ -33,24 +36,29 @@ export default function FoldersPage() {
             }
           : current,
       );
+
       const suffix = job ? `，已加入同步任务 #${job.id}` : '';
       const full = fullJobs === undefined ? '' : `，新排入 ${fullJobs} 个全量评论任务（P4）`;
       return `已更新「${folderName(updated)}」${suffix}${full}`;
     });
+
   const sync = (folder: AdminFolder, full: boolean) =>
     action.run(async () => {
       const job = await syncFolder(folder.media_id, full);
       return `「${folderName(folder)}」已加入${full ? '全量' : ''}同步任务 #${job.id}`;
     });
+
   const add = () =>
     addAction.run(async () => {
       const id = mediaId.trim();
       if (!/^[1-9]\d*$/.test(id)) throw new Error('media_id 应为正整数');
+
       const result = await addFolder(Number(id), monitorNew);
       setMediaId('');
       await reload();
       return `已添加「${folderName(result)}」${result.job ? `，已加入同步任务 #${result.job.id}` : ''}`;
     });
+
   return (
     <AdminPage>
       <AdminHeader>

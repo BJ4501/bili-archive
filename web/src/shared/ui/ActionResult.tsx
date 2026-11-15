@@ -5,6 +5,7 @@ export default function ActionResult({ message, failure }: { message?: string | 
         {failure}
       </p>
     );
+
   return message ? (
     <p className="notice my-[7px] text-muted" role="status">
       {message}

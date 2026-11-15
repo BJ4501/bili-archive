@@ -7,27 +7,34 @@ import { Button, checkClass } from '@/shared/ui/primitives';
 const queued = (label: string, job: JobAck): string =>
   job.created ? `已加入${label}队列（任务 #${job.id}）` : `${label}任务已在队列中（任务 #${job.id}）`;
 
+/** 抓取操作只确认入队；删除须二次确认，成功后才通知父页面离开当前视频。 */
 export default function VideoActions({ video, onDeleted }: { video: VideoDetail; onDeleted: () => void }) {
   const action = useAction();
   const dialog = useRef<HTMLDialogElement>(null);
   const [withFiles, setWithFiles] = useState(false);
   const [confirming, setConfirming] = useState(false);
+
   function openDelete(): void {
+    // 每次都重新选择是否删除文件，避免沿用上一次的危险选项。
     setWithFiles(false);
     action.setFailure(null);
     setConfirming(true);
     dialog.current?.showModal();
   }
+
   async function confirmDelete(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+
     const ok = await action.run(async () => {
       await deleteVideo(video.bvid, withFiles);
     });
+
     if (ok) {
       dialog.current?.close();
       onDeleted();
     }
   }
+
   return (
     <div className="actions flex flex-wrap items-center gap-2 border-b border-border pb-4">
       <Button

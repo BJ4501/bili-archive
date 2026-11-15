@@ -18,9 +18,11 @@ export function AdminPage({ className = '', ...props }: ComponentProps<'section'
     />
   );
 }
+
 export function AdminHeader(props: ComponentProps<'div'>) {
   return <div className="admin-head flex flex-wrap items-center gap-4 [&_h1]:m-0 [&_h1]:mr-auto" {...props} />;
 }
+
 export function AdminFilters(props: ComponentProps<'div'>) {
   return (
     <div

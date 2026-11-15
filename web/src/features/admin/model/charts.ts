@@ -36,19 +36,23 @@ const endpointRates = (item: Sample): Record<string, number | null> => {
   return value && typeof value === 'object' ? value : {};
 };
 
+/** 将标量指标转为曲线，缺失值或非标量值保留为断点。 */
 export function metricSeries(data: OpsSeries | null, metric: string, label: string): Series {
   return toSeries(data?.items ?? [], metric, label, (item) => scalar(item.values[metric]));
 }
 
+/** 合并即时与历史接口名，保留当前进程尚未调用但历史中有记录的接口。 */
 export function endpointNames(data: OpsSeries | null, live: string[] = []): string[] {
   const sampled = (data?.items ?? []).flatMap((item) => Object.keys(endpointRates(item)));
   return [...new Set([...live, ...sampled])].sort();
 }
 
+/** 从每次采样的接口映射取值，缺失的成功率不补成零。 */
 export function endpointSeries(data: OpsSeries | null, endpoint: string): Series {
   return toSeries(data?.items ?? [], endpoint, '成功率', (item) => scalar(endpointRates(item)[endpoint]));
 }
 
+/** 按固定优先级顺序生成序列，保持图例和颜色在刷新前后对应同一级别。 */
 export function queueSeries(data: OpsSeries | null): Series[] {
   return PRIORITIES.map((p) => metricSeries(data, `queue_by_priority.${p}`, priorityLabel(p)));
 }

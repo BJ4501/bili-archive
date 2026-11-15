@@ -14,8 +14,10 @@ const STAT_FIELDS = [
   ['reply', '评论'],
 ] as const;
 
+/** 展示本地元数据及采样统计；收藏夹只列仍有效的关联，不混入已取消收藏的历史记录。 */
 export default function VideoInfo({ video }: { video: VideoDetail }) {
   const folders = video.folders.filter((folder) => folder.unfavorited_at === null);
+
   return (
     <header className="video-info flex flex-col gap-2 py-1">
       {video.remote_status !== 'normal' && (

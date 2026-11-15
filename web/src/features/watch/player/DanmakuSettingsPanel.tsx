@@ -7,6 +7,7 @@ const fieldClass = 'field flex flex-col gap-1 text-white/75';
 const inputClass =
   'rounded-button border border-white/14 bg-white/6 px-2 py-1 text-inherit focus:border-accent focus:outline-none [&_option]:bg-[#222326] [&_option]:text-[#e7e9eb]';
 
+/** 显示偏好即时生效；屏蔽词保留输入草稿，失焦后再提交规则列表。 */
 export default function DanmakuSettingsPanel({
   settings,
   onChange,
@@ -15,8 +16,11 @@ export default function DanmakuSettingsPanel({
   onChange: (patch: Partial<DanmakuSettings>) => void;
 }) {
   const [blocked, setBlocked] = useState(settings.blocked.join('\n'));
+
   useEffect(() => setBlocked(settings.blocked.join('\n')), [settings.blocked]);
+
   const percent = (key: 'opacity' | 'density' | 'fontScale') => Math.round(settings[key] * 100);
+
   return (
     <form
       className="danmaku-settings absolute right-3 bottom-[3.25rem] flex w-[268px] flex-col gap-3 rounded-panel border border-white/10 bg-[rgb(33_34_38/86%)] p-4 text-sm text-white/90 shadow-[0_4px_16px_rgb(0_0_0/24%)] backdrop-blur-[12px]"

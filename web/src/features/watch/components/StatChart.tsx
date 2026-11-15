@@ -19,6 +19,7 @@ const FIELDS: { value: StatField; label: string }[] = [
   { value: 'reply', label: '评论' },
 ];
 
+/** 指标切换复用同批统计快照，只有视频或时间范围变化时重新请求。 */
 export default function StatChart({ bvid }: { bvid: string }) {
   const [field, setField] = useState<StatField>('view');
   const [range, setRange] = useState('all');
@@ -26,8 +27,10 @@ export default function StatChart({ bvid }: { bvid: string }) {
     (signal) => getStatSeries(bvid, { from: rangeFrom(range) }, signal),
     `${bvid}:${range}`,
   );
+
   const label = FIELDS.find((option) => option.value === field)?.label ?? field;
   const series = [toSeries(data?.items ?? [], field, label, (item) => item[field])];
+
   return (
     <Panel className="stat-chart" aria-label="统计曲线">
       <h2>统计曲线</h2>

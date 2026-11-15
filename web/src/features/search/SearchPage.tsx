@@ -28,6 +28,7 @@ const hitClass = 'search-hit flex flex-col gap-1 border-b border-border py-3 las
 const contentClass =
   'hit-content whitespace-pre-wrap wrap-anywhere text-content hover:text-accent hover:no-underline [&_mark]:rounded-[3px] [&_mark]:bg-accent-soft [&_mark]:px-[2px] [&_mark]:font-medium [&_mark]:text-accent';
 
+/** 按 URL 恢复内容搜索；空关键词不发送请求，命中结果按类型生成播放时间或评论锚点。 */
 export default function SearchPage() {
   const [params, setParams] = useSearchParams();
   const state = parseSearchQuery(readQuery(params));
@@ -35,15 +36,19 @@ export default function SearchPage() {
     (signal) => (state.q ? searchContent({ ...state, page_size: SEARCH_PAGE_SIZE }, signal) : Promise.resolve(null)),
     JSON.stringify(toSearchQuery(state)),
   );
+
   const [keyword, setKeyword] = useState(state.q);
   useEffect(() => setKeyword(state.q), [state.q]);
+
   const go = (next: SearchState) => {
     void setParams(toSearchQuery(next));
   };
+
   function goPage(page: number): void {
     go({ ...state, page });
     window.scrollTo({ top: 0 });
   }
+
   return (
     <section className="search-page">
       <form

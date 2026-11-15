@@ -9,9 +9,11 @@ interface Props {
   onChange: (value: string) => void;
 }
 
+/** 支持全局与收藏夹策略；保留不在预设中的数字 qn 等自定义值。 */
 export default function QualitySelect({ value, label, inheritLabel, disabled, onChange }: Props) {
   const values = ['best', ...[...QUALITY_CAPS].reverse().map((cap) => `max:${cap}`)];
   if (value && !values.includes(value)) values.push(value);
+
   return (
     <Select
       value={value}

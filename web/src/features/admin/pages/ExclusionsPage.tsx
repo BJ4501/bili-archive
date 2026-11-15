@@ -12,6 +12,7 @@ import { AdminPage, inlineFormClass, cellTitleClass, nowrapClass } from '../comp
 
 const PAGE_SIZE = 30;
 
+/** 管理手动删除留下的同步排除记录；移出列表可能立即触发抢救，须先确认。 */
 export default function ExclusionsPage() {
   const [draft, setDraft] = useState('');
   const [q, setQuery] = useState('');
@@ -22,15 +23,18 @@ export default function ExclusionsPage() {
     (signal) => listSyncExclusions(query, signal),
     JSON.stringify(query),
   );
+
   function remove(item: SyncExclusion): void {
     const label = item.title || item.bvid;
     if (!window.confirm(`将「${label}」移出不再同步列表？仍在监控收藏夹中时会立即重新抢救。`)) return;
+
     void action.run(async () => {
       const result = await removeSyncExclusion(item.aid);
       await reload();
       return unexcludedMessage(label, result);
     });
   }
+
   return (
     <AdminPage>
       <h1>不再同步</h1>

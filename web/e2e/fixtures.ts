@@ -15,6 +15,7 @@ interface Fixtures {
   seed: SeedInfo;
 }
 
+/** 默认拦截并报告外站请求，测试结束后检查种子数据中的 XSS 执行标记。 */
 export const test = base.extend<Fixtures>({
   externalRequests: [
     async ({ context }, use) => {
@@ -25,7 +26,9 @@ export const test = base.extend<Fixtures>({
         blocked.push(url.href);
         return route.abort('blockedbyclient');
       });
+
       await use(blocked);
+      // 阻断之外还必须断言，不能让意外外网访问被静默忽略。
       expect(blocked, 'requests to non-local hosts').toEqual([]);
     },
     { auto: true },
@@ -33,6 +36,7 @@ export const test = base.extend<Fixtures>({
   xssGuard: [
     async ({ page }, use) => {
       await use();
+
       if (!page.isClosed()) {
         expect(await page.evaluate(() => window.__xss), 'injected UGC executed').toBeUndefined();
       }
@@ -46,18 +50,22 @@ export const test = base.extend<Fixtures>({
 
 export { expect };
 
+/** 只提交登录表单，跳转目的地由调用方按各自场景断言。 */
 export async function loginAs(page: Page, password: string): Promise<void> {
   await page.getByLabel('管理员密码').fill(password);
   await page.getByRole('button', { name: '登录' }).click();
 }
 
+/** 同时核对登录路由和回跳目标，防止只检查登录页而漏掉原地址丢失。 */
 export async function expectLoginRedirect(page: Page, next: string): Promise<void> {
   await expect(page).toHaveURL((url) => url.pathname === '/login' && url.searchParams.get('next') === next);
 }
 
+/** 要求未登录的上下文，验证受保护地址先拦截、登录后再回跳的完整流程。 */
 export async function openLoggedIn(page: Page, password: string, path: string): Promise<void> {
   await page.goto(path);
   await expect(page).toHaveURL(/\/login/);
+
   await loginAs(page, password);
   await expect(page).toHaveURL(path);
 }

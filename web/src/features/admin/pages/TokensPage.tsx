@@ -13,6 +13,7 @@ const TOKEN_SCOPES = [
   { value: 'us:enqueue', label: '加入下载队列' },
 ] as const;
 
+/** 创建和撤销脚本 Token；明文仅留在本页状态中，不写入浏览器存储。 */
 export default function TokensPage() {
   const { data, error, loading, reload } = useResource(listTokens);
   const [name, setName] = useState('');
@@ -20,17 +21,21 @@ export default function TokensPage() {
   const [created, setCreated] = useState<CreatedToken | null>(null);
   const createAction = useAction();
   const listAction = useAction();
+
   const create = () =>
     createAction.run(async () => {
       setCreated(null);
       if (!name.trim()) throw new Error('请填写名称');
       if (!scopes.length) throw new Error('至少选择一个权限');
+
       setCreated(await createToken(name.trim(), scopes));
       setName('');
       await reload();
     });
+
   function revoke(token: ApiToken): void {
     if (!window.confirm(`撤销 Token「${token.name}」？使用它的脚本和签名链接将立即失效。`)) return;
+
     void listAction.run(async () => {
       await revokeToken(token.id);
       setCreated((current) => (current?.id === token.id ? null : current));
@@ -38,6 +43,7 @@ export default function TokensPage() {
       return `已撤销「${token.name}」`;
     });
   }
+
   return (
     <AdminPage>
       <h1>脚本 Token</h1>

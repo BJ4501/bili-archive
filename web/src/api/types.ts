@@ -1,6 +1,10 @@
+// 接口中的字符串 ID 保持原样，避免转成 number 后丢失大整数精度。
+
+/** B 站侧的可访问状态，不代表本地归档是否完整。 */
 export type RemoteStatus =
   'normal' | 'reviewing' | 'invisible' | 'deleted' | 'region_locked' | 'charge_only' | 'paid' | 'converted_pgc';
 
+/** 本地归档进度，与远端状态分别展示。 */
 export type ArchiveStatus = 'pending' | 'partial' | 'complete' | 'unsalvageable';
 
 export interface Owner {
@@ -8,6 +12,7 @@ export interface Owner {
   name: string | null;
 }
 
+/** 视频库列表摘要；元数据可缺失，展示层需保留占位状态。 */
 export interface VideoCard {
   aid: string;
   bvid: string;
@@ -30,6 +35,7 @@ export interface VideoList {
   items: VideoCard[];
 }
 
+/** 已归档的媒体轨；id 对应 DASH representation，qn 和 codecid 沿用 B 站编号。 */
 export interface MediaTrack {
   id: number;
   kind: 'video' | 'audio';
@@ -42,6 +48,7 @@ export interface MediaTrack {
   is_primary: boolean;
 }
 
+/** 按 cid 标识的分 P 版本；removed_at 非空时仍可保留本地轨道供回放。 */
 export interface PageInfo {
   cid: string;
   page_no: number;
@@ -52,6 +59,7 @@ export interface PageInfo {
   media_tracks: MediaTrack[];
 }
 
+/** 同一采样时刻的统计指标；null 表示未知，不能按零计入曲线。 */
 export interface StatSnapshot {
   view: number | null;
   like: number | null;
@@ -68,6 +76,7 @@ export interface StatSeries {
   items: StatSnapshot[];
 }
 
+/** 视频元数据的历史快照，与按 cid 区分的媒体版本独立。 */
 export interface Revision {
   id: number;
   title: string | null;
@@ -84,6 +93,7 @@ export interface VideoFolder {
   unfavorited_at: string | null;
 }
 
+/** 本地归档详情，包含元数据快照、收藏关系及当前和历史分 P。 */
 export interface VideoDetail {
   aid: string;
   bvid: string;
@@ -115,6 +125,7 @@ export interface FolderList {
   folders: Folder[];
 }
 
+/** 入队回执，不代表任务已完成；created 为 false 时复用已有任务。 */
 export interface JobAck {
   id: number;
   status: string;
@@ -122,12 +133,14 @@ export interface JobAck {
   aid: string;
 }
 
+/** 删除归档后的结果；files_deleted 单独表明是否删除了本地文件。 */
 export interface DeleteResult {
   bvid: string;
   cancelled_jobs: number;
   files_deleted: boolean;
 }
 
+/** 原始弹幕展示数据；progress_ms 为视频内毫秒偏移，ctime 为 Unix 秒时间戳。 */
 export interface DanmakuItem {
   dmid: string;
   progress_ms: number;
@@ -142,6 +155,7 @@ export interface DanmakuItem {
   attr: number;
 }
 
+/** 单个播放时间窗口的弹幕响应，客户端按窗口缓存并排序。 */
 export interface DanmakuWindow {
   cid: string;
   count: number;
@@ -161,6 +175,7 @@ export interface CommentPicture {
   height: number | null;
 }
 
+/** 归档主楼评论；表情和图片元数据不作为 HTML 直接插入页面。 */
 export interface CommentItem {
   rpid: string;
   mid: string | null;
@@ -177,6 +192,7 @@ export interface CommentItem {
   up_reply: boolean;
 }
 
+/** 评论游标分页及抓取覆盖信息；抓取不完整与达到全量页数上限分别记录。 */
 export interface CommentPage {
   aid: string;
   bvid: string;
@@ -188,11 +204,13 @@ export interface CommentPage {
   full_fetched_at: string | null;
   full_capped: boolean;
   items: CommentItem[];
+  /** 原样传回接口；null 表示没有下一页，不按页码推算。 */
   next_cursor: string | null;
 }
 
 export type SearchType = 'danmaku' | 'comment';
 
+/** Unicode 码点索引的左闭右开区间，不是 JavaScript UTF-16 下标。 */
 export type Highlight = [number, number];
 
 export interface DanmakuHit {
@@ -228,8 +246,10 @@ interface SearchPage<T extends SearchType, I> {
   page: number;
   page_size: number;
   total: number;
+  /** 命中上限时 total 仅为下界，界面需显示加号。 */
   total_capped: boolean;
   items: I[];
 }
 
+/** 以 type 区分命中结构，避免混用弹幕跳转时间和评论锚点。 */
 export type SearchResult = SearchPage<'danmaku', DanmakuHit> | SearchPage<'comment', CommentHit>;

@@ -1,3 +1,4 @@
+/* 行高与弹幕布局的 LINE_RATIO 保持一致，避免实际文字高度超出轨道。 */
 .dm {
   position: absolute;
   left: 0;
@@ -28,12 +29,13 @@
 .player-wrap input[type='range']:focus {
   box-shadow: none;
 }
+
 .player-wrap input[type='range']:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* Player chrome: translucent "glass" on the dark stage, thin accent progress. */
+/* 播放器控件固定使用深色舞台配色，不随页面浅色主题切换。 */
 .player-controls select,
 .player-controls button:not(.primary, .link-button) {
   padding: 3px var(--space-2);
@@ -43,27 +45,32 @@
   color: inherit;
   font-size: 13px;
 }
+
 .player-controls select {
   max-width: 10em;
   text-overflow: ellipsis;
   border-color: rgb(255 255 255 / 14%);
   background: rgb(255 255 255 / 6%);
 }
+
 .player-controls select option {
   background: #222326;
   color: #e7e9eb;
 }
+
 .player-controls select:hover,
 .player-controls button:not(.primary, .link-button):hover:not(:disabled) {
   border-color: transparent;
   background: rgb(255 255 255 / 12%);
   color: #fff;
 }
+
 .player-controls select:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
 }
+
 .player-controls button[aria-pressed='true'],
 .player-controls button[aria-pressed='true']:hover:not(:disabled),
 .player-controls button[aria-expanded='true'] {

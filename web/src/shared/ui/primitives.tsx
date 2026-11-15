@@ -10,6 +10,7 @@ const buttons = {
     'border-transparent bg-transparent px-3 py-[2px] text-muted aria-pressed:bg-accent-soft aria-pressed:font-medium aria-pressed:text-accent enabled:hover:border-accent enabled:hover:text-accent',
 };
 
+/** 默认不提交表单，提交按钮需显式传入 type="submit"，避免辅助操作误触发保存。 */
 export function Button({
   variant = 'default',
   className = '',
@@ -59,7 +60,7 @@ export function DataTable({ className = '', ...props }: ComponentProps<'table'>)
   );
 }
 
-/* Emphasis / "liked" tags only — never use pink for large areas. */
+/* 粉色仅用于强调或点赞类小标签，不作为大面积背景。 */
 const badges = {
   default: 'border-border text-muted',
   ok: 'ok border-transparent bg-ok-soft text-ok',

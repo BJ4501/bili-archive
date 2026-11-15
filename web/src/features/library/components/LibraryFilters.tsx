@@ -49,6 +49,7 @@ interface Props {
   onReset: () => void;
 }
 
+/** 将控件值转换为局部筛选更新；URL 和页码由父页面管理。 */
 export default function LibraryFilters({ filter, folders, onChange, onReset }: Props) {
   const folderOptions = [
     ALL,
@@ -56,10 +57,13 @@ export default function LibraryFilters({ filter, folders, onChange, onReset }: P
   ];
   const duration =
     filter.dur_min === null && filter.dur_max === null ? '' : `${filter.dur_min ?? ''}-${filter.dur_max ?? ''}`;
+
   function setDuration(value: string): void {
+    // 范围的一端留空表示不限，不能把空字符串转成零秒。
     const [min = '', max = ''] = value.split('-');
     onChange({ dur_min: optionalInt(min), dur_max: optionalInt(max) });
   }
+
   return (
     <form
       className="filters mb-4 flex flex-wrap items-end gap-3 rounded-panel border border-border bg-surface px-4 pt-3 pb-4 [&_select]:h-8 [&_select]:rounded-button [&_select]:px-[10px] [&_select]:py-0 [&_input]:h-8 [&_input]:rounded-button [&_input]:px-[10px] [&_input]:py-0"

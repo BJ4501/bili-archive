@@ -26,42 +26,53 @@ interface Props {
 const MARGIN = { top: 8, right: 12, bottom: 22, left: 56 };
 const markerClass = 'mr-1 inline-block h-[2px] w-3 rounded-[1px] align-middle';
 
+/** 自适应采样曲线及数据表；缺失值断线，孤立采样绘点，全无有效值时展示空态。 */
 export default function LineChart({ title, series, height = 160, format = String, empty = '暂无数据' }: Props) {
   const root = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(600);
   const [hover, setHover] = useState<number | null>(null);
+
   useEffect(() => {
     if (!root.current || typeof ResizeObserver === 'undefined') return;
+
     const observer = new ResizeObserver(([entry]) => {
       if (entry) setWidth(Math.max(240, Math.round(entry.contentRect.width)));
     });
     observer.observe(root.current);
+
     return () => observer.disconnect();
   }, []);
+
   const { bounds, yTicks, plot, x, y, xTicks, lines, times } = useMemo(() => {
     const bounds = extent(series);
     const yTicks = bounds ? niceTicks(bounds.v0, bounds.v1) : [];
     const plot = { left: MARGIN.left, right: width - MARGIN.right, top: MARGIN.top, bottom: height - MARGIN.bottom };
     const x = scale([bounds?.t0 ?? 0, bounds?.t1 ?? 1], [plot.left, plot.right]);
     const y = scale([yTicks[0] ?? 0, yTicks[yTicks.length - 1] ?? 1], [plot.bottom, plot.top]);
+
     const xTicks = bounds
       ? timeTicks(bounds.t0, bounds.t1, width < 400 ? 2 : 4).map((t) => ({
           t,
           label: formatTick(t, bounds.t1 - bounds.t0),
         }))
       : [];
+
     const lines = series.map((item, index) => {
       const runs = segments(item.points);
+
       return {
         key: item.key,
         label: item.label,
         color: `var(--series-${index + 1})`,
         paths: runs.filter((run) => run.length > 1).map((run) => linePath(run, x, y)),
+        // 单点路径没有可见线段，另绘圆点以保留孤立采样。
         dots: runs.flatMap((run) => (run.length === 1 ? run : [])).map((point) => ({ cx: x(point.t), cy: y(point.v) })),
       };
     });
+
     return { bounds, yTicks, plot, x, y, xTicks, lines, times: timeline(series) };
   }, [series, width, height]);
+
   const time = hover === null ? undefined : times[hover];
   const hovered =
     time === undefined
@@ -76,15 +87,20 @@ export default function LineChart({ title, series, height = 160, format = String
             color: `var(--series-${index + 1})`,
           })),
         };
+
   function track(event: PointerEvent<SVGSVGElement>): void {
     if (!times.length) return;
+
     const box = event.currentTarget.getBoundingClientRect();
+    // SVG 可能被 CSS 缩放，先把指针位置还原到 viewBox 坐标。
     const px = ((event.clientX - box.left) / (box.width || 1)) * width;
     const t0 = bounds?.t0 ?? 0;
     const t1 = bounds?.t1 ?? 0;
     setHover(nearest(times, t0 + ((px - plot.left) / Math.max(1, plot.right - plot.left)) * (t1 - t0)));
   }
+
   const show = (value: number | null) => (value === null ? '—' : format(value));
+
   return (
     <figure ref={root} className="line-chart min-w-0" aria-label={title}>
       <figcaption className="line-chart-head mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">

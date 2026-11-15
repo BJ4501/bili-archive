@@ -27,20 +27,25 @@ const QR_LABELS: Record<QrState, string> = {
   success: '登录成功',
 };
 
+/** 管理 B 站工作账号、扫码及凭证导入；扫码失败或过期后停止自动轮询。 */
 export default function AccountPage() {
   const { data: status, setData: setStatus, error, loading, reload } = useResource(getBiliStatus);
   const [mode, setMode] = useState<AccountMode>('main');
   const [targetMid, setTargetMid] = useState('');
   const modeAction = useAction();
+
   useEffect(() => {
     if (!status) return;
+
     setMode(status.mode);
     setTargetMid(status.target_mid && status.mode === 'alt' ? String(status.target_mid) : '');
   }, [status]);
+
   const targetError = mode === 'alt' && !/^[1-9]\d*$/.test(targetMid.trim()) ? '请填写目标账号 mid（正整数）' : null;
   const saveMode = () =>
     modeAction.run(async () => {
       if (targetError) throw new Error(targetError);
+
       setStatus(await setAccountMode(mode, mode === 'alt' ? Number(targetMid.trim()) : null));
       return mode === 'alt' ? '已切换到小号模式' : '已切换到主号模式';
     });
@@ -51,17 +56,24 @@ export default function AccountPage() {
   const [pollFailure, setPollFailure] = useState<string | null>(null);
   const qrAction = useAction();
   const generating = qrAction.busy;
+
+  // 生成新票据时先撤销旧轮询，避免旧二维码的响应覆盖新状态。
   useEffect(() => {
     if (!qr || generating) return;
+
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+
     async function poll(): Promise<void> {
       setPollFailure(null);
+
       try {
         const result = await pollQrcode(qr!.key, controller.signal);
         if (controller.signal.aborted) return;
+
         setQrState(result.state);
         setQrMessage(result.message);
+
         if (result.state === 'success') {
           setQr(null);
           await reload();
@@ -73,14 +85,18 @@ export default function AccountPage() {
         if (!controller.signal.aborted) setPollFailure(describeError(error));
       }
     }
+
+    // 用请求完成后的 setTimeout 串行轮询，慢响应不会与下一轮请求重叠。
     timer = setTimeout(() => {
       void poll();
     }, QR_POLL_MS);
+
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
   }, [qr, generating, reload]);
+
   const startQr = () =>
     qrAction.run(async () => {
       setPollFailure(null);
@@ -93,12 +109,16 @@ export default function AccountPage() {
   const [refreshToken, setRefreshToken] = useState('');
   const [cookieWarnings, setCookieWarnings] = useState<string[]>([]);
   const cookieAction = useAction();
+
   const submitCookie = () =>
     cookieAction.run(async () => {
       if (!cookie.trim()) throw new Error('请粘贴 Cookie');
+
       const result = await importCookie(cookie.trim(), refreshToken.trim() || null);
       setStatus(result.status);
       setCookieWarnings(result.warnings);
+
+      // 导入完成后清空凭证草稿，避免敏感明文持续留在表单中。
       setCookie('');
       setRefreshToken('');
       return result.status.logged_in ? 'Cookie 已导入' : 'Cookie 已保存，但校验未通过';

@@ -9,8 +9,10 @@ export function formatRate(rate: number | null | undefined): string {
   return `${(rate * 100).toFixed(1)}%`;
 }
 
+/** 70% 和 95% 仅划分界面告警颜色，不参与服务端熔断决策。 */
 export function rateClass(rate: number | null | undefined): string {
   if (rate === null || rate === undefined) return '';
+
   return rate < 0.7 ? 'danger' : rate < 0.95 ? 'warn' : 'ok';
 }
 

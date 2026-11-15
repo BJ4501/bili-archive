@@ -13,7 +13,7 @@ export default function TopBar() {
     try {
       await logout();
     } catch {
-      // the session cookie is dropped server-side; go to login regardless
+      // 请求失败仍返回登录页，但不能据此认定服务端会话已清除。
     } finally {
       setBusy(false);
       await navigate(LOGIN_PATH);

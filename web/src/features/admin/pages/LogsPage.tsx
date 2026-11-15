@@ -11,17 +11,20 @@ const LOG_LEVELS = ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'] as const;
 const levelOptions = LOG_LEVELS.map((level) => ({ value: level, label: `${level} 及以上` }));
 const limitOptions = ['100', '200', '500', '2000'].map((limit) => ({ value: limit, label: `${limit} 条` }));
 const extraClass = 'log-extra mt-1 text-sm whitespace-pre-wrap wrap-anywhere text-muted';
+
 const formatTs = (ts: string): string => {
   const date = new Date(ts);
   return Number.isNaN(date.getTime()) ? ts : date.toLocaleString('zh-CN', { hour12: false });
 };
 
+/** 按级别和本地起始时间查询日志快照；修改筛选或手动刷新时重新读取。 */
 export default function LogsPage() {
   const [level, setLevel] = useState('INFO');
   const [since, setSince] = useState('');
   const [limit, setLimit] = useState('200');
   const query = { level, since: localToIso(since), limit: Number(limit) };
   const { data, error, loading, reload } = useResource((signal) => getLogs(query, signal), JSON.stringify(query));
+
   return (
     <AdminPage>
       <AdminHeader>

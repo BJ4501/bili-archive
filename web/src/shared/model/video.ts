@@ -1,5 +1,6 @@
 import type { ArchiveStatus, RemoteStatus } from '@/api/types';
 
+/** B 站可访问状态与本地归档状态独立，远端失效不代表本地不可播放。 */
 export const REMOTE_STATUS_LABELS: Record<RemoteStatus, string> = {
   normal: '正常',
   reviewing: '审核中',
@@ -22,6 +23,7 @@ export const REMOTE_STATUSES = Object.keys(REMOTE_STATUS_LABELS) as RemoteStatus
 export const ARCHIVE_STATUSES = Object.keys(ARCHIVE_STATUS_LABELS) as ArchiveStatus[];
 export const INVALID_STATUSES = REMOTE_STATUSES.filter((s) => s !== 'normal');
 
+/** 键名沿用 B 站 qn 编号，并非连续的分辨率数值。 */
 export const QUALITY_LABELS: Record<number, string> = {
   6: '240P',
   16: '360P',
@@ -40,6 +42,7 @@ export const QUALITY_LABELS: Record<number, string> = {
 export const CODEC_LABELS: Record<string, string> = { avc: 'AVC', hevc: 'HEVC', av1: 'AV1' };
 const CODEC_BY_ID: Record<number, string> = { 7: 'AVC', 12: 'HEVC', 13: 'AV1' };
 
+// 未识别的服务端枚举保留原值，避免新状态被误标成已知状态。
 export const remoteLabel = (status: string): string => REMOTE_STATUS_LABELS[status as RemoteStatus] ?? status;
 
 export const archiveLabel = (status: string): string => ARCHIVE_STATUS_LABELS[status as ArchiveStatus] ?? status;

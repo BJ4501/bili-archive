@@ -19,6 +19,7 @@ function parseArgs(argv: string[]): Args {
     console.error('usage: tsx e2e/screenshots.ts [--m3] <base-url> <admin-password> <out-dir> [bvid]');
     process.exit(2);
   }
+
   return { baseURL: baseURL.replace(/\/+$/, ''), password, outDir: resolve(outDir), bvid, m3 };
 }
 
@@ -35,6 +36,7 @@ async function shootLibrary(page: Page, file: string): Promise<string> {
   await expect(titles.first()).toBeVisible();
   await page.waitForLoadState('networkidle');
   await page.screenshot({ path: file });
+
   const href = await titles.first().getAttribute('href');
   return href ?? '';
 }
@@ -43,6 +45,7 @@ async function shootWatch(page: Page, path: string, file: string): Promise<void>
   await page.goto(path);
   await page.getByRole('button', { name: '播放' }).click();
   await expect(page.locator('.danmaku-area .dm').nth(2)).toBeVisible({ timeout: 15_000 });
+  // 留出弹幕从右侧进入画面的时间，截图展示实际播放状态而非刚生成的边缘条目。
   await page.waitForTimeout(1_500);
   await page.screenshot({ path: file });
 }
@@ -101,11 +104,14 @@ async function main(): Promise<void> {
   mkdirSync(outDir, { recursive: true });
   const origin = new URL(baseURL).origin;
   const browser = await chromium.launch();
+
   try {
     const context = await browser.newContext({ baseURL, viewport: VIEWPORT, locale: 'zh-CN' });
+    // 截图只允许访问指定站点的同源资源，避免归档页面意外加载外站内容。
     await context.route('**/*', (route) =>
       new URL(route.request().url()).origin === origin ? route.continue() : route.abort('blockedbyclient'),
     );
+
     const page = await context.newPage();
     await login(page, password);
     if (m3) {
@@ -114,6 +120,7 @@ async function main(): Promise<void> {
       console.log(`screenshots written to ${outDir}`);
       return;
     }
+
     const firstWatch = await shootLibrary(page, join(outDir, 'library.png'));
     await shootWatch(page, bvid ? `/watch/${bvid}` : firstWatch, join(outDir, 'watch.png'));
     await shootStats(page, join(outDir, 'admin-stats.png'));

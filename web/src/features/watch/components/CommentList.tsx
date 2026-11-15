@@ -12,14 +12,21 @@ const SORTS: { value: CommentSort; label: string }[] = [
   { value: 'time', label: '最新' },
 ];
 
+/**
+ * 按游标追加归档评论，切换视频或排序后从首页替换列表。
+ * 头像、表情和图片用本地文字展示，不自动请求归档中的外站图片地址。
+ */
 export default function CommentList({ bvid }: { bvid: string }) {
   const [sort, setSort] = useState<CommentSort>('hot');
   const [items, setItems] = useState<CommentItem[]>([]);
   const [meta, setMeta] = useState<CommentPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
   const controller = useRef<AbortController | null>(null);
+  // 游标更新不应重建 load，否则下方 effect 会重新加载第一页。
   const cursor = useRef<string | null>(null);
+
   const load = useCallback(
     async (reset: boolean): Promise<void> => {
       controller.current?.abort();
@@ -27,9 +34,11 @@ export default function CommentList({ bvid }: { bvid: string }) {
       controller.current = current;
       setLoading(true);
       setError(null);
+
       try {
         const page = await listComments(bvid, sort, reset ? null : cursor.current, current.signal);
         if (current.signal.aborted || controller.current !== current) return;
+
         setItems((previous) => (reset ? page.items : [...previous, ...page.items]));
         setMeta(page);
         cursor.current = page.next_cursor;
@@ -41,10 +50,13 @@ export default function CommentList({ bvid }: { bvid: string }) {
     },
     [bvid, sort],
   );
+
   useEffect(() => {
     void load(true);
+
     return () => controller.current?.abort();
   }, [load]);
+
   return (
     <Panel className="comments" aria-labelledby="comments-title">
       <header className="comments-head flex flex-wrap items-baseline gap-x-4 gap-y-2">

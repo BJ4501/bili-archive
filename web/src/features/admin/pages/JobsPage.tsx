@@ -30,6 +30,7 @@ const priorityOptions = [
   ...PRIORITIES.map((priority) => ({ value: String(priority), label: priorityLabel(priority) })),
 ];
 
+/** 按条件查看任务；重试或取消期间跳过定时刷新，完成后主动重载。 */
 export default function JobsPage() {
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('');
@@ -37,9 +38,11 @@ export default function JobsPage() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const action = useAction();
   const busy = useRef(action.busy);
+
   useLayoutEffect(() => {
     busy.current = action.busy;
   }, [action.busy]);
+
   const query = {
     status: status || undefined,
     priority: priority === '' ? undefined : Number(priority),
@@ -47,25 +50,32 @@ export default function JobsPage() {
     page_size: PAGE_SIZE,
   };
   const { data, error, loading, reload } = useResource((signal) => listJobs(query, signal), JSON.stringify(query));
+
   useEffect(() => {
     if (!autoRefresh) return;
+
+    // 定时器读取最新操作状态，无需随按钮状态变化反复重建。
     const timer = setInterval(() => {
       if (!busy.current) void reload();
     }, REFRESH_MS);
+
     return () => clearInterval(timer);
   }, [autoRefresh, reload]);
+
   const retry = (job: Job) =>
     action.run(async () => {
       await retryJob(job.id);
       await reload();
       return `任务 #${job.id} 已重新排队`;
     });
+
   const cancel = (job: Job) =>
     action.run(async () => {
       await cancelJob(job.id);
       await reload();
       return `任务 #${job.id} 已取消`;
     });
+
   return (
     <AdminPage>
       <AdminHeader>

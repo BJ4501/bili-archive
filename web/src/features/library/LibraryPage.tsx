@@ -19,6 +19,7 @@ import {
   type LibraryFilter,
 } from './model/query';
 
+/** 以 URL 为已提交筛选状态，输入框草稿独立保存，前进或后退时重新同步。 */
 export default function LibraryPage() {
   const [params, setParams] = useSearchParams();
   const filter = parseLibraryQuery(readQuery(params));
@@ -27,18 +28,22 @@ export default function LibraryPage() {
     JSON.stringify(toLibraryQuery(filter)),
   );
   const folders = useResource(listLocalFolders);
+
   const [search, setSearch] = useState(filter.q);
   useEffect(() => setSearch(filter.q), [filter.q]);
+
   const upName = data?.items.find((video) => video.owner.mid === filter.up)?.owner.name ?? String(filter.up);
   const apply = (next: LibraryFilter) => {
     void setParams(toLibraryQuery(next));
   };
   const change = (patch: Partial<LibraryFilter>) => apply(withFilter(filter, patch));
   const reset = () => apply({ ...DEFAULT_FILTER, sort: filter.sort, order: filter.order });
+
   function goPage(page: number): void {
     apply({ ...filter, page });
     window.scrollTo({ top: 0 });
   }
+
   return (
     <section className="library">
       <form

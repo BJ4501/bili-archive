@@ -1,9 +1,3 @@
-// F-WEB-2: plays one page (cid) from the server-generated DASH manifest with dash.js.
-// Lifecycle: the dash.js player is created by the mount effect and reused;
-// switching quality within the same codec family while playing swaps the representation in
-// place, otherwise the source is re-attached at the current time. Keyboard and fullscreen
-// listeners are global, so they are removed and the player destroyed on unmount.
-// The parent re-mounts this component (via key) for a different page/version.
 import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { MediaPlayer, type MediaInfo, type MediaPlayerClass, type QualityChangeRenderedEvent } from 'dashjs';
 import { exportUrl, listSubtitles, manifestUrl } from '@/api/player';
@@ -17,9 +11,11 @@ import DanmakuLayer from './DanmakuLayer';
 import DanmakuSettingsPanel from './DanmakuSettingsPanel';
 import './player.css';
 
+/** 供父页面在媒体元数据就绪后消费 URL 中的跳转时间。 */
 export interface VideoPlayerHandle {
   seekTo: (seconds: number) => void;
 }
+
 interface Props {
   page: PageInfo;
   group: PageGroup;
@@ -27,14 +23,21 @@ interface Props {
   onLoaded: () => void;
   ref?: Ref<VideoPlayerHandle>;
 }
+
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const supports = (mime: string): boolean => typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(mime);
 
+/**
+ * 播放单个 cid 的本地 DASH 轨道，父页面通过 key 在切换版本时重建组件。
+ * 媒体实例和全局监听随 effect 清理；不支持的编码保留 MP4 下载入口。
+ */
 export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const player = useRef<MediaPlayerClass | null>(null);
   const selected = useRef<string | null>(null);
+
+  // 请求切换的轨道与实际渲染轨道可能暂时不同，编码信息以渲染事件为准。
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [renderedId, setRenderedId] = useState<string | null>(null);
   const [subtitles, setSubtitles] = useState<Subtitle[]>([]);
@@ -51,6 +54,7 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
   const [showSettings, setShowSettings] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [danmaku, setDanmaku] = useDanmakuSettings();
+
   const options = useMemo(() => qualityOptions(page.media_tracks, supports), [page.media_tracks]);
   const initial = defaultQuality(options);
   const playable = initial !== null;
@@ -64,15 +68,19 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
 
   useEffect(() => {
     if (!video || !initial) return;
+
     const instance = MediaPlayer().create();
     player.current = instance;
     selected.current = initial.id;
     setSelectedId(initial.id);
     setError(null);
+
+    // 由用户选择归档轨道，禁用自动码率切换，避免 dash.js 覆盖手动选择。
     instance.updateSettings({
       debug: { logLevel: 2 },
       streaming: { abr: { autoSwitchBitrate: { video: false, audio: false } } },
     });
+
     instance.on(MediaPlayer.events.STREAM_INITIALIZED, () => {
       if (player.current === instance && selected.current)
         instance.setRepresentationForTypeById('video', selected.current, true);
@@ -83,11 +91,14 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
     instance.on(MediaPlayer.events.ERROR, () => {
       if (player.current === instance) setError('播放出错，可尝试切换清晰度或下载 MP4');
     });
+
+    // 先按 representation ID 定位媒体轨道，避免初始化时落到其他编码。
     instance.setCustomInitialTrackSelectionFunction((tracks: MediaInfo[]) => {
       const wanted = tracks.find((item) => item.bitrateList.some((bitrate) => bitrate.id === selected.current));
       return wanted ? [wanted] : tracks;
     });
     instance.initialize(video, manifestUrl(page.cid), false, 0);
+
     return () => {
       player.current = null;
       instance.destroy();
@@ -103,44 +114,57 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
         setSubtitleLang(items[0]?.lang ?? '');
       })
       .catch(() => {
+        // 字幕加载失败不阻断视频播放，只移除不可用的字幕选项。
         if (!controller.signal.aborted) setSubtitles([]);
       });
+
     return () => controller.abort();
   }, [page.cid]);
 
   const togglePlay = useCallback(() => {
     if (!video) return;
+
     if (video.paused) void video.play().catch(() => {});
     else video.pause();
   }, [video]);
+
   const seekTo = useCallback(
     (seconds: number) => {
+      // 时长尚未就绪时保留请求位置，不能将所有跳转都限制为零。
       if (video) video.currentTime = Math.min(Math.max(0, seconds), state.duration || seconds);
     },
     [video, state.duration],
   );
   useImperativeHandle(ref, () => ({ seekTo }), [seekTo]);
+
   const setVolume = useCallback(
     (value: number) => {
       if (!video) return;
+
       video.volume = clampVolume(value);
       video.muted = false;
     },
     [video],
   );
+
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void container.current?.requestFullscreen().catch(() => {});
   }, []);
+
   useEffect(() => {
     function onFullscreenChange(): void {
       setFullscreen(document.fullscreenElement === container.current);
     }
+
     document.addEventListener('fullscreenchange', onFullscreenChange);
+
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
   }, []);
+
   useEffect(() => {
     if (!video) return;
+
     const actions: Record<PlayerAction, () => void> = {
       'toggle-play': togglePlay,
       'seek-back': () => seekTo(video.currentTime - SEEK_STEP),
@@ -150,26 +174,35 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
       fullscreen: toggleFullscreen,
       'toggle-danmaku': () => setDanmaku((current) => ({ ...current, enabled: !current.enabled })),
     };
+
     function onKey(event: KeyboardEvent): void {
       if (event.defaultPrevented) return;
+
       const action = keyAction(event, event.target instanceof HTMLElement ? event.target : null);
       if (!action) return;
+
       event.preventDefault();
       actions[action]();
     }
+
     window.addEventListener('keydown', onKey);
+
     return () => window.removeEventListener('keydown', onKey);
   }, [video, togglePlay, seekTo, setVolume, toggleFullscreen, setDanmaku]);
 
+  // 原生字幕状态不由 React 控制，轨道加载后也需重新应用当前语言选择。
   const applySubtitle = useCallback(() => {
     if (!video) return;
+
     for (const track of Array.from(video.textTracks)) {
       track.mode = track.kind === 'subtitles' && track.language === subtitleLang ? 'showing' : 'disabled';
     }
   }, [video, subtitleLang]);
   useEffect(applySubtitle, [applySubtitle, subtitles]);
+
   function syncState(): void {
     if (!video) return;
+
     setState((previous) => ({
       paused: video.paused,
       currentTime: video.currentTime,
@@ -179,17 +212,22 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
       rate: video.playbackRate,
     }));
   }
+
   function refreshRendered(): void {
     const representation = player.current?.getCurrentRepresentationForType('video');
     if (representation) setRenderedId(representation.id);
   }
+
   function selectQuality(id: string): void {
     const option = options.find((item) => item.id === id);
     const instance = player.current;
     if (!option?.supported || !video || !instance) return;
+
     const current = options.find((item) => item.id === selected.current);
     selected.current = id;
     setSelectedId(id);
+
+    // 即时切轨仅用于同编码的播放中状态；其余重挂清单并恢复进度和播放状态。
     if (current?.family === option.family && !video.paused) instance.setRepresentationForTypeById('video', id, true);
     else {
       setError(null);
@@ -197,8 +235,10 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
       instance.attachSource(manifestUrl(page.cid), video.currentTime);
     }
   }
+
   async function togglePip(): Promise<void> {
     if (!video) return;
+
     try {
       if (document.pictureInPictureElement) await document.exitPictureInPicture();
       else await video.requestPictureInPicture();

@@ -10,9 +10,11 @@ const page = (load: () => Promise<{ default: ComponentType }>) => async () => ({
 
 function AdminIndex() {
   const { search, hash } = useLocation();
+
   return <Navigate to={{ pathname: '/admin/stats', search, hash }} replace />;
 }
 
+/** 按页面延迟加载；public 标记同时控制导航栏和 401 跳转，并不代替服务端鉴权。 */
 export const router = createBrowserRouter([
   {
     Component: App,

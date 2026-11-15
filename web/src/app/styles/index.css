@@ -3,6 +3,7 @@
 
 @custom-variant narrow (@media (max-width: 720px));
 
+/* 将设计变量映射为 Tailwind 语义工具类，明暗主题继续由底层变量控制。 */
 @theme inline {
   --spacing: 4px;
   --color-page: var(--bg);
@@ -51,20 +52,25 @@
     color: var(--text);
     background: var(--bg);
   }
+
   a {
     color: var(--accent);
     text-decoration: none;
   }
+
   a:hover {
     color: var(--accent-hover);
     text-decoration: underline;
   }
+
   h1 {
     @apply mb-4 text-xl font-medium leading-[1.4];
   }
+
   h2 {
     @apply mb-3 text-lg font-medium;
   }
+
   button,
   input,
   select,
@@ -72,17 +78,21 @@
     font: inherit;
     color: inherit;
   }
+
   button {
     cursor: pointer;
   }
+
   button:disabled {
     cursor: default;
     opacity: 0.6;
   }
+
   button:focus-visible {
     outline: none;
     box-shadow: var(--focus-ring);
   }
+
   input[type='checkbox'],
   input[type='radio'],
   input[type='range'] {
@@ -90,7 +100,7 @@
   }
 }
 
-/* A single small pink dot — the only pink in the shell. */
+/* 品牌粉色仅作小面积点缀，主交互色沿用 accent。 */
 .brand::before {
   content: '';
   width: 6px;
