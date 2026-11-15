@@ -8,6 +8,7 @@ export const SIGNED_URL_TTL = 21600;
 export const SCOPES = ['us:read', 'us:enqueue'] as const;
 export type Scope = (typeof SCOPES)[number];
 
+/** Token 使用高熵随机值，数据库仅保存 SHA-256 摘要供等值查询。 */
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
@@ -16,6 +17,7 @@ export function newToken(): string {
   return `ba_${randomBytes(32).toString('base64url')}`;
 }
 
+/** 会话签名绑定当前密码哈希；哈希变化后旧会话失效，不依赖会话表。 */
 export class SessionSigner {
   readonly #key: Buffer;
 
@@ -37,8 +39,10 @@ export class SessionSigner {
 
   validate(token: string | null | undefined, now = Date.now() / 1000): boolean {
     if (!token || !this.passwordHash) return false;
+
     const split = token.lastIndexOf('.');
     if (split < 0) return false;
+
     const payload = token.slice(0, split),
       signature = token.slice(split + 1);
     const expires = payload.split('.')[0]!;
@@ -46,6 +50,7 @@ export class SessionSigner {
   }
 }
 
+/** 媒体签名绑定路径、到期秒数和 Token ID，不替代数据库中的撤销及权限检查。 */
 export class UrlSigner {
   readonly #key: Buffer;
 
@@ -66,6 +71,7 @@ export class UrlSigner {
     return `${base}${path}?${this.query(path, tokenId, now)}`;
   }
 
+  /** 只验证签名和有效期，调用方仍须确认 Token 当前有效且有媒体读取权限。 */
   verify(path: string, expires: number, tokenId: number | bigint, signature: string, now = Date.now() / 1000): boolean {
     return (
       Number.isSafeInteger(expires) && expires >= now && constantEqual(this.sign(path, expires, tokenId), signature)

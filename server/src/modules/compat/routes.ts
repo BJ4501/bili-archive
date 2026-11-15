@@ -10,15 +10,20 @@ import type { CompatService } from './service.js';
 
 const envelope = (data: JsonValue, code = 0, message = '0') => ({ code, message, ttl: 1, data });
 const baseUrl = (request: FastifyRequest) => `${request.protocol}://${request.host}`;
+
+/** 区分凭证无效与已认证但权限不足，管理员不返回 Token 身份。 */
 function actor(auth: AuthService, request: FastifyRequest, reply: FastifyReply, scope: Scope) {
   if (auth.isAdmin(request.cookies[SESSION_COOKIE])) return null;
+
   const token = auth.bearer(request.headers.authorization, scope);
   if (token) return token;
   if (SCOPES.some((other) => other !== scope && auth.bearer(request.headers.authorization, other)))
     throw new DomainError('forbidden', `${scope} required`);
+
   reply.header('WWW-Authenticate', 'Bearer');
   throw new DomainError('unauthorized', `login or Bearer token with ${scope} required`);
 }
+
 /** 兼容接口保持 B 站 envelope；权限不足与无凭证分别返回 403 和 401。 */
 export async function registerCompatRoutes(app: HttpApp, service: CompatService, auth: AuthService): Promise<void> {
   await app.register(
@@ -28,6 +33,8 @@ export async function registerCompatRoutes(app: HttpApp, service: CompatService,
       router.addHook('onRequest', async (request, reply) => {
         actors.set(request, actor(auth, request, reply, request.method === 'POST' ? 'us:enqueue' : 'us:read'));
       });
+
+      // 业务和校验错误转换为兼容 envelope，未知异常交给外层统一记录并返回 500。
       router.setErrorHandler<Error & { validation?: unknown }>((error, _request, reply) => {
         let status: number, message: string;
         if (error instanceof DomainError) {
@@ -45,6 +52,7 @@ export async function registerCompatRoutes(app: HttpApp, service: CompatService,
           status = 422;
           message = 'invalid request';
         } else throw error;
+
         reply
           .code(status)
           .send(
@@ -55,6 +63,7 @@ export async function registerCompatRoutes(app: HttpApp, service: CompatService,
             ),
           );
       });
+
       const bvid = Type.String();
       router.get('/lookup', { schema: { querystring: Type.Object({ bvid }) } }, async (request) =>
         envelope(await service.lookup(request.query.bvid)),
@@ -62,6 +71,7 @@ export async function registerCompatRoutes(app: HttpApp, service: CompatService,
       router.get('/view', { schema: { querystring: Type.Object({ bvid }) } }, (request) =>
         envelope(service.view(request.query.bvid)),
       );
+
       router.get(
         '/playurl',
         {
@@ -86,6 +96,7 @@ export async function registerCompatRoutes(app: HttpApp, service: CompatService,
             ),
           ),
       );
+
       router.get(
         '/dm/seg.so',
         {
@@ -99,9 +110,11 @@ export async function registerCompatRoutes(app: HttpApp, service: CompatService,
             request.query.segment_index,
             request.query.pid === undefined ? undefined : integer(request.query.pid),
           );
+          // 304 在此表示没有后续弹幕段，不是缓存协商命中。
           return body === null ? reply.code(304).send() : reply.type('application/octet-stream').send(body);
         },
       );
+
       router.get(
         '/reply/main',
         {
@@ -159,6 +172,8 @@ export async function registerCompatRoutes(app: HttpApp, service: CompatService,
     },
     { prefix: '/compat' },
   );
+
+  // 安装入口位于认证插件之外，脚本下载不要求会话，凭证由用户另行配置。
   app.route({
     method: ['GET', 'HEAD'],
     url: '/userscript/bili-archive.user.js',

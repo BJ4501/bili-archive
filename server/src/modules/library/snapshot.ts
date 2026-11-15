@@ -12,6 +12,7 @@ import {
 } from '../../shared/json.js';
 import type { RemoteStatus } from './types.js';
 
+/** 统一详情和收藏列表的元数据形状，保留原始响应供归档及离线重建。 */
 export interface Snapshot {
   source: 'view' | 'fav_list';
   title: string;
@@ -26,7 +27,8 @@ export interface Snapshot {
   pages: JsonObject[];
   raw: JsonObject;
 }
-/** 只对可见元数据建版本；播放量变化、发布时间与头像变化不触发 revision。 */
+
+/** 收藏列表只能提供摘要，不推断其缺失的分 P 和标签。 */
 export function snapshot(data: JsonObject, tags: JsonValue[] = [], source: Snapshot['source'] = 'view'): Snapshot {
   const owner = optionalObject(source === 'view' ? data.owner : data.upper);
   return {
@@ -44,13 +46,17 @@ export function snapshot(data: JsonObject, tags: JsonValue[] = [], source: Snaps
     raw: data,
   };
 }
+
+/** 只对可见元数据建版本；播放量变化、发布时间与头像变化不触发 revision。 */
 export function fingerprint(value: Snapshot): string {
+  // 标签顺序变化不构成修订，分 P 顺序则仍参与比较。
   const tags = value.tags
     .map((tag) => {
       if (tag && typeof tag === 'object' && !Array.isArray(tag)) return text(tag.tag_name ?? stringifyJson(tag));
       return text(tag);
     })
     .sort();
+
   return stringifyJson({
     title: value.title,
     desc: value.desc,
@@ -60,6 +66,7 @@ export function fingerprint(value: Snapshot): string {
     pages: value.pages.map((page) => [page.cid ?? null, page.part ?? null, page.duration ?? null]),
   });
 }
+
 export function storedSnapshot(raw: JsonObject, tags: JsonValue[]): Snapshot {
   return snapshot(
     optionalObject(raw.data),
@@ -67,6 +74,7 @@ export function storedSnapshot(raw: JsonObject, tags: JsonValue[]): Snapshot {
     raw.source === 'fav_list' ? 'fav_list' : 'view',
   );
 }
+
 export const DEFAULT_CODE_MAP: Record<string, RemoteStatus> = {
   '-404': 'deleted',
   '62002': 'invisible',
@@ -74,6 +82,8 @@ export const DEFAULT_CODE_MAP: Record<string, RemoteStatus> = {
   '62012': 'invisible',
   '-10403': 'region_locked',
 };
+
+/** 未知错误返回 null，由上层按请求失败处理，不能据此写入视频失效状态。 */
 export function statusFromView(
   code: number | null,
   data: JsonValue,
@@ -81,16 +91,20 @@ export function statusFromView(
 ): RemoteStatus | null {
   if (code !== null && code !== 0) return codes[String(code)] ?? null;
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+
   if (text(data.redirect_url).includes('bangumi')) return 'converted_pgc';
   if (data.is_upower_exclusive) return 'charge_only';
   const rights = optionalObject(data.rights);
   return rights.ugc_pay || rights.arc_pay ? 'paid' : 'normal';
 }
+
+/** changed 仅在已确认的远端状态发生变化时为 true，不能与 confirmed 混用。 */
 export interface Observation {
   status: RemoteStatus;
   confirmed: boolean;
   changed: boolean;
 }
+
 /** 正常状态立即恢复；异常连续两次一致才确认，避免把瞬时失败写成失效。 */
 export function observe(
   previous: { remote_status: RemoteStatus; remote_status_candidate: RemoteStatus | null; remote_status_hits: number },
@@ -101,6 +115,7 @@ export function observe(
       observation: { status: seen, confirmed: true, changed: previous.remote_status !== seen },
       state: { remote_status: seen, remote_status_candidate: null, remote_status_hits: 0 },
     };
+
   const hits = previous.remote_status_candidate === seen ? previous.remote_status_hits + 1 : 1;
   const confirmed = hits >= 2 || previous.remote_status === seen;
   return {

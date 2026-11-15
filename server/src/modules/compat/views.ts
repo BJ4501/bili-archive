@@ -15,7 +15,9 @@ import { epoch, optionalTime } from '../../shared/time.js';
 import { CODEC_IDS, LABELS } from '../download/selection.js';
 import type { Archived, CompatRepository } from './repository.js';
 
+/** 代理模式使用供用户脚本拦截的占位地址，不向页面暴露真实媒体地址或凭证。 */
 export const proxyUrl = (track: SqlRow): string => `https://bili-archive.invalid/track/${track.id}`;
+
 const QN_FORMATS: Record<number, string> = {
   127: 'hdflv2',
   126: 'hdflv2',
@@ -35,6 +37,8 @@ const qnFormat = (qn: number) => QN_FORMATS[qn] ?? 'flv';
 const qnName = (qn: number) => QN_NAMES[qn] ?? String(qn);
 export const qualities = (tracks: SqlRow[]): number[] =>
   [...new Set(tracks.map((track) => number(track.bili_id)))].sort((a, b) => b - a);
+
+/** 不同播放器读取不同字段风格，camelCase 与 snake_case 别名必须同时保留。 */
 function dashTrack(track: SqlRow, url: string): JsonObject {
   const video = track.kind === 'video',
     frame = video ? text(track.frame_rate) : '',
@@ -64,6 +68,7 @@ function dashTrack(track: SqlRow, url: string): JsonObject {
     codecid: video ? scalar(track.codecid) || 0 : 0,
   };
 }
+
 /** 兼容端只声明本地存在的 DASH 轨道，保留 B 站字段别名与空值语义。 */
 export function playurlData(
   archived: Archived,
@@ -75,6 +80,8 @@ export function playurlData(
   const cid = integer(page.cid),
     videos = archived.videoTracks(cid);
   if (!videos.length) return null;
+
+  // 取不高于请求的最高本地档位；所有本地档位都更高时保底使用最低档，避免空清单。
   const local = qualities(videos),
     quality = requested === undefined ? local[0]! : (local.find((qn) => qn <= requested) ?? local.at(-1)!);
   const order = codecs.flatMap((codec) => (CODEC_IDS[codec] === undefined ? [] : [CODEC_IDS[codec]!]));
@@ -82,6 +89,7 @@ export function playurlData(
     const index = order.indexOf(number(track.codecid));
     return index < 0 ? order.length : index;
   };
+
   const chosen = videos
     .filter((track) => number(track.bili_id) <= quality)
     .sort((a, b) => number(b.bili_id) - number(a.bili_id) || rank(a) - rank(b));
@@ -98,8 +106,10 @@ export function playurlData(
             ? -1
             : 0),
     );
+  // Dolby 和 FLAC 按 B 站约定放入独立字段，不混入普通音频列表。
   const dolby = audio.filter((track) => track.bili_id === 30250n).map((track) => dashTrack(track, urlFor(track))),
     flac = audio.find((track) => track.bili_id === 30251n);
+
   return {
     from: 'local',
     result: 'suee',
@@ -145,6 +155,7 @@ export function playurlData(
     auto_qn_resp: { dyeid: '', qn_feature: { quality_tag: '', tid_name: '', sub_tid_name: '' } },
   };
 }
+
 const RIGHTS = [
   'bp',
   'elec',
@@ -227,9 +238,12 @@ const VIEW: JsonObject = {
   is_story_play: 1,
   is_view_self: false,
 };
+
 function isObject(value: JsonValue | undefined): value is JsonObject {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
+
+/** 对象递归合并，数组及标量整体替换；深拷贝隔离模板，避免响应修改污染其他请求。 */
 export function deepMerge(base: JsonObject, value: JsonObject): JsonObject {
   return Object.fromEntries(
     Object.entries({ ...base, ...value }).map(([key, item]) => [
@@ -238,9 +252,12 @@ export function deepMerge(base: JsonObject, value: JsonObject): JsonObject {
     ]),
   );
 }
+
 const https = (value: string) => (value.startsWith('//') ? `https:${value}` : value.replace(/^http:\/\//, 'https://'));
 const ts = (value: unknown) => (value ? Math.trunc(epoch(optionalTime(value)!)) : 0);
 const revisionJson = (row: SqlRow | null | undefined) => optionalObject(parseJson(text(row?.raw_json) || 'null'));
+
+/** 以最近详情快照保留兼容字段，再用当前索引补齐标题、分 P、用户及统计信息。 */
 export function viewData(archived: Archived, sources: ReturnType<CompatRepository['sources']>): JsonObject {
   const { video, latest } = archived,
     base = optionalObject(revisionJson(sources.base).data),
@@ -251,6 +268,7 @@ export function viewData(archived: Archived, sources: ReturnType<CompatRepositor
       .filter((page) => page.cid)
       .map((page) => [integer(page.cid), page]),
   );
+  // 优先当前分 P；全部已移除时仍返回历史分 P，便于播放本地留存媒体。
   const live = archived.pages.filter((page) => page.removed_at === null);
   const pages = (live.length ? live : archived.pages).map((page) => {
     const old = recorded.get(integer(page.cid)) ?? {},
@@ -269,11 +287,13 @@ export function viewData(archived: Archived, sources: ReturnType<CompatRepositor
       ctime: old.ctime || ts(page.first_seen_at),
     };
   });
+
   if (latest) {
     data.title = text(latest.title);
     data.desc = text(latest.desc);
     data.desc_v2 = latest.desc ? [{ raw_text: text(latest.desc), type: 1, biz_id: 0 }] : null;
   }
+
   const raw = revisionJson(latest),
     cover = optionalObject(raw.data)[raw.source === 'fav_list' ? 'cover' : 'pic'];
   const owner = { ...object(data.owner) };
@@ -283,6 +303,7 @@ export function viewData(archived: Archived, sources: ReturnType<CompatRepositor
     owner.face = text(sources.owner.face_url) || owner.face!;
   }
   owner.face = https(text(owner.face));
+
   const stats: JsonObject = { ...object(data.stat), aid: integer(video.aid) };
   for (const [field, column] of Object.entries({
     view: 'view',
@@ -295,6 +316,7 @@ export function viewData(archived: Archived, sources: ReturnType<CompatRepositor
     const value = sources.stat?.[column];
     if (value !== null && value !== undefined) stats[field] = scalar(value);
   }
+
   Object.assign(data, {
     aid: integer(video.aid),
     bvid: text(video.bvid),
@@ -305,6 +327,7 @@ export function viewData(archived: Archived, sources: ReturnType<CompatRepositor
     owner,
     stat: stats,
   });
+
   if (video.pubdate) {
     data.pubdate = ts(video.pubdate);
     data.ctime ||= data.pubdate;
@@ -313,5 +336,6 @@ export function viewData(archived: Archived, sources: ReturnType<CompatRepositor
     data.cid = pages[0]!.cid;
     data.dimension = pages[0]!.dimension;
   }
+
   return data;
 }

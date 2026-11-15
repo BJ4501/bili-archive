@@ -1,3 +1,4 @@
+/** 远端可访问状态与本地归档完整度分开记录，远端失效不代表本地不可播放。 */
 export const REMOTE_STATUSES = [
   'normal',
   'reviewing',
@@ -11,6 +12,8 @@ export const REMOTE_STATUSES = [
 export const ARCHIVE_STATUSES = ['pending', 'partial', 'complete', 'unsalvageable'] as const;
 export type RemoteStatus = (typeof REMOTE_STATUSES)[number];
 export type ArchiveStatus = (typeof ARCHIVE_STATUSES)[number];
+
+/** 服务层规范化后的查询条件；ID 保留 bigint，日期边界使用带时区时间。 */
 export interface VideoFilter {
   q?: string;
   folder?: bigint;

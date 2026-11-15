@@ -10,7 +10,11 @@ const HELP = `Usage: bili-archive [serve | rebuild-index [BV...]]
 serve          Run the API, scheduler and worker (default).
 rebuild-index  Restore the index from DATA_DIR. Stop the server first.
 `;
-/** 生产入口显式开启后台任务；SIGINT/SIGTERM 等待任务和文件日志关闭后退出。 */
+
+/**
+ * 生产入口显式开启后台任务；SIGINT/SIGTERM 等待任务和文件日志关闭后退出。
+ * 成功返回 0，执行失败返回 1，参数或启动配置错误返回 2。
+ */
 export async function runCli(argv: string[]): Promise<number> {
   let command: string, bvids: string[];
   try {
@@ -30,6 +34,7 @@ export async function runCli(argv: string[]): Promise<number> {
     process.stderr.write(`${redact(error instanceof Error ? error.message : String(error))}\n${HELP}`);
     return 2;
   }
+
   let settings;
   try {
     settings = loadSettings();
@@ -39,6 +44,7 @@ export async function runCli(argv: string[]): Promise<number> {
     );
     return 2;
   }
+
   const output = await createLogger(settings.log_dir, { stdout: command === 'serve' });
   try {
     if (command === 'rebuild-index') {
@@ -46,9 +52,11 @@ export async function runCli(argv: string[]): Promise<number> {
       process.stdout.write(`${stringifyJson(report, 1)}\n`);
       return report.errors.length ? 1 : 0;
     }
+
     const app = await createApp({ settings, logger: output.logger, background: true });
     let shutdown: (() => void) | undefined,
       stopping = false;
+
     try {
       await new Promise<void>((resolve, reject) => {
         shutdown = () => {
@@ -57,6 +65,7 @@ export async function runCli(argv: string[]): Promise<number> {
             app.close().then(resolve, reject);
           }
         };
+
         process.once('SIGTERM', shutdown);
         process.once('SIGINT', shutdown);
         void app.http.listen({ host: settings.host, port: settings.port }).catch(reject);
@@ -68,6 +77,7 @@ export async function runCli(argv: string[]): Promise<number> {
       }
       await app.close();
     }
+
     return 0;
   } catch (error) {
     output.logger.error({ err: error }, 'command failed');

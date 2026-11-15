@@ -15,9 +15,12 @@ const RESERVED = new Set([
   'redoc',
   'openapi.json',
 ]);
+
+/** 先解码再排除保留前缀，避免编码后的 API 路径被误当作前端路由。 */
 export function isSpaPath(path: string): boolean {
   return !RESERVED.has(decodeURIComponent(path).replace(/^\/+/, '').split('/', 1)[0]!);
 }
+
 async function containedFile(root: string, name: string): Promise<string | null> {
   try {
     const [base, file] = await Promise.all([realpath(root), realpath(resolve(root, name.replace(/^\/+/, '')))]),
@@ -30,6 +33,7 @@ async function containedFile(root: string, name: string): Promise<string | null>
     throw error;
   }
 }
+
 function send(reply: FastifyReply, file: string, cache?: string): FastifyReply {
   if (cache) reply.header('Cache-Control', cache);
   return reply.code(200).sendFile(basename(file), dirname(file), { cacheControl: false });
@@ -41,12 +45,15 @@ export function registerWeb(
   root: string | null,
 ): ((path: string, reply: FastifyReply) => Promise<unknown>) | undefined {
   if (root === null) return;
+
   const directory = root;
   const index = async (reply: FastifyReply) => {
     const file = await containedFile(directory, 'index.html');
     if (!file) throw new DomainError('not_found', 'web ui not built');
     return send(reply, file, 'no-cache');
   };
+
+  // 构建资源长期缓存，入口 HTML 重新校验，确保部署后能加载新资源地址。
   app.route<{ Params: { '*': string } }>({
     method: ['GET', 'HEAD'],
     url: '/assets/*',
@@ -57,12 +64,14 @@ export function registerWeb(
       return send(reply, file, 'public, max-age=31536000, immutable');
     },
   });
+
   app.route({
     method: ['GET', 'HEAD'],
     url: '/watch/:bvid',
     schema: { hide: true },
     handler: (_request, reply) => index(reply),
   });
+
   return async (url, reply) => {
     const path = decodeURIComponent(url).replace(/^\/+|\/+$/g, ''),
       file = path.includes('/') ? null : await containedFile(directory, path);

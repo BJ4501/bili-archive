@@ -4,11 +4,15 @@ import { object, stringifyJson, text, type JsonObject } from '../../shared/json.
 import { addSeconds, apiTime, dbTime } from '../../shared/time.js';
 import { ARCHIVE_STATUSES, REMOTE_STATUSES } from '../library/types.js';
 
+/** 本地运维聚合与历史采样，历史缺项保留 null，不补写虚构的零值。 */
 export class OperationsRepository {
   constructor(private readonly db: Database) {}
+
   available(): boolean {
     return this.db.get('SELECT 1') !== undefined;
   }
+
+  /** counts 为 false 时省去大表的全量计数，仍返回媒体总量和视频状态分组。 */
   library(counts = true): JsonObject {
     const media = this.db.get('SELECT coalesce(sum(size),0) AS media_bytes,count(*) AS tracks FROM media_track')!;
     const grouped = (field: string, defaults: readonly string[]) => ({
@@ -36,6 +40,8 @@ export class OperationsRepository {
         : {}),
     };
   }
+
+  /** 同一采样时刻幂等覆盖，并在同一事务内保留最近 180 天的历史。 */
   record(now: string, payload: JsonObject): void {
     this.db.write(() => {
       this.db.run(
@@ -45,6 +51,8 @@ export class OperationsRepository {
       this.db.run('DELETE FROM ops_metric_snapshot WHERE captured_at<?', [dbTime(addSeconds(now, -180 * 86400))]);
     });
   }
+
+  /** 指标路径只拆第一个点，接口名中后续的点属于键名，不递归访问对象。 */
   series(metrics: readonly string[], since?: string, until?: string): JsonObject[] {
     const where: string[] = [],
       values: SqlValue[] = [];
@@ -56,6 +64,7 @@ export class OperationsRepository {
       where.push('captured_at<=?');
       values.push(dbTime(until));
     }
+
     return this.db
       .all(
         `SELECT * FROM ops_metric_snapshot ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY captured_at`,

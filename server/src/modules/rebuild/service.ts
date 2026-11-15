@@ -23,7 +23,10 @@ const emptyReport = () => ({
   excluded: [] as string[],
   errors: [] as string[],
 });
+
+/** 仅累计已提交视频的恢复数量，坏归档和排除视频另行列出。 */
 export type RebuildReport = ReturnType<typeof emptyReport>;
+
 const COUNTS = [
   'videos',
   'revisions',
@@ -35,9 +38,11 @@ const COUNTS = [
   'comments_new',
   'avatars',
 ] as const;
+
 /** 必须停服运行；每个视频独立回滚，重复执行不重复插入，坏归档不阻塞其他视频。 */
 export class IndexRebuilder {
   private readonly reader: ArchiveReader;
+
   constructor(
     private readonly repository: RebuildRepository,
     private readonly storage: Storage,
@@ -48,6 +53,8 @@ export class IndexRebuilder {
   ) {
     this.reader = new ArchiveReader(storage);
   }
+
+  /** 每视频同步事务内逐文件导入；单视频失败记入报告，其他视频继续恢复。 */
   run(only: readonly string[] = []): RebuildReport {
     const report = emptyReport(),
       now = this.clock.now();
@@ -60,10 +67,12 @@ export class IndexRebuilder {
             delta.excluded.push(files.bvid);
             return;
           }
+
           this.repository.ensureVideo(files, now);
           delta.revisions = this.repository.revisions(files.aid, files.revisions);
           delta.pages = this.repository.pages(files, now);
           this.tracks(files, now, delta);
+
           for (const file of files.danmaku) {
             if (!this.danmaku.hasPage(file.cid)) {
               delta.errors.push(`${files.bvid}: danmaku for unknown cid ${file.cid}`);
@@ -77,6 +86,7 @@ export class IndexRebuilder {
             );
             delta.danmaku_files++;
           }
+
           for (const file of files.comments) {
             const document = this.reader.json(file.path, true),
               pages = array(document.pages).map(object);
@@ -91,9 +101,11 @@ export class IndexRebuilder {
             this.repository.comments(files.aid, document, file.at);
             delta.comment_files++;
           }
+
           this.repository.finish(files, now);
           delta.videos++;
         });
+        // 事务成功后才合并统计，不能把已回滚的插入算进重建结果。
         for (const key of COUNTS) report[key] += delta[key];
         report.excluded.push(...delta.excluded);
         report.errors.push(...delta.errors);
@@ -104,6 +116,7 @@ export class IndexRebuilder {
         );
       }
     }
+
     this.repository.transaction(() => {
       for (const file of this.reader.entries(join(this.storage.root, 'avatars'))) {
         const match = /^(\d+)\.jpg$/.exec(file.name);
@@ -118,6 +131,8 @@ export class IndexRebuilder {
     });
     return report;
   }
+
+  /** 只登记实际存在的媒体，体积取文件系统值；清单中的路径仍须通过归档根目录校验。 */
   private tracks(files: VideoFiles, now: string, report: RebuildReport): void {
     for (const document of files.tracks) {
       const cid = integer(document.cid),
@@ -127,9 +142,11 @@ export class IndexRebuilder {
           path = resolve(folder, text(entry.file)),
           relative = this.storage.relative(path);
         if (this.repository.hasTrack(relative)) continue;
+
         const info = this.reader.stat(path);
         if (!info?.isFile()) continue;
         if (entry.kind !== 'video' && entry.kind !== 'audio') throw new TypeError('invalid track kind');
+
         this.repository.track(
           cid,
           parseTrack(entry.kind, entry.description),

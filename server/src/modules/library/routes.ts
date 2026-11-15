@@ -16,6 +16,7 @@ export function registerLibraryRoutes(
   const admin = requireAdmin(auth),
     optionalText = Type.Optional(Type.String());
   const bvid = Type.Object({ bvid: Type.String() });
+
   app.get(
     '/api/videos',
     {
@@ -58,6 +59,7 @@ export function registerLibraryRoutes(
     },
     (request) => library.remove(request.params.bvid, request.query.files),
   );
+
   for (const [path, operation] of [
     ['download', 'download'],
     ['rescue', 'rescue'],
@@ -68,11 +70,13 @@ export function registerLibraryRoutes(
       reply.code(202);
       return library.manual(request.params.bvid, operation);
     });
+
   app.get(
     '/api/videos/:bvid(^.+)/stats/series',
     { preHandler: admin, schema: { params: bvid, querystring: Type.Object({ from: optionalText, to: optionalText }) } },
     (request) => library.stats(request.params.bvid, request.query.from, request.query.to),
   );
+
   app.get(
     '/api/sync-exclusions',
     {
@@ -92,6 +96,7 @@ export function registerLibraryRoutes(
     { preHandler: admin, schema: { params: Type.Object({ aid: int64() }) } },
     (request) => library.restore(integer(request.params.aid)),
   );
+
   app.get(
     '/api/folders',
     { preHandler: admin, schema: { querystring: Type.Object({ remote: Type.Boolean({ default: true }) }) } },
@@ -109,6 +114,7 @@ export function registerLibraryRoutes(
       return result;
     },
   );
+
   const media = Type.Object({ media_id: int64() });
   app.patch(
     '/api/folders/:media_id(^.+)',

@@ -6,6 +6,7 @@ import type { AuthService } from '../auth/service.js';
 import { toAss, toXml } from './export.js';
 import type { DanmakuService } from './service.js';
 
+/** 只导出本地弹幕；JSON、XML 和 ASS 共用相同时间窗口，不触发远端抓取。 */
 export function registerDanmakuRoutes(app: HttpApp, danmaku: DanmakuService, auth: AuthService): void {
   app.get(
     '/api/pages/:cid(^.+)/danmaku',

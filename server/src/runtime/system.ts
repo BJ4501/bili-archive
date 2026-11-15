@@ -10,6 +10,7 @@ import type { Worker } from './worker.js';
 export class JobSystem {
   private tasks: Promise<void>[] = [];
   started = false;
+
   constructor(
     readonly worker: Worker,
     readonly scheduler: JobScheduler,
@@ -19,27 +20,36 @@ export class JobSystem {
     private readonly schedules: ScheduleRepository,
     private readonly logger: Logger,
   ) {}
+
+  /** 恢复中断任务并补排回填后才启动循环；已关闭的实例不复用。 */
   start(): void {
     if (this.started) return;
+
     this.worker.start();
     this.sweepHistory();
     this.sweepComments();
     this.started = true;
     this.tasks = [this.worker.runForever(), this.scheduler.runForever()];
   }
+
+  /** 仅为已有普通弹幕抓取成功记录的视频补排历史任务，沿用队列去重。 */
   sweepHistory(): number {
     if (!this.values.runtime().history_danmaku_enabled) return 0;
+
     return this.schedules.transaction(() =>
       this.library
         .pendingHistory(undefined, true)
         .reduce((count, request) => count + Number(this.queue.enqueue(request)[1]), 0),
     );
   }
+
   sweepComments(): number {
     return this.schedules.transaction(() =>
       this.library.pendingComments().reduce((count, request) => count + Number(this.queue.enqueue(request)[1]), 0),
     );
   }
+
+  /** 先停止调度，再中断执行并等待循环退出，调用方随后才能关闭网络与数据库。 */
   async stop(): Promise<void> {
     this.scheduler.stop();
     await this.worker.shutdown();

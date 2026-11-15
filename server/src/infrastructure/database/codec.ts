@@ -11,6 +11,7 @@ export function jsonColumn(value: SqlValue | undefined): JsonValue {
   return value;
 }
 
+/** 标量列保留 bigint，缺失值转 null；二进制列必须由专用解码流程处理。 */
 export function scalar(value: SqlValue | undefined): JsonPrimitive {
   if (Buffer.isBuffer(value)) throw new TypeError('binary column cannot be exposed as a JSON scalar');
   return value ?? null;

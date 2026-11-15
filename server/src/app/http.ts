@@ -13,6 +13,7 @@ import { DomainError } from '../shared/errors.js';
 import { parseJson, stringifyJson } from '../shared/json.js';
 import { isSpaPath, registerWeb } from './web.js';
 
+/** 组装 HTTP 协议边界：保真 JSON、请求校验、错误映射及静态资源回退。 */
 export async function createHttp(settings: Settings, logger: FastifyBaseLogger, version: string): Promise<HttpApp> {
   const app = Fastify({
     loggerInstance: logger,
@@ -22,7 +23,9 @@ export async function createHttp(settings: Settings, logger: FastifyBaseLogger, 
     bodyLimit: 16 * 1024 * 1024,
     routerOptions: { querystringParser: (query) => Object.fromEntries(new URLSearchParams(query)) },
   }).withTypeProvider<TypeBoxTypeProvider>();
+
   installValidation(app);
+  // 默认 JSON.parse 会先舍入超出安全范围的整数，必须在入口保留 bigint。
   app.removeContentTypeParser('application/json');
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (_request, body, done) => {
     try {
@@ -32,9 +35,13 @@ export async function createHttp(settings: Settings, logger: FastifyBaseLogger, 
       done(error as Error, undefined);
     }
   });
+
+  // 有无响应 Schema 都走同一序列化器，避免 bigint 被转坏或触发默认序列化错误。
   app.setReplySerializer((data) => stringifyJson(data));
   app.setSerializerCompiler(() => (data) => stringifyJson(data));
   await app.register(cookie);
+
+  // 跨站入口供脚本携带 Bearer 凭证使用，不开放跨站管理员会话 Cookie。
   if (settings.cors_origins.length) {
     await app.register(cors, {
       origin: settings.cors_origins,
@@ -46,6 +53,7 @@ export async function createHttp(settings: Settings, logger: FastifyBaseLogger, 
       optionsSuccessStatus: 200,
     });
   }
+
   await app.register(swagger, { openapi: { info: { title: 'Bili-Archive', version } } });
   await app.register(swaggerUi, { routePrefix: '/docs' });
   app.get('/openapi.json', { schema: { hide: true }, exposeHeadRoute: true }, () => app.swagger());
@@ -56,7 +64,9 @@ export async function createHttp(settings: Settings, logger: FastifyBaseLogger, 
 <body><redoc spec-url="/openapi.json"></redoc>
 <script src="https://cdn.jsdelivr.net/npm/redoc@2/bundles/redoc.standalone.js"></script></body></html>`),
   );
+
   const web = registerWeb(app, settings.web_dist_dir);
+  // 已知错误保留公开契约，未知异常只记服务端日志，不把内部错误详情返回客户端。
   app.setErrorHandler<Error & { validation?: ErrorObject[]; validationContext?: string; statusCode?: number }>(
     (error, request, reply) => {
       let status = 500,
@@ -96,18 +106,23 @@ export async function createHttp(settings: Settings, logger: FastifyBaseLogger, 
       reply.code(status).send({ detail });
     },
   );
+
   app.setNotFoundHandler((request, reply) => {
     const path = request.url.split('?', 1)[0]!;
     const methods: HTTPMethods[] = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'];
     const allowed = methods.filter((method) => app.findRoute({ method, url: path }));
     if (allowed.length)
       return reply.header('Allow', allowed.join(', ')).code(405).send({ detail: 'Method Not Allowed' });
+
     const alternate = path.endsWith('/') ? path.slice(0, -1) : `${path}/`;
     if (app.findRoute({ method: request.method as HTTPMethods, url: alternate })) {
       return reply.redirect(`${alternate}${request.url.slice(path.length)}`, 307);
     }
+
+    // 先处理方法和尾斜杠，再允许前端路由回退，不能把 API 错误吞成 index.html。
     if (web && ['GET', 'HEAD'].includes(request.method) && isSpaPath(path)) return web(path, reply);
     return reply.code(404).send({ detail: 'Not Found' });
   });
+
   return app;
 }

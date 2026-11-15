@@ -22,6 +22,7 @@ function view(row: SqlRow): JobView {
     created_at: fromDbTime(text(row.created_at)),
   };
 }
+
 type Patch = Partial<
   Pick<
     JobView,
@@ -36,6 +37,7 @@ type Patch = Partial<
     | 'error'
   >
 >;
+
 function filters(filter: JobFilter): { sql: string; values: SqlValue[] } {
   const where: string[] = [],
     values: SqlValue[] = [];
@@ -51,26 +53,34 @@ function filters(filter: JobFilter): { sql: string; values: SqlValue[] } {
     where.push('type=?');
     values.push(filter.job_type);
   }
+
   return { sql: where.length ? `WHERE ${where.join(' AND ')}` : '', values };
 }
 
+/** 任务持久化层；筛选和更新由队列在短事务内组合，不在数据库事务中执行处理器。 */
 export class JobRepository {
   constructor(private readonly db: Database) {}
+
   transaction<T>(work: () => T & Synchronous<T>): T {
     return this.db.write<T>(work);
   }
+
   get(id: bigint): JobView | null {
     const row = this.db.get('SELECT * FROM job WHERE id=?', [id]);
     return row ? view(row) : null;
   }
+
   active(key: string): JobView | null {
     const row = this.db.get("SELECT * FROM job WHERE dedup_key=? AND status IN ('queued','running')", [key]);
     return row ? view(row) : null;
   }
+
+  /** 按状态和 owner 判断当前归属；租约时间由回收流程处理，不在此隐式改变任务状态。 */
   owned(id: bigint, owner: string): JobView | null {
     const row = this.get(id);
     return row?.status === 'running' && row.lease_owner === owner ? row : null;
   }
+
   create(request: JobRequest, key: string, now: string): JobView {
     const result = this.db.run(
       `INSERT INTO job
@@ -89,6 +99,7 @@ export class JobRepository {
     );
     return this.get(integer(result.lastInsertRowid))!;
   }
+
   update(id: bigint, patch: Patch): JobView {
     const fields: string[] = [],
       values: SqlValue[] = [];
@@ -103,9 +114,12 @@ export class JobRepository {
             : (value as SqlValue),
       );
     }
+
     this.db.run(`UPDATE job SET ${fields.join(',')} WHERE id=?`, [...values, id]);
     return this.get(id)!;
   }
+
+  /** priorities 空数组表示不选任何任务，空排除列表则不加限制。 */
   due(now: string, options: ClaimOptions): JobView[] {
     const where = ["status='queued'", 'next_run_at<=?'],
       values: SqlValue[] = [dbTime(now)];
@@ -118,6 +132,7 @@ export class JobRepository {
       where.push(items.length ? `${name} ${excluded ? 'NOT IN' : 'IN'} (${items.map(() => '?').join(',')})` : '0');
       values.push(...items);
     }
+
     return this.db
       .all(
         `SELECT * FROM job WHERE ${where.join(' AND ')}
@@ -126,11 +141,13 @@ export class JobRepository {
       )
       .map(view);
   }
+
   expired(now: string, all: boolean): JobView[] {
     return this.db
       .all(`SELECT * FROM job WHERE status='running'${all ? '' : ' AND lease_expires_at<?'}`, all ? [] : [dbTime(now)])
       .map(view);
   }
+
   list(filter: JobFilter = {}): JobView[] {
     const { sql, values } = filters(filter);
     return this.db
@@ -141,10 +158,12 @@ export class JobRepository {
       ])
       .map(view);
   }
+
   count(filter: JobFilter = {}): number {
     const { sql, values } = filters(filter);
     return number(this.db.get(`SELECT count(*) AS count FROM job ${sql}`, values)?.count);
   }
+
   counts(): JsonObject {
     const result: JsonObject = {};
     for (const row of this.db.all('SELECT priority,status,count(*) AS count FROM job GROUP BY priority,status')) {
@@ -155,6 +174,8 @@ export class JobRepository {
     }
     return result;
   }
+
+  /** 只返回排队任务的最早到期时间，不代表运行时门控已经允许执行。 */
   nextDue(exclude: readonly number[] = []): string | null {
     return optionalTime(
       this.db.get(

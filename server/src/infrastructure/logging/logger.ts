@@ -26,10 +26,12 @@ const KEYS = [
   'app_secret_key',
 ];
 const sensitive = new Set(KEYS.map((key) => key.toLowerCase()));
+// 只匹配独立敏感键及其赋值，长键优先，避免误匹配普通标识符中的片段。
 const pattern = new RegExp(
   `(?<![A-Za-z0-9_])(${KEYS.sort((a, b) => b.length - a.length).join('|')})(\\s*=\\s*|["']?\\s*:\\s*["']?)([^;&\\s"',}]+)`,
   'gi',
 );
+
 /** Authorization 的方案与凭证之间有空格，需先整体遮罩，不能按普通键值截断。 */
 export function redact(text: string): string {
   return text
@@ -39,9 +41,11 @@ export function redact(text: string): string {
     )
     .replace(pattern, '$1$2***');
 }
+
 function safeValue(value: unknown, seen = new WeakSet<object>()): unknown {
   if (typeof value === 'string') return redact(value);
   if (!value || typeof value !== 'object') return value;
+  // 异常和结构化字段可能循环引用，记录已见对象以结束递归。
   if (seen.has(value)) return '[Circular]';
   seen.add(value);
   if (value instanceof Error) return safeValue(pino.stdSerializers.err(value), seen);
@@ -53,9 +57,11 @@ function safeValue(value: unknown, seen = new WeakSet<object>()): unknown {
     ]),
   );
 }
+
 /** 统一脱敏消息、结构字段和异常；JSON 日志按日轮转，格式可由旧管理端读取。 */
 export async function createLogger(directory: string, options: { stdout?: boolean; clock?: Clock } = {}) {
   await mkdir(directory, { recursive: true });
+  // 午夜轮转时间减去一毫秒，使归档文件名归属刚结束的 UTC 日期。
   const stream = createStream(
     (time, index) =>
       time instanceof Date
@@ -71,6 +77,7 @@ export async function createLogger(directory: string, options: { stdout?: boolea
       teeToStdout: options.stdout ?? true,
     },
   );
+
   const logger = pino(
     {
       level: 'info',
@@ -98,6 +105,7 @@ export async function createLogger(directory: string, options: { stdout?: boolea
     },
     stream,
   );
+
   return {
     logger,
     close: async () => {

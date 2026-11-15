@@ -16,10 +16,13 @@ import type { LibraryRepository } from './repository.js';
 import { ARCHIVE_STATUSES, REMOTE_STATUSES, type VideoFilter } from './types.js';
 
 export const EXCLUDED_MESSAGE = '该视频已在不再同步列表，请先移出';
+
 export function checkedBvid(bvid: string): string {
   if (!isBvid(bvid)) throw new DomainError('invalid', 'invalid bvid');
   return bvid;
 }
+
+/** 解析逗号分隔的状态筛选，未知枚举报参数错误，不静默忽略。 */
 export function enumList<T extends string>(
   value: string | undefined,
   choices: readonly T[],
@@ -35,8 +38,10 @@ export function enumList<T extends string>(
       return part as T;
     });
 }
+/** 接受 Unix 秒、日期或日期时间；未带时区时按 UTC 解释，非法值报参数错误。 */
 export function moment(value: string | undefined): string | undefined {
   if (!value) return undefined;
+
   try {
     if (/^\d+$/.test(value)) return utc(new Date(Number(value) * 1000));
     const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value.replace(' ', 'T');
@@ -45,6 +50,7 @@ export function moment(value: string | undefined): string | undefined {
     throw new DomainError('invalid', `bad time '${value}'`);
   }
 }
+
 export type LibraryQuery = Omit<VideoFilter, 'folder' | 'up' | 'remote_status' | 'archive_status'> & {
   folder?: string | number;
   up?: string | number;
@@ -64,6 +70,7 @@ export class LibraryService {
     private readonly mutation: Mutex,
     private readonly logger: Logger,
   ) {}
+
   list(query: LibraryQuery = {}): JsonObject {
     return this.catalog.list({
       ...query,
@@ -75,39 +82,50 @@ export class LibraryService {
       fav_to: moment(query.fav_to),
     });
   }
+
   detail(bvid: string): JsonObject {
     const result = this.catalog.detail(checkedBvid(bvid));
     if (!result) throw new DomainError('not_found', 'unknown video');
     return result;
   }
+
   stats(bvid: string, start?: string, end?: string): JsonObject {
     const aid = this.aid(bvid);
     return { aid: String(aid), bvid, items: this.catalog.stats(aid, moment(start), moment(end)) };
   }
+
   aid(bvid: string): bigint {
     const video = this.catalog.video(checkedBvid(bvid));
     if (!video) throw new DomainError('not_found', 'unknown video');
     return integer(video.aid);
   }
+
   video(aid: bigint) {
     return this.repository.video(aid);
   }
+
   pages(aid: bigint) {
     return this.repository.pages(aid);
   }
+
   hasNewPages(aid: bigint): boolean {
     return this.repository.hasNewPages(aid);
   }
+
   page(cid: bigint) {
     return this.repository.page(cid);
   }
+
   excluded(aid: bigint): boolean {
     return this.repository.excluded(aid);
   }
+
   private rejectExcluded(bvid: string): void {
     checkedBvid(bvid);
     if (this.excluded(bv2av(bvid))) throw new DomainError('conflict', EXCLUDED_MESSAGE);
   }
+
+  /** 返回入队回执；未知视频的下载先转为抢救，回填则要求已有符合条件的视频。 */
   manual(bvid: string, operation: 'download' | 'rescue' | 'danmaku_history' | 'comment_full'): JsonObject {
     this.rejectExcluded(bvid);
     const known = this.catalog.video(bvid),
@@ -134,6 +152,7 @@ export class LibraryService {
         payload: { aid, bvid },
       };
     }
+
     const [job, created] = this.queue.enqueue(request);
     return {
       id: job.id,
@@ -143,10 +162,13 @@ export class LibraryService {
       ...(operation === 'download' ? { type: job.type } : {}),
     };
   }
+
+  /** 先提交逻辑删除，再按需清理文件；files_deleted 沿用请求开关，不保证逐文件删除成功。 */
   async remove(bvid: string, files: boolean): Promise<JsonObject> {
     return this.mutation.run(async () => {
       const aid = this.aid(bvid),
         cancelled = this.repository.transaction(() => this.repository.remove(aid, this.clock.now()));
+
       if (files) {
         // 旧接口不因视频目录清理失败撤回逻辑删除，失败仍保留在日志中。
         await rm(this.storage.videoDir(bvid), { recursive: true, force: true }).catch((error: unknown) =>
@@ -163,16 +185,21 @@ export class LibraryService {
           if (name.startsWith(`${bvid}_`) && name.endsWith('.jpg'))
             await rm(join(this.storage.coverCacheDir, name), { force: true });
       }
+
       return { aid: String(aid), bvid, cancelled_jobs: cancelled, files_deleted: files };
     });
   }
+
   exclusions(q?: string, page = 1, size = 30): JsonObject {
     return this.repository.exclusions(q, page, size);
   }
+
+  /** 解除排除与可能的抢救入队共用事务；不在监控收藏夹中时仅解除排除。 */
   restore(aid: bigint): JsonObject {
     return this.repository.transaction(() => {
       const result = this.repository.unexclude(aid);
       if (!result) throw new DomainError('not_found', 'not in sync exclusion list');
+
       const payload: JsonObject = { aid, bvid: result.bvid };
       if (result.fav_time) payload.fav_time = Math.floor(epoch(result.fav_time));
       const job = result.monitored
@@ -187,6 +214,7 @@ export class LibraryService {
       return { aid: String(aid), bvid: result.bvid, rescue_job: job?.id ?? null };
     });
   }
+
   pendingHistory(aids?: readonly bigint[], afterFullFetch = false): JobRequest[] {
     return this.repository.pendingHistory(aids, afterFullFetch).map((row) => ({
       type: 'danmaku_history',
@@ -196,6 +224,7 @@ export class LibraryService {
       payload: { aid: integer(row.aid), bvid: text(row.bvid) },
     }));
   }
+
   pendingComments(mediaId?: bigint, aids?: readonly bigint[]): JobRequest[] {
     return this.repository.pendingComments(mediaId, aids).map((row) => ({
       type: 'comment_full',
@@ -205,10 +234,13 @@ export class LibraryService {
       payload: { aid: integer(row.aid), bvid: text(row.bvid) },
     }));
   }
+
+  /** 接收视频类收藏项；新增或重新收藏走抢救，失效标志只触发复查而不直接确认下线。 */
   trackFavorite(media: FavoriteMedia, fresh: boolean): { excluded: boolean; invalid: boolean; jobs: number } {
     const aid = media.resource_id,
       invalid = [1, 9].includes(media.attr);
     if (this.excluded(aid)) return { excluded: true, invalid: false, jobs: 0 };
+
     const upper = optionalObject(media.raw.upper),
       now = this.clock.now();
     const video = this.repository.ensureVideo(
@@ -218,6 +250,7 @@ export class LibraryService {
       upper.mid ? integer(upper.mid) : null,
       media.raw.duration == null ? null : number(media.raw.duration),
     );
+
     const suspect =
       video.remote_status !== 'normal' ||
       (video.remote_status_candidate !== null && video.remote_status_candidate !== 'normal');
@@ -230,11 +263,13 @@ export class LibraryService {
       if (media.fav_time) payload.fav_time = Math.floor(epoch(media.fav_time));
       if (media.raw.title !== undefined && media.raw.title !== null) payload.media = media.raw;
     } else if (
+      // 已有条目的失效提示一天内不反复触发复查，避免每轮收藏夹同步重复请求。
       invalid &&
       !suspect &&
       (!video.last_checked_at || epoch(now) - epoch(optionalTime(video.last_checked_at)!) >= 86400)
     )
       type = 'meta_refresh';
+
     const created = type
       ? this.queue.enqueue({
           type,

@@ -84,6 +84,7 @@ export async function createApp(
   const settings = options.settings ?? loadSettings(),
     clock = options.clock ?? systemClock;
   const logger = options.logger ?? pino({ enabled: false });
+
   await Promise.all(
     [settings.config_dir, settings.backup_dir, settings.log_dir].map((path) => mkdir(path, { recursive: true })),
   );
@@ -95,6 +96,8 @@ export async function createApp(
     closed = false;
   const cleanup = async () => {
     if (closed) return;
+
+    // 启动失败和 HTTP 关闭可能重复进入；先等后台停止，再关闭网络和数据库。
     closed = true;
     try {
       await runtime?.stop();
@@ -106,8 +109,10 @@ export async function createApp(
       }
     }
   };
+
   try {
     await migrate(db, settings.backup_dir);
+    // 客户端初始化即使用数据库覆盖后的配置，不能只读取环境默认值。
     const values = new SettingsService(new SettingsRepository(db), settings);
     client = new BiliClient({
       dispatcher: options.dispatcher,
@@ -116,6 +121,7 @@ export async function createApp(
       logger,
       clock,
     });
+
     const accounts = new AccountsService(
       new AccountsRepository(db),
       new CredentialCipher(settings.app_secret_key),
@@ -123,13 +129,16 @@ export async function createApp(
       values,
     );
     accounts.start();
+
     const auth = new AuthService(new AuthRepository(db), settings, values, clock);
     await auth.initialize();
+
     const version = text(
       object(parseJson(await readFile(new URL('../../package.json', import.meta.url), 'utf8'))).version,
     );
     const operationsRepository = new OperationsRepository(db);
     const health = new HealthService(operationsRepository, version);
+
     const storage = new Storage(settings.data_dir),
       queue = new JobQueue(new JobRepository(db), clock),
       mutation = new Mutex();
@@ -145,6 +154,7 @@ export async function createApp(
       logger,
     );
     const metadata = new MetadataService(libraryRepository, client, storage, values, clock, mutation);
+
     const folders = new FoldersService(
       new FoldersRepository(db),
       library,
@@ -155,11 +165,13 @@ export async function createApp(
       logger,
     );
     const jobs = new JobsService(queue);
+
     const tools = new MediaTools(),
       downloadRepository = new DownloadRepository(db);
     const fetcher = new RangeFetcher(client, new ByteRateLimiter(values.runtime().bandwidth_limit, clock));
     const downloads = new DownloadService(downloadRepository, client, storage, clock, values, accounts, fetcher, tools);
     const media = new MediaService(downloadRepository, storage, tools, values);
+
     const danmaku = new DanmakuService(
       new DanmakuRepository(db),
       new DanmakuApi(client),
@@ -177,14 +189,17 @@ export async function createApp(
       () => accounts.loggedIn,
       (signal) => accounts.checkLogin(signal),
     );
+
     const search = new SearchService(new SearchRepository(db));
     const compat = new CompatService(new CompatRepository(db), storage, settings, values, library, auth, clock);
+
     const schedules = new ScheduleRepository(db),
       outcomes = new JobOutcomes();
     const disk = new DiskGuard(settings.data_dir, () => values.runtime(), options.diskUsage);
     webhookTransport = new HttpTransport(options.dispatcher);
     const alerter = new Alerter(webhookTransport, () => values.runtime().webhook_url, clock, logger);
     const watchdog = new Watchdog(alerter, accounts, client.breaker, () => client!.stats.snapshot(), outcomes, disk);
+
     const worker = new Worker(
       queue,
       defaultRegistry({
@@ -201,6 +216,7 @@ export async function createApp(
       }),
       { clock, values, gates: new Gates(client.breaker, () => accounts.loggedIn, disk, settings.tz), outcomes, logger },
     );
+
     const operations = new OperationsService(
       operationsRepository,
       queue,
@@ -213,6 +229,7 @@ export async function createApp(
       () => (runtime?.started ? runtime.worker.status() : null),
       () => alerter.snapshot(),
     );
+
     const scheduler = new JobScheduler(
       queue,
       schedules,
@@ -233,6 +250,7 @@ export async function createApp(
           interval: 43200,
           action: async (signal) => accounts.loggedIn && accounts.refreshIfNeeded(false, signal),
         },
+        // 本地维护不依赖 B 站，熔断期间仍需清理文件、备份和采样。
         {
           name: 'export_cleanup',
           interval: 3600,
@@ -258,14 +276,17 @@ export async function createApp(
       () => client!.breaker.pausedFor() > 0,
     );
     runtime = new JobSystem(worker, scheduler, queue, library, values, schedules, logger);
+
     let historyEnabled = values.runtime().history_danmaku_enabled;
     values.onChange = (updated) => {
       client!.limiter.setRate(updated.rate_limit_rps);
       fetcher.limiter.rate = updated.bandwidth_limit;
+      // 只在历史弹幕功能从关闭变为开启时补扫，普通配置更新不重复遍历视频库。
       if (runtime!.started && updated.history_danmaku_enabled && !historyEnabled) runtime!.sweepHistory();
       historyEnabled = updated.history_danmaku_enabled;
       worker.wake();
     };
+
     http = await createHttp(settings, logger, version);
     await http.register(fastifyStatic, { root: storage.root, serve: false });
     http.addHook('onClose', cleanup);
@@ -285,8 +306,11 @@ export async function createApp(
       if (status.status !== 'ok') reply.code(503);
       return status;
     });
+
+    // 路由和插件全部就绪后才能启动后台，测试及离线调用默认不启动循环。
     await http.ready();
     if (options.background) runtime.start();
+
     return {
       http,
       db,

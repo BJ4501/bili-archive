@@ -4,6 +4,7 @@ import { requireAdmin } from '../auth/guards.js';
 import type { AuthService } from '../auth/service.js';
 import type { CommentsService } from './service.js';
 
+/** 只分页读取本地归档评论，不在浏览请求中触发远端抓取。 */
 export function registerCommentRoutes(app: HttpApp, comments: CommentsService, auth: AuthService): void {
   app.get(
     '/api/videos/:bvid/comments',

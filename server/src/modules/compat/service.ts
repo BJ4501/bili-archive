@@ -30,6 +30,7 @@ const LANGUAGES: Record<string, string> = {
   ko: '한국어',
 };
 const missing = (message = 'not archived') => new DomainError('not_found', message);
+
 function checkedBvid(bvid: string): string {
   if (!isBvid(bvid)) throw new DomainError('bad_request', 'invalid bvid');
   return bvid;
@@ -38,6 +39,7 @@ function checkedBvid(bvid: string): string {
 /** 只从本地记录重建 B 站兼容响应；媒体直连签名绑定调用方 Token，不泄露远端 CDN 凭证。 */
 export class CompatService {
   private readonly replies: CompatReplies;
+
   constructor(
     private readonly repository: CompatRepository,
     private readonly storage: Storage,
@@ -49,11 +51,13 @@ export class CompatService {
   ) {
     this.replies = new CompatReplies(repository, storage);
   }
+
   private archived(bvid: string): Archived {
     const result = this.repository.archived(checkedBvid(bvid));
     if (!result) throw missing();
     return result;
   }
+
   private async languages(bvid: string, cid: bigint): Promise<string[]> {
     let files: string[];
     try {
@@ -62,6 +66,7 @@ export class CompatService {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       return [];
     }
+
     const langs = new Set<string>(),
       prefix = `${cid}.`;
     for (const file of files)
@@ -72,6 +77,8 @@ export class CompatService {
         }
     return [...langs].sort();
   }
+
+  /** 返回脚本需要的本地能力清单，已移除分 P 仍列出并显式标记。 */
   async lookup(bvid: string): Promise<JsonObject> {
     const archived = this.archived(bvid),
       { video, latest } = archived;
@@ -100,10 +107,13 @@ export class CompatService {
       ),
     };
   }
+
   view(bvid: string): JsonObject {
     const archived = this.archived(bvid);
     return viewData(archived, this.repository.sources(archived));
   }
+
+  /** 直连必须绑定调用方 Token；管理员会话本身没有可用于撤销签名 URL 的 Token ID。 */
   playurl(
     bvid: string,
     cid: bigint,
@@ -116,6 +126,7 @@ export class CompatService {
       page = archived.page(cid);
     if (!page) throw missing('unknown cid');
     if (mode === 'direct' && tokenId === null) throw new DomainError('bad_request', 'direct mode needs a Bearer token');
+
     const runtime = this.values.runtime();
     const urlFor =
       mode === 'proxy'
@@ -131,12 +142,16 @@ export class CompatService {
     if (!data) throw missing('no local tracks');
     return data;
   }
+
+  /** 超出时长推导的末段返回 null，由传输层转成 B 站约定的 304 结束信号。 */
   segment(oid: bigint, index: number, pid?: bigint): Buffer | null {
     if (index < 1) throw new DomainError('bad_request', 'bad segment_index');
+
     const page = this.repository.pageForOid(oid, pid),
       video = page ? this.repository.videoForOid(integer(page.aid)) : undefined;
     if (!page || !video) throw missing();
     if (index > segmentCount(number(page.duration || video.duration))) return null;
+
     return encodeSegment({
       elems: this.repository.danmaku(integer(page.cid), index, this.settings.compat_dm_seg_limit).map((dm) => ({
         id: String(dm.dmid),
@@ -154,6 +169,7 @@ export class CompatService {
       })),
     });
   }
+
   async mainComments(oid: bigint, mode: 2 | 3, rawPagination?: string): Promise<JsonObject> {
     let offset: bigint;
     try {
@@ -162,10 +178,12 @@ export class CompatService {
       if (!(error instanceof SyntaxError || error instanceof RangeError)) throw error;
       throw new DomainError('bad_request', 'bad pagination_str');
     }
+
     const video = this.repository.videoForOid(oid);
     if (!video) throw missing();
     return this.replies.main(video, mode, offset);
   }
+
   async nestedComments(oid: bigint, root: bigint, pn: number, ps: number): Promise<JsonObject> {
     const video = this.repository.videoForOid(oid);
     if (!video) throw missing();
@@ -173,10 +191,13 @@ export class CompatService {
     if (!data) throw missing('unknown root');
     return data;
   }
+
+  /** 优先返回原始 BCC，仅在缺失时将本地 VTT 转为兼容 BCC，不请求远端字幕。 */
   async subtitle(cid: bigint, lang: string): Promise<Buffer> {
     if (lang !== safeLanguage(lang)) throw new DomainError('bad_request', 'bad subtitle language');
     const entry = this.repository.pageVideo(cid);
     if (!entry) throw missing();
+
     for (const extension of ['bcc.json', 'vtt']) {
       const path = this.storage.subtitlePath(text(entry.video.bvid), cid, lang, extension);
       let file;
@@ -193,6 +214,7 @@ export class CompatService {
     }
     throw missing('subtitle not found');
   }
+
   async enqueue(bvid: string): Promise<JsonObject> {
     const result = await this.library.manual(checkedBvid(bvid), 'download');
     return {
@@ -204,9 +226,12 @@ export class CompatService {
       bvid,
     };
   }
+
+  /** 仅替换元信息头中的服务地址占位符，不改脚本正文，也不注入用户凭证。 */
   async userscript(baseUrl: string): Promise<string> {
     const path = this.settings.userscript_path;
     if (!path) throw missing('userscript not built');
+
     let source: string;
     try {
       if (!(await stat(path)).isFile()) throw missing('userscript not built');
@@ -215,6 +240,7 @@ export class CompatService {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw missing('userscript not built');
       throw error;
     }
+
     const end = source.indexOf('// ==/UserScript==');
     return end < 0
       ? source

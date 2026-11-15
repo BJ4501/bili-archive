@@ -26,10 +26,13 @@ interface HandlerDependencies {
   schedules: ScheduleRepository;
   timezone: string;
 }
+
 function videoRef({ job }: JobContext) {
   const aid = integer(job.payload.aid || job.target);
   return { aid, bvid: text(job.payload.bvid) || av2bv(aid) };
 }
+
+// 抢救快照与后续常规抓取必须使用不同去重键，否则 P0 快照会吞掉首次完整抓取。
 function snapshotRequests(context: JobContext, result: MetadataResult): JobRequest[] {
   return ['danmaku', 'comment'].map((type) => ({
     type,
@@ -40,6 +43,7 @@ function snapshotRequests(context: JobContext, result: MetadataResult): JobReque
     sort_key: context.job.sort_key,
   }));
 }
+
 /** 保留 P0 快照与 P2 首次抓取的独立去重键；回填的预算游标仅由后续任务携带。 */
 export function defaultRegistry(deps: HandlerDependencies): JobRegistry {
   const date = new Intl.DateTimeFormat('en', {
@@ -48,11 +52,14 @@ export function defaultRegistry(deps: HandlerDependencies): JobRegistry {
     month: '2-digit',
     day: '2-digit',
   });
+
   const video =
     (handler: JobSpec['handler']): JobSpec['handler'] =>
     async (context) => {
+      // 执行前发现视频已被排除时直接完成遗留任务，不再发起远端请求。
       if (!deps.library.excluded(videoRef(context).aid)) return handler(context);
     };
+
   const downloadable = async (context: JobContext) => {
     const { aid, bvid } = videoRef(context),
       found = deps.library.video(aid);
@@ -61,6 +68,7 @@ export function defaultRegistry(deps: HandlerDependencies): JobRegistry {
     const result = await deps.metadata.refresh(aid, bvid, { priority: context.job.priority, signal: context.signal });
     return result.downloadable && result.cids.length > 0;
   };
+
   return new JobRegistry([
     {
       type: 'rescue',
@@ -74,12 +82,14 @@ export function defaultRegistry(deps: HandlerDependencies): JobRegistry {
           signal: context.signal,
         });
         if (!result.downloadable) return [];
+
         const followUps = snapshotRequests(context, result);
         if (payload.download !== false)
           followUps.push({
             type: 'download',
             target: context.job.target,
             priority: 1,
+            // 下载只带身份和排序所需字段，不继续携带整份收藏快照。
             payload: Object.fromEntries(
               Object.entries(payload).filter(([key]) => ['aid', 'bvid', 'fav_time'].includes(key)),
             ),
@@ -160,6 +170,8 @@ export function defaultRegistry(deps: HandlerDependencies): JobRegistry {
           signal: context.signal,
         });
         if (context.job.payload.snapshot) return [];
+
+        // 抢救快照不推进正常抓取标记，历史回填要等普通弹幕抓取后再补排。
         deps.schedules.markRefreshed('danmaku', aid, context.clock.now());
         return deps.values.runtime().history_danmaku_enabled ? deps.library.pendingHistory([aid]) : [];
       }),
@@ -171,15 +183,18 @@ export function defaultRegistry(deps: HandlerDependencies): JobRegistry {
         if (!deps.values.runtime().history_danmaku_enabled) return [];
         if (!deps.accounts.loggedIn)
           throw new NotLoggedInError('danmaku_history', -101, 'history danmaku needs a login');
+
         const { aid, bvid } = videoRef(context);
         const day = Object.fromEntries(
           date.formatToParts(new Date(context.job.created_at)).map((part) => [part.type, part.value]),
         );
+        // 截止日固定于首批任务创建日并随续跑传递，避免长回填不断追赶新的日期。
         const until = text(context.job.payload.until) || `${day.year}-${day.month}-${day.day}`;
         const report = await deps.danmaku.backfill(aid, until, {
           priority: context.job.priority,
           signal: context.signal,
         });
+
         return report.finished
           ? []
           : [
@@ -204,6 +219,7 @@ export function defaultRegistry(deps: HandlerDependencies): JobRegistry {
           signal: context.signal,
         });
         if (!report || context.job.payload.snapshot) return [];
+
         deps.schedules.markRefreshed('comment', aid, context.clock.now());
         return deps.library.pendingComments(undefined, [aid]);
       }),
@@ -217,6 +233,7 @@ export function defaultRegistry(deps: HandlerDependencies): JobRegistry {
             priority: context.job.priority,
             signal: context.signal,
           });
+        // 分批完成正常结算，下一批携带游标创建新任务，不借用失败重试来续跑。
         return report?.next
           ? [
               {

@@ -4,6 +4,8 @@ import { API, type BiliClient } from './client.js';
 
 export const unixTime = (value: unknown): string | null =>
   value ? utc(new Date(Math.trunc(number(value)) * 1000)) : null;
+
+/** 远端收藏夹元信息，attr 保留完整位标记，公开性由最低位判断。 */
 export interface FolderInfo {
   media_id: bigint;
   title: string;
@@ -12,6 +14,8 @@ export interface FolderInfo {
   media_count: number;
   mtime: string | null;
 }
+
+/** 收藏资源不一定是视频，保留类型与原始摘要用于计数、校准和失效抢救。 */
 export interface FavoriteMedia {
   resource_id: bigint;
   resource_type: number;
@@ -20,9 +24,14 @@ export interface FavoriteMedia {
   attr: number;
   raw: JsonObject;
 }
+
+/** 不同资源类型可能复用数字 ID，成员关系必须按类型与 ID 的组合去重。 */
 export const favoriteKey = (media: Pick<FavoriteMedia, 'resource_type' | 'resource_id'>): string =>
   `${media.resource_type}:${media.resource_id}`;
+
+/** attr 最低位为私密标志，其他标志位不影响公开性判断。 */
 export const publicFolder = (info: FolderInfo): boolean => (info.attr & 1) === 0;
+
 function folder(data: JsonObject): FolderInfo {
   return {
     media_id: integer(data.id),
@@ -33,6 +42,7 @@ function folder(data: JsonObject): FolderInfo {
     mtime: unixTime(data.mtime),
   };
 }
+
 function media(value: unknown): FavoriteMedia {
   const data = object(value);
   return {
@@ -48,6 +58,7 @@ function media(value: unknown): FavoriteMedia {
 /** 收藏夹接口保留资源类型与失效标记，非视频条目仍参与同步计数。 */
 export class FavoritesApi {
   constructor(private readonly client: BiliClient) {}
+
   async created(mid: bigint, signal?: AbortSignal): Promise<FolderInfo[]> {
     const data = optionalObject(
       await this.client.get(`${API}/x/v3/fav/folder/created/list-all`, {
@@ -58,11 +69,14 @@ export class FavoritesApi {
     );
     return array(data.list).map((value) => folder(object(value)));
   }
+
   async info(id: bigint, signal?: AbortSignal): Promise<FolderInfo> {
     return folder(
       object(await this.client.get(`${API}/x/v3/fav/folder/info`, { params: { media_id: id }, priority: 0, signal })),
     );
   }
+
+  /** 按远端 mtime 顺序每页取 20 项，不在此剔除失效项或非视频资源。 */
   async page(id: bigint, page: number, signal?: AbortSignal): Promise<{ medias: FavoriteMedia[]; has_more: boolean }> {
     const data = optionalObject(
       await this.client.get(`${API}/x/v3/fav/resource/list`, {
@@ -73,6 +87,8 @@ export class FavoritesApi {
     );
     return { medias: array(data.medias).map(media), has_more: Boolean(data.has_more) };
   }
+
+  /** 完整 ID 列表用于校准成员关系，不替代包含标题和收藏时间的媒体详情页。 */
   async ids(id: bigint, signal?: AbortSignal): Promise<FavoriteMedia[]> {
     return array(
       await this.client.get(`${API}/x/v3/fav/resource/ids`, {

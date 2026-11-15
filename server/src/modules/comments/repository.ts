@@ -7,18 +7,24 @@ export type CommentSort = 'hot' | 'time';
 export const commentOrder = (sort: CommentSort, alias = 'c'): string =>
   `${alias}.${sort === 'hot' ? '"like"' : 'ctime'} DESC,${alias}.rpid DESC`;
 export const COMMENT_COLUMNS = 'c.*,u.uname AS user_uname,u.face_url AS user_face_url';
+
 /** raw、互动数与标志可更新，首次内容和 first_seen_at 不被后续快照覆盖。 */
 export class CommentsRepository {
   constructor(private readonly db: Database) {}
+
   video(aid: bigint): SqlRow | undefined {
     return this.db.get('SELECT * FROM video WHERE aid=?', [aid]);
   }
+
   videoByBvid(bvid: string): SqlRow | undefined {
     return this.db.get('SELECT * FROM video WHERE bvid=?', [bvid]);
   }
+
+  /** 评论、用户资料和抓取状态一起提交；行结构及 patch 列名只能由内部构造。 */
   store(items: PreparedComment[], now: string, aid?: bigint, patch: SqlRow = {}): { seen: number; new: number } {
     return this.db.write(() => {
       let added = 0;
+      // 每批限制行数，控制多行 INSERT 的绑定参数规模，但仍共用同一事务。
       for (let start = 0; start < items.length; start += 500) {
         const rows = items.slice(start, start + 500).map((item) => item.row),
           ids = rows.map((row) => integer(row.rpid));
@@ -33,6 +39,7 @@ export class CommentsRepository {
           rows.flatMap((row) => columns.map((key) => row[key] ?? null)),
         );
       }
+
       const users = new Map(
         items
           .filter((item) => /^\d+$/.test(text(item.member.mid || '')))
@@ -47,6 +54,7 @@ export class CommentsRepository {
         WHERE (excluded.uname<>'' AND uname IS NOT excluded.uname) OR (excluded.face_url IS NOT NULL AND face_url IS NOT excluded.face_url)`,
           [mid, text(member.uname), text(member.avatar) || null, dbTime(now)],
         );
+
       const keys = Object.keys(patch);
       if (aid !== undefined && keys.length)
         this.db.run(`UPDATE video SET ${keys.map((key) => `"${key}"=?`).join(',')} WHERE aid=?`, [
@@ -56,6 +64,8 @@ export class CommentsRepository {
       return { seen: items.length, new: added };
     });
   }
+
+  /** 子楼补抓只选回复量最高的 50 个主楼，返回列表由续跑游标冻结。 */
   nestedRoots(aid: bigint): bigint[] {
     return this.db
       .all(
@@ -64,6 +74,8 @@ export class CommentsRepository {
       )
       .map((row) => integer(row.rpid));
   }
+
+  /** 热门排序将置顶排在前面，多读一条判断是否还有下一页；stored 只统计本地主楼。 */
   topLevel(aid: bigint, sort: CommentSort, offset: bigint, limit: number): { rows: SqlRow[]; stored: bigint } {
     const where = 'c.type=1 AND c.oid=? AND c.root=0';
     return {

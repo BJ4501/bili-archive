@@ -17,11 +17,13 @@ import { bccToVtt } from '../src/modules/download/subtitles.js';
 import { object, parseJson, stringifyJson, type JsonObject } from '../src/shared/json.js';
 import { addSeconds, apiTime, dbTime, epoch, utc } from '../src/shared/time.js';
 
+// 固定值仅供隔离回归环境复现登录与 Token 权限，不作为生产默认凭证。
 export const DEMO_SECRET = 'e2e-demo-secret-key-0123456789abcdef';
 export const DEMO_PASSWORD = 'demo-admin-pass';
 export const DEMO_TOKEN = 'ba_demo-script-token';
 const REVOKED_TOKEN = 'ba_demo-revoked-token',
   READ_ONLY_TOKEN = 'ba_demo-read-only-token';
+// 同一注入样本进入标题、字幕、弹幕和评论，验证各展示入口都按文本处理。
 export const XSS = '<img src=x onerror=window.__xss=1>';
 const FRAG = '+frag_keyframe+empty_moov+default_base_moof+global_sidx',
   LONG_SECONDS = 760;
@@ -42,6 +44,7 @@ const ffmpeg = async (...args: string[]) => {
   await exec('ffmpeg', ['-v', 'error', '-y', ...args], { maxBuffer: 8 * 1024 * 1024 });
 };
 
+/** 用合成音画生成真实 AVC、HEVC 和音频轨道，不依赖远端媒体可用性。 */
 async function sources(root: string) {
   async function encode(
     name: string,
@@ -56,6 +59,7 @@ async function sources(root: string) {
     const original = join(root, `${name}.mp4`),
       video = join(root, `${name}.m4s`),
       audio = join(root, `${name}-audio.m4s`);
+
     await ffmpeg(
       '-f',
       'lavfi',
@@ -75,6 +79,7 @@ async function sources(root: string) {
       '-shortest',
       original,
     );
+
     for (const [kind, output] of [
       ['video', video],
       ['audio', audio],
@@ -94,11 +99,13 @@ async function sources(root: string) {
         ...(kind === 'audio' ? ['-frag_duration', '2000000'] : []),
         output,
       );
+
     return {
       video: { path: video, codecs, width, height },
       audio: { path: audio, codecs: 'mp4a.40.2', width: null, height: null },
     };
   }
+
   const avc = await encode('avc', 320, 240, 4, 25, ['-c:v', 'libx264', '-g', '25'], 'avc1.64000D', '64k');
   const alt = await encode('alt', 352, 288, 4, 25, ['-c:v', 'libx264', '-g', '10'], 'avc1.64000D', '64k');
   const hevc = await encode(
@@ -110,6 +117,7 @@ async function sources(root: string) {
     ['-c:v', 'libx265', '-tag:v', 'hvc1', '-x265-params', 'keyint=25:log-level=error'],
     'hvc1.1.6.L60.90',
   );
+  // 长样本跨过两个六分钟分段边界，避免窗口预取测试只落在首段。
   const long = await encode(
     'long',
     160,
@@ -131,6 +139,8 @@ async function sources(root: string) {
     cover,
   };
 }
+
+/** 返回回归用的稳定 ID 和测试凭证；CLI 只输出种子文件位置及视频 ID，不输出完整对象。 */
 export function demoInfo(password: string) {
   return {
     password,
@@ -153,11 +163,13 @@ export function demoInfo(password: string) {
     search_dm_seconds: 42,
   };
 }
+
 /** 只写隔离的空目录；固定凭证仅供测试，seed.json 限制为当前用户读写，命令输出不打印凭证。 */
 export async function seedDemo(config: string, data: string, password = DEMO_PASSWORD) {
   const path = join(config, 'app.db');
   if (await exists(path)) throw new Error(`${path} already exists; seed only into an empty config dir`);
   if ((await exists(data)) && (await readdir(data)).length) throw new Error('seed only into an empty data directory');
+
   await mkdir(config, { recursive: true });
   await mkdir(data, { recursive: true });
   const db = new Database(path),
@@ -173,9 +185,11 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
       fields.map((key) => row[key]!),
     );
   };
+
   try {
     await migrate(db, join(config, 'backups'));
     const media = await sources(work);
+
     for (const [mid, uname, face] of [
       [9001, '演示UP主', 'u1'],
       [9002, `坏UP${XSS}`, 'u2'],
@@ -186,6 +200,8 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
       [1002, '学习资料', 2],
     ] as const)
       insert('favorite_folder', { media_id: id, title, monitored: 0, full_comment_mode: 0, media_count: count });
+
+    // 同一分 P 保留新旧 cid，并组合多编码、无音频和未下载状态，供播放与版本选择回归。
     const pages: Page[][] = [
       [
         {
@@ -246,6 +262,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
       [[1002, 6, null]],
       [[1001, 8, null]],
     ];
+
     for (let index = 0; index < 5; index++) {
       const aid = 170001 + index,
         bvid = av2bv(BigInt(aid)),
@@ -264,6 +281,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
         first_seen_at: at(7 * 86400),
         last_checked_at: at(3600),
       });
+
       for (const [revisionIndex, [title, desc, age]] of revisions[index]!.entries()) {
         let raw: JsonObject = { source: 'view', bvid };
         if (index === 0 && revisionIndex === revisions[0]!.length - 1) {
@@ -307,6 +325,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
           captured_at: at(age),
         });
       }
+
       for (const page of pages[index]!) {
         insert('page', {
           cid: page.cid,
@@ -317,6 +336,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
           first_seen_at: at((page.removed ? 7 : 2) * 86400),
           removed_at: page.removed ? at(2 * 86400) : null,
         });
+
         const tracks: [string, number, number, Source][] = page.video.map(([qn, codecid, source]) => [
           'video',
           qn,
@@ -324,6 +344,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
           source,
         ]);
         if (page.audio) tracks.push(['audio', 30280, 0, page.audio]);
+
         for (const [kind, qn, codecid, source] of tracks) {
           const target = storage.trackPath(bvid, page.no, String(page.cid), kind, qn, codecid);
           await mkdir(dirname(target), { recursive: true });
@@ -349,6 +370,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
           });
         }
       }
+
       for (const [id, hours, removed] of folders[index]!)
         insert('favorite_item', {
           media_id: id,
@@ -357,6 +379,8 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
           fav_time: at(hours * 3600),
           unfavorited_at: removed ? at(removed * 3600) : null,
         });
+
+      // 特意保留点赞缺测点，验证图表断线而不是把缺失值画成零。
       for (const day of index === 0 ? Array.from({ length: 12 }, (_, i) => 11 - i) : [3, 0])
         insert('stat_snapshot', {
           aid,
@@ -369,6 +393,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
           reply: 30,
         });
     }
+
     const info = demoInfo(password),
       subtitle = {
         body: [
@@ -381,6 +406,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
       storage.subtitlePath(info.videos.main, info.cids.main_p1, 'zh-CN', 'vtt'),
       bccToVtt(subtitle),
     );
+
     const dm = (
       cid: number,
       dmid: number,
@@ -407,6 +433,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
         first_seen_at: dbTime(now),
         last_seen_at: dbTime(now),
       });
+
     const short: [number, number, number, number, string][] = [
       [500, 1, 0xffffff, 25, '滚动弹幕'],
       [900, 5, 0xff0000, 25, '顶部红色弹幕'],
@@ -421,6 +448,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
     dm(270002, 40000, 42000, 1, 0xffffff, 25, '彩虹桥打卡 到此一游');
     dm(270002, 40001, 100500, 1, 0xffffff, 25, '🌈彩虹桥再见');
     dm(270021, 30000, 1000, 1, 0xffffff, 25, XSS);
+
     const members: Record<number, JsonObject> = {
       9001: { mid: '9001', uname: '演示UP主', avatar: 'https://i0.hdslb.com/u1.jpg' },
       9101: { mid: '9101', uname: '路人甲', avatar: 'https://i0.hdslb.com/u3.jpg' },
@@ -458,6 +486,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
         {},
       ]),
     ];
+
     for (const [rpid, mid, message, like, rcount, flags, extra] of specs)
       comments.push([
         {
@@ -473,6 +502,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
         },
         flags,
       ]);
+
     for (const [rpid, mid, message] of [
       [201, 9001, '楼中楼：UP 的回复'],
       [202, 9102, `楼中楼注入${XSS}`],
@@ -493,6 +523,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
         },
         0,
       ]);
+
     for (const [rpid, mid, message] of [
       [900, 9101, '彩虹桥下的第一条评论'],
       [901, 9102, `彩虹评论${XSS}`],
@@ -516,6 +547,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
       comment_full_capped: 1,
       comment_fetched_at: at(10800),
     });
+
     const reply = object((await fixture('reply')).data);
     reply.cursor = { ...object(reply.cursor), all_count: specs.length + 10, is_end: false };
     Object.assign(reply, { replies: [], top_replies: [], upper: { mid: 9001 } });
@@ -534,6 +566,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
         }),
       ),
     );
+
     const jobs: [string, number, string, number, number, string | null][] = [
       ['download', 170004, 'queued', 1, 0, null],
       ['download', 170001, 'succeeded', 1, 1, null],
@@ -542,6 +575,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
       ['danmaku_history', 170001, 'queued', 4, 0, null],
       ['comment_full', 170001, 'queued', 4, 0, null],
     ];
+
     for (const [type, aid, status, priority, attempts, error] of jobs)
       insert('job', {
         type,
@@ -556,6 +590,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
         created_at: at(7200),
         next_run_at: at(-600),
       });
+
     for (const [name, token, scopes, days, revoked] of [
       ['油猴脚本', DEMO_TOKEN, ['us:read', 'us:enqueue'], 3, false],
       ['旧手机', REVOKED_TOKEN, ['us:read'], 10, true],
@@ -568,6 +603,8 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
         created_at: at(days * 86400),
         revoked_at: revoked ? at(86400) : null,
       });
+
+    // 七天半小时采样中故意缺少一段接口指标，覆盖历史曲线的缺项处理。
     for (let n = 7 * 48; n >= 0; n--)
       insert('ops_metric_snapshot', {
         captured_at: at(1800 * n),
@@ -590,11 +627,13 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
               : { 'api.bilibili.com/x/web-interface/view': 0.98 - 0.04 * (Math.floor(n / 24) % 3) },
         }),
       });
+
     insert('setting', {
       key: 'admin.password_hash',
       value_json: stringifyJson(await hashPassword(password)),
       updated_at: dbTime(now),
     });
+
     await mkdir(join(config, 'logs'), { recursive: true });
     const logs = [
       ['INFO', 'bili_archive.runtime.worker', 'job 2 download succeeded'],
@@ -609,6 +648,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
         )
         .join('\n') + '\n',
     );
+
     await writeFile(join(config, 'seed.json'), stringifyJson(info, 1), { mode: 0o600 });
     return info;
   } finally {
@@ -617,6 +657,7 @@ export async function seedDemo(config: string, data: string, password = DEMO_PAS
   }
 }
 
+// 作为模块导入时只提供测试辅助，不自动生成媒体或写入数据库。
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = parseArgs({ allowPositionals: true, options: { password: { type: 'string' } } });
   if (args.positionals.length !== 2) throw new Error('Usage: seed-demo <config_dir> <data_dir> [--password value]');

@@ -6,9 +6,11 @@ import type { AuthService } from '../auth/service.js';
 import type { JobsService } from './jobs-service.js';
 import type { OperationsService } from './service.js';
 
+/** 管理员查看和操作后台任务，HTTP 仅校验请求并调用队列服务。 */
 export function registerJobRoutes(app: HttpApp, jobs: JobsService, auth: AuthService): void {
   const admin = requireAdmin(auth),
     params = Type.Object({ job_id: int64() });
+
   app.get(
     '/api/jobs',
     {
@@ -33,6 +35,7 @@ export function registerJobRoutes(app: HttpApp, jobs: JobsService, auth: AuthSer
   );
 }
 
+/** 管理统计和日志需管理员会话，Prometheus 抓取入口保持独立且不要求会话。 */
 export function registerOperationsRoutes(app: HttpApp, operations: OperationsService, auth: AuthService): void {
   const admin = requireAdmin(auth),
     optional = Type.Optional(Type.String());
@@ -51,6 +54,7 @@ export function registerOperationsRoutes(app: HttpApp, operations: OperationsSer
     },
     (request) => operations.series(request.query.metrics, request.query.from, request.query.to),
   );
+
   app.get(
     '/api/logs',
     {
@@ -65,6 +69,7 @@ export function registerOperationsRoutes(app: HttpApp, operations: OperationsSer
     },
     (request) => operations.logs(request.query.level, request.query.since, request.query.limit),
   );
+
   app.get('/metrics', (_request, reply) =>
     reply.type('text/plain; version=0.0.4; charset=utf-8').send(operations.metrics()),
   );

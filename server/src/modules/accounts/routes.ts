@@ -6,12 +6,14 @@ import { requireAdmin } from '../auth/guards.js';
 import type { AuthService } from '../auth/service.js';
 import type { AccountsService } from './service.js';
 
+/** B 站账号管理只向管理员开放；扫码成功响应不向浏览器返回远端凭证。 */
 export function registerAccountRoutes(app: HttpApp, accounts: AccountsService, auth: AuthService): void {
   const onRequest = requireAdmin(auth);
   app.post('/api/bili/qrcode', { onRequest }, async () => {
     const ticket = await accounts.startQr();
     return { ...ticket, svg: await qrcode.toString(ticket.url, { type: 'svg' }) };
   });
+
   app.get(
     '/api/bili/qrcode/:key(^.+)/status',
     {
@@ -23,6 +25,7 @@ export function registerAccountRoutes(app: HttpApp, accounts: AccountsService, a
       return { state: result.state, message: result.message };
     },
   );
+
   app.post(
     '/api/bili/cookie',
     {
@@ -42,6 +45,7 @@ export function registerAccountRoutes(app: HttpApp, accounts: AccountsService, a
       status: accounts.status(),
     }),
   );
+
   app.put(
     '/api/bili/mode',
     {
@@ -64,5 +68,6 @@ export function registerAccountRoutes(app: HttpApp, accounts: AccountsService, a
       return accounts.status();
     },
   );
+
   app.get('/api/bili/status', { onRequest }, () => accounts.status());
 }

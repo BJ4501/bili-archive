@@ -5,6 +5,7 @@ import ts from 'typescript';
 import { expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('../../src/', import.meta.url));
+// 用禁止反向依赖的清单约束分层，避免底层工具反过来依赖业务或应用装配。
 const forbidden: Record<string, string[]> = {
   shared: ['app', 'config', 'modules', 'jobs', 'runtime', 'integrations', 'infrastructure'],
   config: ['app', 'modules', 'jobs', 'runtime', 'integrations', 'infrastructure'],
@@ -18,10 +19,12 @@ it('enforces layer direction and keeps HTTP, SQL and orchestration separated', a
   const violations: string[] = [];
   for (const name of await readdir(root, { recursive: true })) {
     if (!name.endsWith('.ts')) continue;
+
     const path = resolve(root, name);
     const parts = name.split(sep);
     const syntax = ts.createSourceFile(name, await readFile(path, 'utf8'), ts.ScriptTarget.Latest, true);
     const imports: string[] = [];
+    // 重导出和字符串形式的动态 import 也形成依赖，不能只扫描静态 import 语句。
     const visit = (node: ts.Node) => {
       if (
         (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -41,6 +44,7 @@ it('enforces layer direction and keeps HTTP, SQL and orchestration separated', a
       ts.forEachChild(node, visit);
     };
     visit(syntax);
+
     for (const imported of imports) {
       const target = imported.startsWith('.') ? relative(root, resolve(dirname(path), imported)).split(sep) : [];
       const reason = (message: string) => violations.push(`${name} -> ${imported}: ${message}`);
@@ -72,5 +76,6 @@ it('enforces layer direction and keeps HTTP, SQL and orchestration separated', a
       }
     }
   }
+
   expect(violations).toEqual([]);
 });

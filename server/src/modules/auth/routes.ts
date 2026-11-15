@@ -5,6 +5,7 @@ import { requireAdmin } from './guards.js';
 import type { AuthService } from './service.js';
 import { SESSION_COOKIE, SESSION_TTL } from './signatures.js';
 
+/** 登录颁发管理员 Cookie，Token 管理另受管理员会话保护。 */
 export function registerAuthRoutes(app: HttpApp, auth: AuthService): void {
   app.post(
     '/api/auth/login',
@@ -23,12 +24,16 @@ export function registerAuthRoutes(app: HttpApp, auth: AuthService): void {
       return { ok: true };
     },
   );
+
+  // 会话无服务端记录，登出只清除浏览器 Cookie，不撤销其他已签发会话。
   app.post('/api/auth/logout', async (_request, reply) => {
     reply.clearCookie(SESSION_COOKIE, { path: '/', sameSite: 'lax' });
     return { ok: true };
   });
+
   const onRequest = requireAdmin(auth);
   app.get('/api/tokens', { onRequest }, () => ({ items: auth.listTokens() }));
+
   app.post(
     '/api/tokens',
     {
@@ -48,6 +53,7 @@ export function registerAuthRoutes(app: HttpApp, auth: AuthService): void {
       return auth.createToken(request.body.name, request.body.scopes ?? ['us:read']);
     },
   );
+
   // Fastify 的裸参数会匹配空串，非空约束保留旧入口的尾斜杠重定向。
   app.delete(
     '/api/tokens/:token_id(^.+)',

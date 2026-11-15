@@ -11,18 +11,21 @@ import type { DownloadRepository } from './repository.js';
 import { CODEC_IDS } from './selection.js';
 import { safeLanguage } from './subtitles.js';
 
+/** 供 HTTP 层发送的已校验文件，相对路径始终以归档根目录解析。 */
 export interface MediaFile {
   path: string;
   type: string;
   filename?: string;
   cacheControl?: string;
 }
+
 const escape = (value: unknown): string =>
   String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const attrs = (values: Record<string, unknown>) =>
   Object.entries(values)
     .map(([key, value]) => `${key}="${escape(value)}"`)
     .join(' ');
+
 /** 每种视频 codec 独立 AdaptationSet，避免 dash.js 跨编码无缝切换失败。 */
 export function buildMpd(tracks: SqlRow[], duration: number, url: (track: SqlRow) => string): string {
   const groups = new Map<string, SqlRow[]>(),
@@ -35,9 +38,11 @@ export function buildMpd(tracks: SqlRow[], duration: number, url: (track: SqlRow
     group.push(track);
     groups.set(key, group);
   }
+
   const audio = tracks.filter((track) => track.kind === 'audio');
   const sets: ['video' | 'audio', SqlRow[]][] = [...groups.values()].map((group) => ['video', group]);
   if (audio.length) sets.push(['audio', audio]);
+
   for (const [index, [kind, group]] of sets.entries()) {
     const representations = group
       .sort(
@@ -65,6 +70,7 @@ export function buildMpd(tracks: SqlRow[], duration: number, url: (track: SqlRow
       `<AdaptationSet ${attrs({ id: index, contentType: kind, mimeType: `${kind}/mp4`, segmentAlignment: 'true', startWithSAP: '1' })}>${representations}</AdaptationSet>`,
     );
   }
+
   return `<?xml version="1.0" encoding="UTF-8"?>\n<MPD ${attrs({
     xmlns: 'urn:mpeg:dash:schema:mpd:2011',
     profiles: 'urn:mpeg:dash:profile:isoff-on-demand:2011',
@@ -73,6 +79,7 @@ export function buildMpd(tracks: SqlRow[], duration: number, url: (track: SqlRow
     minBufferTime: 'PT1.5S',
   })}><Period id="0" start="PT0S">${adaptations.join('')}</Period></MPD>`;
 }
+
 async function fileStat(path: string) {
   try {
     const result = await stat(path);
@@ -91,18 +98,24 @@ export class MediaService {
     private readonly tools: MediaTools,
     private readonly settings: SettingsService,
   ) {}
+
   private page(cid: bigint) {
     const result = this.repository.page(cid);
     if (!result?.video) throw new DomainError('not_found', 'unknown page');
     return { page: result.page, video: result.video };
   }
+
+  /** 数据库路径也须校验根目录边界，文件已丢失时按 404 处理，不直接信任索引。 */
   async track(id: bigint): Promise<MediaFile> {
     const track = this.repository.track(id);
     if (!track) throw new DomainError('not_found', 'unknown track');
+
     const path = this.storage.resolve(text(track.path));
     if (!(await fileStat(path))) throw new DomainError('not_found', 'track file missing');
     return { path: this.storage.relative(path), type: track.kind === 'video' ? 'video/mp4' : 'audio/mp4' };
   }
+
+  /** qn 只筛选视频轨，音频仍完整保留；没有视频轨时拒绝生成空播放清单。 */
   manifest(cid: bigint, quality?: number): string {
     const { page, video } = this.page(cid);
     const tracks = this.repository
@@ -111,6 +124,7 @@ export class MediaService {
     if (!tracks.some((track) => track.kind === 'video')) throw new DomainError('not_found', 'no video track');
     return buildMpd(tracks, number(page.duration || video.duration), (track) => `/media/track/${track.id}`);
   }
+
   async subtitles(cid: bigint): Promise<JsonObject[]> {
     const { video } = this.page(cid),
       prefix = `${cid}.`,
@@ -122,6 +136,7 @@ export class MediaService {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       names = [];
     }
+
     return names
       .filter((name) => name.startsWith(prefix) && name.endsWith('.vtt'))
       .map((name) => name.slice(prefix.length, -4))
@@ -129,20 +144,26 @@ export class MediaService {
       .sort()
       .map((language) => ({ lang: language, url: `/api/pages/${cid}/subtitles/${language}.vtt` }));
   }
+
   async subtitle(cid: bigint, language: string): Promise<MediaFile> {
     if (language !== safeLanguage(language)) throw new DomainError('invalid', 'bad subtitle language');
+
     const { video } = this.page(cid),
       path = this.storage.subtitlePath(text(video.bvid), cid, language, 'vtt');
     if (!(await fileStat(path))) throw new DomainError('not_found', 'subtitle not found');
     return { path: this.storage.relative(path), type: 'text/vtt; charset=utf-8' };
   }
+
+  /** 固定尺寸白名单限制缓存规模，源图修改后按 mtime 重建缩略图。 */
   async cover(bvid: string, width?: number): Promise<MediaFile> {
     if (width !== undefined && ![160, 320, 640].includes(width))
       throw new DomainError('invalid', 'w must be one of (160, 320, 640)');
+
     const relative = this.repository.latestCover(bvid),
       source = relative ? this.storage.resolve(relative) : null;
     const sourceStat = source ? await fileStat(source) : null;
     if (!source || !sourceStat) throw new DomainError('not_found', 'cover not found');
+
     let path = source;
     if (width !== undefined) {
       path = this.storage.coverCachePath(bvid, width);
@@ -160,6 +181,8 @@ export class MediaService {
     }
     return { path: this.storage.relative(path), type: 'image/jpeg', cacheControl: 'private, max-age=86400' };
   }
+
+  /** 未指定 qn 时优先主轨道；只混入 AAC 音频，缓存按实际音视频轨道 ID 区分。 */
   async export(cid: bigint, quality?: number): Promise<MediaFile> {
     const { page, video } = this.page(cid),
       tracks = this.repository.tracks(cid);
@@ -170,6 +193,7 @@ export class MediaService {
       const index = order.indexOf(number(track.codecid));
       return index < 0 ? order.length : index;
     };
+
     const chosen = tracks
       .filter((track) => track.kind === 'video' && (quality === undefined || number(track.bili_id) === quality))
       .sort(
@@ -179,12 +203,14 @@ export class MediaService {
           codecRank(a) - codecRank(b),
       )[0];
     if (!chosen) throw new DomainError('not_found', 'no video track');
+
     const audio = tracks
       .filter((track) => track.kind === 'audio' && text(track.codecs, 'mp4a').startsWith('mp4a'))
       .sort(
         (a, b) =>
           Number(Boolean(b.is_primary)) - Number(Boolean(a.is_primary)) || number(b.bandwidth) - number(a.bandwidth),
       )[0];
+
     const path = join(this.storage.exportDir, `${cid}_${chosen.id}_${audio?.id ?? 0}.mp4`);
     if (!(await exists(path))) {
       await mkdir(dirname(path), { recursive: true });
@@ -200,12 +226,15 @@ export class MediaService {
         await rm(temporary, { force: true });
       }
     }
+
     return {
       path: this.storage.relative(path),
       type: 'video/mp4',
       filename: `${video.bvid}_p${page.page_no}_${chosen.bili_id}.mp4`,
     };
   }
+
+  /** 按文件修改时间淘汰超过一天的导出缓存，不以最近读取时间续期。 */
   async cleanupExports(now: number): Promise<number> {
     let names: string[];
     try {
@@ -214,6 +243,7 @@ export class MediaService {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       return 0;
     }
+
     let removed = 0;
     for (const name of names) {
       const path = join(this.storage.exportDir, name),
@@ -223,6 +253,7 @@ export class MediaService {
         removed++;
       }
     }
+
     return removed;
   }
 }

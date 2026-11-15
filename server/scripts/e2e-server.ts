@@ -14,6 +14,7 @@ export async function buildE2EApp(
   origins: string[] = [],
   userscript?: string,
 ) {
+  // 不继承开发环境的数据目录和 Webhook，环境变量仅用于显式选择测试密码与密钥。
   const settings = loadSettings(
     {},
     {
@@ -27,8 +28,10 @@ export async function buildE2EApp(
       webhook_url: '',
     },
   );
+
   const dispatcher = new MockAgent();
   dispatcher.disableNetConnect();
+
   try {
     return await createApp({ settings, dispatcher, background: false });
   } catch (error) {
@@ -49,6 +52,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     },
   });
   if (!values.config || !values.data) throw new Error('Usage: e2e-server --config <dir> --data <dir> [--port port]');
+
   const app = await buildE2EApp(
     values.config,
     values.data,
@@ -56,6 +60,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     values['cors-origin'],
     values.userscript,
   );
+
   const close = () => {
     void app.close().catch(() => {
       process.exitCode = 1;
@@ -63,6 +68,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   };
   process.once('SIGINT', close);
   process.once('SIGTERM', close);
+
   try {
     await app.http.listen({ host: '127.0.0.1', port: Number(values.port) });
   } catch (error) {

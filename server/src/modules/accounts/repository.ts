@@ -4,6 +4,8 @@ import { dbTime } from '../../shared/time.js';
 
 export type AccountMode = 'main' | 'alt';
 export type AccountStatus = 'logged_out' | 'active' | 'expired';
+
+/** 持久化账号状态；敏感字段仅保存密文，登录身份和同步目标可以不同。 */
 export type Account = {
   id: bigint;
   mode: AccountMode;
@@ -15,6 +17,7 @@ export type Account = {
   fingerprint_enc: Buffer | null;
   ua: string;
 };
+
 function account(row: SqlRow): Account {
   const blob = (key: string) => (Buffer.isBuffer(row[key]) ? (row[key] as Buffer) : null);
   return {
@@ -30,8 +33,10 @@ function account(row: SqlRow): Account {
   };
 }
 
+/** 按工作模式保留账号记录，当前账号切换和目标身份更新均在短事务内完成。 */
 export class AccountsRepository {
   constructor(private readonly db: Database) {}
+
   private create(mode: AccountMode, ua: string, current: boolean): Account {
     const result = this.db.run('INSERT INTO account (mode,ua,status,is_current,updated_at) VALUES (?,?,?,?,?)', [
       mode,
@@ -42,16 +47,20 @@ export class AccountsRepository {
     ]);
     return this.get(BigInt(result.lastInsertRowid))!;
   }
+
   get(id: bigint): Account | null {
     const row = this.db.get('SELECT * FROM account WHERE id=?', [id]);
     return row ? account(row) : null;
   }
+
   initialize(ua: string): Account {
     return this.db.write(() => {
       const row = this.db.get('SELECT * FROM account WHERE is_current=1');
       return row ? account(row) : this.create('main', ua, true);
     });
   }
+
+  /** 主号跟随自身 mid，小号可指定目标；切换模式不删除另一模式的凭证。 */
   switchMode(mode: AccountMode, target: bigint | null, ua: string): Account {
     return this.db.write(() => {
       this.db.run('UPDATE account SET is_current=0,updated_at=?', [dbTime()]);
@@ -62,13 +71,16 @@ export class AccountsRepository {
       return this.get(selected.id)!;
     });
   }
+
   saveFingerprint(id: bigint, blob: Buffer): void {
     this.db.run('UPDATE account SET fingerprint_enc=?,updated_at=? WHERE id=?', [blob, dbTime(), id]);
   }
+
   saveCredential(id: bigint, cookie: Buffer, token: Buffer | null, mid: bigint | null): void {
     this.db.write(() => {
       const row = this.get(id);
       if (!row) throw new Error(`account ${id} vanished`);
+
       const nextMid = mid ?? row.mid;
       this.db.run(
         'UPDATE account SET cookie_enc=?,refresh_token_enc=?,status=?,mid=?,target_mid=?,updated_at=? WHERE id=?',
@@ -84,9 +96,11 @@ export class AccountsRepository {
       );
     });
   }
+
   setStatus(id: bigint, status: AccountStatus): void {
     this.db.run('UPDATE account SET status=?,updated_at=? WHERE id=?', [status, dbTime(), id]);
   }
+
   setIdentity(id: bigint, mid: bigint | null): void {
     this.db.write(() => {
       const row = this.get(id);

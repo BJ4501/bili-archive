@@ -13,6 +13,8 @@ import type { OperationsRepository } from './repository.js';
 
 const SCALARS = new Set(['videos', 'danmaku', 'comments', 'media_bytes', 'disk_free_bytes']);
 const GROUPS = new Set(['queue_by_priority', 'endpoint_success']);
+
+// 仅接受固定标量或分组，分组子键可以缺失，由历史查询返回 null。
 function metricsList(raw: string): string[] {
   const paths = [
     ...new Set(
@@ -23,6 +25,7 @@ function metricsList(raw: string): string[] {
     ),
   ];
   if (!paths.length) throw new DomainError('invalid', 'metrics is required');
+
   for (const path of paths) {
     const index = path.indexOf('.'),
       head = index < 0 ? path : path.slice(0, index),
@@ -30,8 +33,10 @@ function metricsList(raw: string): string[] {
     if (!((SCALARS.has(head) && !rest) || (GROUPS.has(head) && (rest || path === head))))
       throw new DomainError('invalid', `unknown metric '${path}'`);
   }
+
   return paths;
 }
+
 /** 管理指标、历史曲线和日志只读取本地状态；Worker 与告警通过只读回调隔离。 */
 export class OperationsService {
   constructor(
@@ -46,6 +51,7 @@ export class OperationsService {
     private readonly worker: () => JsonObject | null,
     private readonly alerts: () => JsonObject[],
   ) {}
+
   private queueStats(): JsonObject {
     const counts = this.queue.counts();
     return Object.fromEntries(
@@ -58,6 +64,7 @@ export class OperationsService {
       ]),
     );
   }
+
   stats(): JsonObject {
     const { media_bytes, ...library } = this.repository.library();
     return {
@@ -71,6 +78,8 @@ export class OperationsService {
       alerts: this.alerts(),
     };
   }
+
+  /** 保存当前快照；队列深度只计排队和运行中的任务，不累加已结算任务。 */
   record(): JsonObject {
     const library = this.repository.library(),
       disk = this.disk.snapshot(),
@@ -95,10 +104,13 @@ export class OperationsService {
     this.repository.record(this.clock.now(), payload);
     return payload;
   }
+
   series(metrics: string, start?: string, end?: string): JsonObject {
     const paths = metricsList(metrics);
     return { metrics: paths, items: this.repository.series(paths, moment(start), moment(end)) };
   }
+
+  /** 日志起点兼容带小数的 Unix 秒及日期时间；参数错误转为业务校验错误。 */
   async logs(level: string, since: string | undefined, limit: number): Promise<JsonObject> {
     let parsed: string | undefined;
     try {
@@ -106,6 +118,7 @@ export class OperationsService {
     } catch {
       throw new DomainError('invalid', `bad since '${since}'`);
     }
+
     try {
       return { items: await readLogs(this.logDir, parseLevel(level), parsed, limit) };
     } catch (error) {
@@ -113,6 +126,8 @@ export class OperationsService {
       throw error;
     }
   }
+
+  /** 抓取指标时省去弹幕和评论大表计数，不额外创建历史采样。 */
   metrics(): string {
     return renderMetrics(
       this.version,

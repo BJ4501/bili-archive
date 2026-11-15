@@ -30,10 +30,12 @@ export function int64(positive = false) {
   );
 }
 
+// lossless-json 读出的 bigint 先转十进制字符串，再交给 AJV 检查类型与 64 位范围。
 function normalized(input: unknown, schema: Schema): unknown {
   if (schema['x-int64'] && typeof input === 'bigint') return String(input);
   for (const branch of [...((schema.anyOf as Schema[]) ?? []), ...((schema.oneOf as Schema[]) ?? [])])
     input = normalized(input, branch);
+
   if (Array.isArray(input) && schema.items && typeof schema.items === 'object') {
     return input.map((value) => normalized(value, schema.items as Schema));
   }
@@ -43,9 +45,11 @@ function normalized(input: unknown, schema: Schema): unknown {
       Object.entries(input).map(([key, value]) => [key, properties[key] ? normalized(value, properties[key]) : value]),
     );
   }
+
   return input;
 }
 
+/** 请求体不强制转换类型，URL 参数允许转换；默认值和额外字段按 Schema 处理。 */
 export function installValidation(app: HttpApp): void {
   const validators = new Map<string, Ajv>();
   app.setValidatorCompiler(({ schema, httpPart }) => {
@@ -61,6 +65,7 @@ export function installValidation(app: HttpApp): void {
           try {
             if (typeof value !== 'number' && typeof value !== 'string') return false;
             const integer = BigInt(value);
+            // 与 SQLite 有符号 64 位整数范围一致，上界不包含 2^63。
             return integer >= -(1n << 63n) && integer < 1n << 63n;
           } catch {
             return false;
@@ -69,6 +74,7 @@ export function installValidation(app: HttpApp): void {
       });
       validators.set(httpPart ?? '', ajv);
     }
+
     const validate = ajv.compile(schema as AnySchema);
     return (input: unknown) => {
       const value = normalized(input, schema as Schema);
@@ -77,6 +83,7 @@ export function installValidation(app: HttpApp): void {
   });
 }
 
+/** 将 AJV 错误转为旧 HTTP 契约的 type、loc、msg，必填项缺失也定位到具体字段。 */
 export function validationDetail(errors: ErrorObject[], part: string): Record<string, unknown>[] {
   return errors.map((error) => ({
     type: error.keyword === 'required' ? 'missing' : error.keyword,

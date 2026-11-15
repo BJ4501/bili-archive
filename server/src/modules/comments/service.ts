@@ -22,12 +22,15 @@ export class FullCursor {
     readonly nested_roots: readonly bigint[] = [],
     readonly nested_index = 0,
   ) {}
+
   get fresh(): boolean {
     return this.phase === 'main' && !this.offset && !this.pages;
   }
+
   static fromPayload(payload: JsonObject): FullCursor {
     const phase = text(payload.phase || 'main');
     if (phase !== 'main' && phase !== 'nested') throw new RangeError(`unknown comment phase ${phase}`);
+
     return new FullCursor(
       phase,
       text(payload.offset),
@@ -37,6 +40,8 @@ export class FullCursor {
       number(payload.nested_index || 0),
     );
   }
+
+  /** part 是本地分批归档编号，pages 才是累计抓取的主楼页数。 */
   payload(): JsonObject {
     return {
       phase: this.phase,
@@ -48,6 +53,8 @@ export class FullCursor {
     };
   }
 }
+
+/** partial 记录未登录或中途掉线，不表示热门快照是否遍历过全部评论。 */
 export interface CommentReport {
   aid: bigint;
   pages: number;
@@ -56,6 +63,8 @@ export interface CommentReport {
   partial: boolean;
   total: bigint | null;
 }
+
+/** 主楼与子楼的分批进度；next 非空时需要续跑，不能按本轮 pages 判断完成。 */
 export interface FullCommentReport {
   aid: bigint;
   part: number;
@@ -71,6 +80,7 @@ export interface FullCommentReport {
   nested_total: number;
   finished: boolean;
 }
+
 /** 热门快照与全量 TIME 遍历分开；全量按 cursor 续跑，子回复仅取最高回复量的 50 个根各一页。 */
 export class CommentsService {
   constructor(
@@ -83,18 +93,22 @@ export class CommentsService {
     private readonly onLoggedOut?: (signal?: AbortSignal) => Promise<unknown>,
     readonly limit = 200,
   ) {}
+
+  /** 热门抓取按数量限制；未登录或快照模式只取首个响应，未知视频返回 null。 */
   async fetch(
     aid: bigint,
     options: { snapshot?: boolean; priority?: number; signal?: AbortSignal } = {},
   ): Promise<CommentReport | null> {
     const video = this.repository.video(aid);
     if (!video) return null;
+
     const fetchedAt = this.clock.now(),
       loggedIn = this.loggedIn(),
       pages: JsonObject[] = [];
     let partial = !loggedIn,
       offset = '',
       count = 0;
+    // 另设页数上限，防止异常分页游标在评论数量不足时无限推进。
     while (pages.length < 50) {
       let data: JsonObject;
       try {
@@ -106,6 +120,7 @@ export class CommentsService {
         partial = true;
         break;
       }
+
       pages.push(data);
       count += array(data.replies).length;
       const following = nextOffset(data);
@@ -113,6 +128,7 @@ export class CommentsService {
         break;
       offset = following;
     }
+
     const total = snapshotTotal(pages);
     await this.archive(text(video.bvid), fetchedAt, {
       fetched_at: utc(fetchedAt),
@@ -124,6 +140,7 @@ export class CommentsService {
       partial,
       pages,
     });
+
     const stored = this.repository.store(
       await prepareComments(collectReplies(pages, this.limit), this.clock.now()),
       this.clock.now(),
@@ -136,6 +153,8 @@ export class CommentsService {
     );
     return { aid, pages: pages.length, partial, total, ...stored };
   }
+
+  /** 要求登录凭证，按累计主楼页数和每轮预算推进，未结束时返回可持久化游标。 */
   async fetchFull(
     aid: bigint,
     start = new FullCursor(),
@@ -144,6 +163,7 @@ export class CommentsService {
     if (!this.loggedIn()) throw new NotLoggedInError('comment_full', -101, 'full comment mode needs a login');
     const video = this.repository.video(aid);
     if (!video) return null;
+
     const fetchedAt = this.clock.now(),
       meter = new BudgetMeter(options.budget ?? DEFAULT_BUDGET, this.clock);
     const report: FullCommentReport = {
@@ -165,6 +185,7 @@ export class CommentsService {
       pages: JsonObject[] = [],
       capped = !start.fresh && Boolean(video.comment_full_capped);
     const nested: JsonObject[] = [];
+
     try {
       if (cursor.phase === 'main') {
         let fetched: { pages: JsonObject[]; following: string | null; capped: boolean };
@@ -174,6 +195,7 @@ export class CommentsService {
           if (error instanceof NotLoggedInError) await this.onLoggedOut?.(options.signal);
           throw error;
         }
+
         pages = fetched.pages;
         report.pages = pages.length;
         report.pages_done = cursor.pages + pages.length;
@@ -191,6 +213,7 @@ export class CommentsService {
             cursor.nested_index,
           );
         else {
+          // 先写入本轮主楼，再按最新回复量冻结子楼根列表，后续续跑不重新排序。
           const stored = this.repository.store(
             await prepareComments(collectReplies(pages, null), this.clock.now()),
             this.clock.now(),
@@ -200,6 +223,7 @@ export class CommentsService {
           cursor = new FullCursor('nested', '', report.pages_done, cursor.part, this.repository.nestedRoots(aid));
         }
       }
+
       if (cursor.phase === 'nested') {
         let index = cursor.nested_index;
         while (index < cursor.nested_roots.length && !meter.spent) {
@@ -219,6 +243,7 @@ export class CommentsService {
         cursor = new FullCursor('nested', cursor.offset, cursor.pages, cursor.part, cursor.nested_roots, index);
       }
     } finally {
+      // 后续请求即使失败，也保全本轮已取得的响应，供离线重建恢复。
       if (pages.length || nested.length)
         await this.archive(text(video.bvid), fetchedAt, {
           fetched_at: utc(fetchedAt),
@@ -236,6 +261,7 @@ export class CommentsService {
           nested,
         });
     }
+
     report.nested_pages = nested.length;
     report.nested_done = cursor.nested_index;
     report.nested_total = cursor.nested_roots.length;
@@ -250,11 +276,14 @@ export class CommentsService {
           cursor.nested_roots,
           cursor.nested_index,
         );
+
     const items = collectReplies(
       nested.map((entry) => optionalObject(entry.page)),
       null,
     );
+    // 刚转入 NESTED 时主楼已入库，不再次计入本轮 seen/new。
     if (!(start.phase === 'main' && cursor.phase === 'nested')) items.unshift(...collectReplies(pages, null));
+
     const patch: SqlRow = {
       comment_fetched_at: dbTime(fetchedAt),
       comment_full_capped: Number(capped),
@@ -267,33 +296,41 @@ export class CommentsService {
     report.new += stored.new;
     return report;
   }
+
   private async timePages(aid: bigint, cursor: FullCursor, meter: BudgetMeter, priority: number, signal?: AbortSignal) {
     const pages: JsonObject[] = [];
     let offset = cursor.offset;
     while (true) {
-      // 旧版每轮 MAIN 至少请求一次，避免排队时间耗尽预算后永远无法推进 cursor。
+      // MAIN 首次请求前不拦截预算，先尝试推进 cursor，再按剩余预算决定是否续页。
       meter.counter.requests++;
       const data = await this.remote.main(aid, offset, 2, priority, signal);
       pages.push(data);
       const following = nextOffset(data);
+      // 游标不再推进也结束遍历，避免反复获取同一页。
       if (following === null || following === offset || !array(data.replies).length)
         return { pages, following: null, capped: false };
+      // 2000 是跨续跑累计的主楼页数上限，触顶后仍进入有限的子楼补抓。
       if (cursor.pages + pages.length >= 2000) return { pages, following: null, capped: true };
       if (meter.spent) return { pages, following, capped: false };
       offset = following;
     }
   }
+
   private async archive(bvid: string, at: string, document: JsonObject): Promise<void> {
     await this.storage.appendZstd(this.storage.commentsPath(bvid, at), Buffer.from(stringifyJson(document)));
   }
+
+  /** cursor 是本地主楼列表的偏移量，不是远端游标；排序切换后调用方须从头读取。 */
   async list(bvid: string, sort: CommentSort = 'hot', rawCursor?: string): Promise<JsonObject> {
     if (!isBvid(bvid)) throw new DomainError('invalid', 'invalid bvid');
     if (rawCursor && !/^\d+$/.test(rawCursor)) throw new DomainError('invalid', `bad cursor '${rawCursor}'`);
     const video = this.repository.videoByBvid(bvid);
     if (!video) throw new DomainError('not_found', 'unknown video');
+
     const offset = integer(rawCursor || 0),
       limit = 20,
       { rows, stored } = this.repository.topLevel(integer(video.aid), sort, offset, limit);
+
     return {
       aid: String(video.aid),
       bvid,

@@ -9,15 +9,19 @@ import { storedSnapshot, type Snapshot } from '../library/snapshot.js';
 import type { RevisionFile, VideoFiles } from './archive.js';
 
 const STATUS_RANK: Record<string, number> = { pending: 0, unsalvageable: 0, partial: 1, complete: 2 };
+
 /** 重建只补索引，不覆盖账号、收藏、排除记录或已确认的远端状态。 */
 export class RebuildRepository {
   constructor(private readonly db: Database) {}
+
   transaction<T>(work: () => T & Synchronous<T>): T {
     return this.db.write<T>(work);
   }
+
   excluded(aid: bigint): boolean {
     return Boolean(this.db.get('SELECT 1 FROM sync_exclusion WHERE aid=?', [aid]));
   }
+
   ensureVideo(files: VideoFiles, now: string): void {
     const first =
       [...files.revisions.map((entry) => entry.at), ...files.comments.map((entry) => entry.at)].sort()[0] ?? now;
@@ -26,17 +30,22 @@ export class RebuildRepository {
       [files.aid, files.bvid, dbTime(first)],
     );
   }
+
   private video(aid: bigint): SqlRow {
     return this.db.get('SELECT * FROM video WHERE aid=?', [aid])!;
   }
+
   private patch(aid: bigint, values: Record<string, SqlValue>): void {
     const entries = Object.entries(values);
     if (!entries.length) return;
+
     this.db.run(`UPDATE video SET ${entries.map(([key]) => `"${key}"=?`).join(',')} WHERE aid=?`, [
       ...entries.map(([, value]) => value),
       aid,
     ]);
   }
+
+  /** 按抓取时间幂等补版本，封面地址未变时可继承上一版本的本地封面。 */
   revisions(aid: bigint, revisions: readonly RevisionFile[]): number {
     const known = new Map(
       this.db
@@ -62,12 +71,14 @@ export class RebuildRepository {
         row = this.db.get('SELECT * FROM video_revision WHERE id=?', [id])!;
         added++;
       }
+
       const pic = (item: SqlRow) =>
         storedSnapshot(optionalObject(jsonColumn(item.raw_json)), array(jsonColumn(item.tags_json))).pic;
       if (cover || (previous && !row.cover_path && pic(previous) === pic(row))) {
         row.cover_path = cover ?? previous?.cover_path ?? null;
         this.db.run('UPDATE video_revision SET cover_path=? WHERE id=?', [row.cover_path, row.id!]);
       }
+
       if (value.source === 'view' && Object.keys(optionalObject(value.raw.stat)).length) {
         const stats = optionalObject(value.raw.stat);
         this.db.run(
@@ -84,11 +95,13 @@ export class RebuildRepository {
       }
       previous = row;
     }
+
     const latest = revisions.filter((entry) => entry.snapshot.source === 'view').at(-1),
       value = (latest ?? revisions.at(-1))?.snapshot;
     if (value) this.metadata(aid, value, Boolean(latest));
     return added;
   }
+
   private metadata(aid: bigint, value: Snapshot, view: boolean): void {
     const video = this.video(aid),
       fields: Record<string, SqlValue> = {};
@@ -107,6 +120,8 @@ export class RebuildRepository {
         [value.owner_mid, value.owner_name, value.owner_face || null, dbTime()],
       );
   }
+
+  /** 合并历次详情中的分 P，以最新详情确定是否移除；轨道清单可补回缺失的分 P 身份。 */
   pages(files: VideoFiles, now: string): number {
     const existing = new Map(
       this.db.all('SELECT * FROM page WHERE aid=?', [files.aid]).map((row) => [integer(row.cid), row]),
@@ -120,6 +135,7 @@ export class RebuildRepository {
           const cid = integer(data.cid);
           seen.set(cid, { data, at: seen.get(cid)?.at ?? item.at });
         }
+
     const active = new Set(
       latest?.snapshot.pages.filter((entry) => entry.cid).map((entry) => integer(entry.cid)) ?? [],
     );
@@ -130,6 +146,7 @@ export class RebuildRepository {
         if (!latest) active.add(cid);
       }
     }
+
     let added = 0;
     for (const [cid, { data, at }] of seen) {
       const page = existing.get(cid),
@@ -151,9 +168,11 @@ export class RebuildRepository {
     }
     return added;
   }
+
   hasTrack(path: string): boolean {
     return Boolean(this.db.get('SELECT 1 FROM media_track WHERE path=?', [path]));
   }
+
   track(cid: bigint, track: DashTrack, path: string, size: bigint, at: string, primary: boolean): void {
     this.db.run(
       `INSERT INTO media_track(cid,kind,bili_id,codecid,codecs,bandwidth,width,height,frame_rate,init_range,index_range,path,size,created_at,is_primary)
@@ -177,6 +196,8 @@ export class RebuildRepository {
       ],
     );
   }
+
+  /** 批次快照不足以证明全量遍历完成，不据此设置 comment_full_fetched_at。 */
   comments(aid: bigint, document: JsonObject, at: string): void {
     const video = this.video(aid),
       patch: Record<string, SqlValue> = {},
@@ -189,6 +210,8 @@ export class RebuildRepository {
     }
     this.patch(aid, patch);
   }
+
+  /** 只提升已恢复的归档完整度，已有刷新计划保持不变，缺失计划才补建。 */
   finish(files: VideoFiles, now: string): void {
     const video = this.video(files.aid),
       pages = this.db.all(
@@ -201,6 +224,7 @@ export class RebuildRepository {
     const status = complete ? (video.incomplete_reason ? 'partial' : 'complete') : partial ? 'partial' : null;
     if (status && STATUS_RANK[status]! > STATUS_RANK[text(video.archive_status)]!)
       this.patch(files.aid, { archive_status: status });
+
     const reference = baseTime(optionalTime(video.pubdate), null) ?? optionalTime(video.first_seen_at) ?? now;
     for (const target of ['danmaku', 'comment', 'meta']) {
       const interval = refreshInterval(
@@ -216,6 +240,7 @@ export class RebuildRepository {
         );
     }
   }
+
   avatar(mid: bigint, path: string): void {
     this.db.run(
       `INSERT INTO bili_user(mid,uname,face_path,updated_at) VALUES(?,'',?,?) ON CONFLICT(mid) DO UPDATE SET

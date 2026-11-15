@@ -8,10 +8,12 @@ import { epoch, systemClock, type Clock } from '../../src/shared/time.js';
 import { fixtureText, temporaryDirectory } from './fixtures.js';
 
 const applications: Application[] = [];
+
 afterEach(async () => {
   for (const app of applications.splice(0)) await app.close();
 });
 
+/** 使用隔离数据库和禁外网的 MockAgent；legacy 先装载冻结旧库，再走真实应用迁移。 */
 export async function testApplication(legacy = false, clock: Clock = systemClock) {
   const root = await temporaryDirectory(),
     dispatcher = new MockAgent();
@@ -22,12 +24,15 @@ export async function testApplication(legacy = false, clock: Clock = systemClock
     db.exec(await fixtureText('data.sql'));
     db.close();
   }
+
   const settings = loadSettings(
     { APP_SECRET_KEY: 'synthetic-legacy-fixture-key-not-a-real-secret', ADMIN_PASSWORD: 'synthetic-admin-password' },
     { config_dir: root, data_dir: join(root, 'data'), rate_limit_rps: 1000000 },
   );
   const app = await createApp({ settings, dispatcher, clock });
   applications.push(app);
+
+  // 只预置指纹、票据和 nav 的公共准备请求，业务请求必须由各测试显式声明。
   const api = dispatcher.get('https://api.bilibili.com'),
     json = { headers: { 'content-type': 'application/json' } };
   api
@@ -51,6 +56,7 @@ export async function testApplication(legacy = false, clock: Clock = systemClock
     },
     json,
   );
+
   const session = await app.auth.login('synthetic-admin-password');
   return { app, api, dispatcher, root, json, headers: { cookie: `ba_session=${session}` } };
 }

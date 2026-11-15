@@ -6,9 +6,11 @@ import type { RefreshSchedule, ScheduleDecision, VideoHeat } from './schedules.j
 /** 调度决策和入队共用事务；热度批量读取，避免每个视频重复扫描收藏关系。 */
 export class ScheduleRepository {
   constructor(private readonly db: Database) {}
+
   transaction<T>(work: () => T & Synchronous<T>): T {
     return this.db.write<T>(work);
   }
+
   due(now: string, limit: number): RefreshSchedule[] {
     return this.db
       .all('SELECT * FROM refresh_schedule WHERE next_run_at<=? ORDER BY next_run_at LIMIT ?', [dbTime(now), limit])
@@ -20,8 +22,10 @@ export class ScheduleRepository {
         last_ok_at: optionalTime(row.last_ok_at),
       }));
   }
+
   heat(aids: readonly bigint[]): Map<bigint, VideoHeat> {
     if (!aids.length) return new Map();
+
     return new Map(
       this.db
         .all(
@@ -40,6 +44,7 @@ export class ScheduleRepository {
         ]),
     );
   }
+
   advance(schedule: RefreshSchedule, decision: ScheduleDecision): void {
     const key = [schedule.target_type, schedule.target_id];
     if (decision.next_run_at === null)
@@ -51,6 +56,8 @@ export class ScheduleRepository {
         ...key,
       ]);
   }
+
+  /** 业务抓取成功后显式标记；仅推进调度时间不能算作首次抓取完成。 */
   markRefreshed(target: string, aid: bigint, now: string): void {
     this.db.run('UPDATE refresh_schedule SET last_ok_at=? WHERE target_type=? AND target_id=?', [
       dbTime(now),

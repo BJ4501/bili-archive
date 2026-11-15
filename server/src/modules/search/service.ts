@@ -14,22 +14,30 @@ export function highlights(content: string, query: string): number[][] {
         return [...lower].length === 1 ? lower : char;
       })
       .join('');
+
   const haystack = fold(content),
     needle = fold(query),
     spans: number[][] = [];
   if (!needle) return spans;
+
   for (let index = haystack.indexOf(needle); index >= 0; index = haystack.indexOf(needle, index + needle.length)) {
+    // indexOf 返回 UTF-16 下标，响应协议要求转换为 Unicode 码点下标。
     const start = [...haystack.slice(0, index)].length;
     spans.push([start, start + [...needle].length]);
   }
+
   return spans;
 }
+
+/** 校验搜索条件并生成纯文本命中，计数超过上限时单独标记 total_capped。 */
 export class SearchService {
   constructor(private readonly repository: SearchRepository) {}
+
   search(input: SearchQuery): JsonObject {
     const query = { ...input, q: input.q.trim() };
     if (!query.q) throw new DomainError('invalid', 'empty query');
     if (query.bvid !== undefined && !isBvid(query.bvid)) throw new DomainError('invalid', 'invalid bvid');
+
     const { rows, total } = this.repository.search(query);
     const items = rows.map((row): JsonObject => {
       const common = {
@@ -58,6 +66,7 @@ export class SearchService {
             like: scalar(row.like),
           };
     });
+
     return {
       q: query.q,
       type: query.type,

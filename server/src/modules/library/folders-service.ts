@@ -10,6 +10,7 @@ import { ALT_MODE_NOTICE, type AccountsService } from '../accounts/service.js';
 import type { FoldersRepository, FolderPatch } from './folders-repository.js';
 import type { LibraryService } from './service.js';
 
+/** 收藏关系同步结果；jobs 是新增入队数，不表示对应视频已归档完成。 */
 export interface SyncReport extends JsonObject {
   media_id: bigint;
   skipped: boolean;
@@ -24,6 +25,7 @@ export interface SyncReport extends JsonObject {
   other_types: number;
   jobs: number;
 }
+
 /** 增量扫描至少两页；计数不一致或全量同步时用 ID 列表校准，移除只打标记。 */
 export class FoldersService {
   constructor(
@@ -35,6 +37,8 @@ export class FoldersService {
     private readonly clock: Clock,
     private readonly logger: Logger,
   ) {}
+
+  /** 远端列表失败时保留本地配置并附告警，不能将请求失败当成收藏夹已消失。 */
   async list(remote = true): Promise<JsonObject> {
     const account = this.accounts.current(),
       notices: string[] = account.mode === 'alt' ? [ALT_MODE_NOTICE] : [];
@@ -56,6 +60,7 @@ export class FoldersService {
         notices.push(`无法获取收藏夹列表：${error.message}`);
       }
     }
+
     return {
       mode: account.mode,
       mid: account.mid,
@@ -66,8 +71,10 @@ export class FoldersService {
         .map((row) => this.repository.describe(row, listed === null ? null : listed.has(integer(row.media_id)))),
     };
   }
+
   enqueue(id: bigint, full = false): JsonObject {
     if (!this.repository.get(id)) throw new DomainError('not_found', 'unknown folder');
+
     const [job] = this.queue.enqueue({
       type: 'folder_sync',
       target: String(id),
@@ -77,6 +84,8 @@ export class FoldersService {
     });
     return { id: job.id, status: job.status, priority: job.priority };
   }
+
+  /** 仅主号可加入自身私密收藏夹；启用监控后排入全量同步，不在请求内完成抓取。 */
   async add(id: bigint, monitored = true): Promise<JsonObject> {
     const account = this.accounts.current();
     let info;
@@ -87,8 +96,10 @@ export class FoldersService {
         throw new DomainError('not_found', 'folder not found or private');
       throw error;
     }
+
     if (!(account.mode === 'main' && info.owner_mid === account.mid) && !publicFolder(info))
       throw new DomainError('forbidden', ALT_MODE_NOTICE);
+
     const row = this.repository.transaction(() => {
       this.repository.upsert(info);
       return this.repository.patch(id, { monitored });
@@ -98,9 +109,12 @@ export class FoldersService {
     if (monitored) result.job = this.enqueue(id, true);
     return result;
   }
+
+  /** 配置修改不删除归档，开启监控或全量评论模式时可同时补排任务。 */
   patch(id: bigint, changes: FolderPatch): JsonObject {
     const current = this.repository.get(id);
     if (!current) throw new DomainError('not_found', 'unknown folder');
+
     const started = changes.monitored && !current.monitored;
     const row = this.repository.transaction(() => this.repository.patch(id, changes)),
       result = this.repository.describe(row);
@@ -112,12 +126,16 @@ export class FoldersService {
     }
     return result;
   }
+
   monitored() {
     return this.repository.monitored();
   }
+
+  /** full 校准完整成员关系，并非强制拉完所有媒体详情页；分页请求都在写事务外执行。 */
   async sync(id: bigint, full = false, heartbeat?: () => Promise<void>, signal?: AbortSignal): Promise<SyncReport> {
     const folder = this.repository.get(id);
     if (!folder) throw new DomainError('not_found', 'unknown folder');
+
     const active = this.repository.items(id).filter((row) => row.unfavorited_at === null);
     const known = new Set(active.map((row) => `${row.resource_type}:${row.resource_id}`));
     const info = await this.remote.info(id, signal);
@@ -145,6 +163,7 @@ export class FoldersService {
       this.repository.transaction(() => this.repository.finish(info, this.clock.now()));
       return report;
     }
+
     const scanned = new Map<string, FavoriteMedia>();
     let complete = false;
     for (let page = 1; ; page++) {
@@ -158,6 +177,8 @@ export class FoldersService {
       if (page >= 2 && result.medias.some((media) => known.has(favoriteKey(media)))) break;
       await heartbeat?.();
     }
+
+    // 扫描未到末页时，不能仅凭本轮未出现就删除旧成员；必要时用完整 ID 列表校准。
     let listing = complete ? new Set(scanned.keys()) : null;
     if (!listing && (full || new Set([...known, ...scanned.keys()]).size !== info.media_count)) {
       const ids = await this.remote.ids(id, signal);
@@ -165,8 +186,10 @@ export class FoldersService {
       for (const media of ids) if (!scanned.has(favoriteKey(media))) scanned.set(favoriteKey(media), media);
       report.reconciled = true;
     }
+
     return this.repository.transaction(() => {
       if (!this.repository.get(id)) throw new DomainError('not_found', 'unknown folder');
+
       const now = this.clock.now(),
         existing = new Map(this.repository.items(id).map((row) => [`${row.resource_type}:${row.resource_id}`, row]));
       this.repository.finish(info, now);
@@ -175,6 +198,7 @@ export class FoldersService {
           fresh = !previous || previous.unfavorited_at !== null;
         this.repository.putItem(id, media);
         if (media.resource_type !== 2) {
+          // 非视频资源仍计入收藏关系，避免用纯视频数量与远端总数比较。
           report.other_types += Number(fresh);
           continue;
         }
@@ -184,6 +208,7 @@ export class FoldersService {
         if (tracked.invalid) report.invalid.push(media.resource_id);
         report.jobs += tracked.jobs;
       }
+
       if (listing)
         for (const [key, row] of existing)
           if (row.unfavorited_at === null && !listing.has(key)) {

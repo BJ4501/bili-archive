@@ -7,20 +7,24 @@ import type { AuthService } from '../auth/service.js';
 import { SESSION_COOKIE } from '../auth/signatures.js';
 import type { MediaFile, MediaService } from './media.js';
 
+/** 媒体直连接受会话、只读 Token 或签名 URL；管理端清单和字幕接口仅接受管理员。 */
 export function registerMediaRoutes(app: HttpApp, media: MediaService, auth: AuthService, root: string): void {
   const admin = requireAdmin(auth),
     cid = Type.Object({ cid: int64() }),
     quality = Type.Object({ qn: Type.Optional(Type.Integer()) });
+
   const access = async (request: FastifyRequest) => {
     const url = new URL(request.url, 'http://localhost');
     auth.mediaAccess(request.cookies[SESSION_COOKIE], request.headers.authorization, url.pathname, url.searchParams);
   };
+
   const send = (reply: FastifyReply, file: MediaFile) => {
     reply.type(file.type);
     if (file.cacheControl) reply.header('Cache-Control', file.cacheControl);
     if (file.filename) reply.header('Content-Disposition', `attachment; filename="${file.filename}"`);
     return reply.sendFile(file.path, root, { cacheControl: false });
   };
+
   app.route({
     method: ['GET', 'HEAD'],
     url: '/media/track/:track_id(^.+)',
@@ -44,6 +48,7 @@ export function registerMediaRoutes(app: HttpApp, media: MediaService, auth: Aut
     { onRequest: access, schema: { params: cid, querystring: quality } },
     async (request, reply) => send(reply, await media.export(integer(request.params.cid), request.query.qn)),
   );
+
   app.get(
     '/api/pages/:cid(^.+)/manifest.mpd',
     { onRequest: admin, schema: { params: cid, querystring: quality } },
