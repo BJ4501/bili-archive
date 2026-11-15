@@ -1,10 +1,10 @@
-import type { Page, Route } from '@playwright/test'
-import { expect, openLoggedIn, test } from './fixtures'
+import type { Page, Route } from '@playwright/test';
+import { expect, openLoggedIn, test } from './fixtures';
 
 const json = (route: Route, body: unknown, status = 200) =>
-  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+  route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 
-const GB = 1024 ** 3
+const GB = 1024 ** 3;
 
 async function routeApi(
   page: Page,
@@ -15,291 +15,360 @@ async function routeApi(
   await page.route(
     (url) => match(url),
     (route) => (route.request().method() === method ? handler(route) : route.fallback()),
-  )
+  );
 }
 
 test('stats page shows storage and queue, and mocked alarms', async ({ page, seed }) => {
-  await openLoggedIn(page, seed.password, '/admin/stats')
-  await expect(page.getByRole('heading', { name: '统计' })).toBeVisible()
-  await expect(page.getByLabel('存储')).toContainText('媒体占用')
-  await expect(page.getByRole('table', { name: '队列长度' }).getByRole('row', { name: /P1 下载/ })).toBeVisible()
-  await expect(page.getByTestId('circuit-state')).toHaveText('正常')
-  await expect(page.getByText('P1 视频下载已暂停')).toHaveCount(0)
+  await openLoggedIn(page, seed.password, '/admin/stats');
+  await expect(page.getByRole('heading', { name: '统计' })).toBeVisible();
+  await expect(page.getByLabel('存储')).toContainText('媒体占用');
+  await expect(page.getByRole('table', { name: '队列长度' }).getByRole('row', { name: /P1 下载/ })).toBeVisible();
+  await expect(page.getByTestId('circuit-state')).toHaveText('正常');
+  await expect(page.getByText('P1 视频下载已暂停')).toHaveCount(0);
 
-  const real = await (await page.request.get('/api/stats')).json()
-  await routeApi(page, 'GET', (u) => u.pathname === '/api/stats', (route) =>
-    json(route, {
-      ...real,
-      storage: { ...real.storage, disk: { total: 1000 * GB, free: 40 * GB, low: true, min_free_ratio: 0.05, min_free_bytes: 20 * GB } },
-      endpoints: {
-        '/x/v3/fav/resource/list': { total: 20, ok: 10, api_error: 0, http_error: 6, risk: 4, success_rate: 0.5, last_code: -412, last_at: 1 },
-        '/x/web-interface/view': { total: 10, ok: 10, api_error: 0, http_error: 0, risk: 0, success_rate: 1, last_code: 0, last_at: 1 },
-      },
-      circuit: { state: 'open', reason: 'http 412', level: 1, trips: 2, open_until: 1, retry_in: 900, notice: '请手动验证' },
-    }),
-  )
-  await page.getByRole('button', { name: '刷新' }).click()
-  const disk = page.getByRole('alert').filter({ hasText: '磁盘剩余空间不足' })
-  await expect(disk).toContainText('低于 5% 或 20GB')
-  await expect(disk).toContainText('P1 视频下载已暂停')
-  await expect(page.getByRole('alert').filter({ hasText: 'API 熔断' })).toContainText('已熔断（http 412）')
-  await expect(page.getByTestId('circuit-state')).toHaveText('已熔断')
-  const endpoints = page.getByRole('table', { name: '接口成功率' })
-  await expect(endpoints.getByRole('row', { name: /fav\/resource\/list/ })).toContainText('50.0%')
-  await expect(endpoints.getByRole('row', { name: /web-interface\/view/ })).toContainText('100.0%')
-})
+  const real = await (await page.request.get('/api/stats')).json();
+  await routeApi(
+    page,
+    'GET',
+    (u) => u.pathname === '/api/stats',
+    (route) =>
+      json(route, {
+        ...real,
+        storage: {
+          ...real.storage,
+          disk: { total: 1000 * GB, free: 40 * GB, low: true, min_free_ratio: 0.05, min_free_bytes: 20 * GB },
+        },
+        endpoints: {
+          '/x/v3/fav/resource/list': {
+            total: 20,
+            ok: 10,
+            api_error: 0,
+            http_error: 6,
+            risk: 4,
+            success_rate: 0.5,
+            last_code: -412,
+            last_at: 1,
+          },
+          '/x/web-interface/view': {
+            total: 10,
+            ok: 10,
+            api_error: 0,
+            http_error: 0,
+            risk: 0,
+            success_rate: 1,
+            last_code: 0,
+            last_at: 1,
+          },
+        },
+        circuit: {
+          state: 'open',
+          reason: 'http 412',
+          level: 1,
+          trips: 2,
+          open_until: 1,
+          retry_in: 900,
+          notice: '请手动验证',
+        },
+      }),
+  );
+  await page.getByRole('button', { name: '刷新' }).click();
+  const disk = page.getByRole('alert').filter({ hasText: '磁盘剩余空间不足' });
+  await expect(disk).toContainText('低于 5% 或 20GB');
+  await expect(disk).toContainText('P1 视频下载已暂停');
+  await expect(page.getByRole('alert').filter({ hasText: 'API 熔断' })).toContainText('已熔断（http 412）');
+  await expect(page.getByTestId('circuit-state')).toHaveText('已熔断');
+  const endpoints = page.getByRole('table', { name: '接口成功率' });
+  await expect(endpoints.getByRole('row', { name: /fav\/resource\/list/ })).toContainText('50.0%');
+  await expect(endpoints.getByRole('row', { name: /web-interface\/view/ })).toContainText('100.0%');
+});
 
 test('account: mode switch, QR login and cookie import', async ({ page, seed }) => {
-  await openLoggedIn(page, seed.password, '/admin/account')
-  await expect(page.getByTestId('account-mode')).toHaveText('主号模式')
-  await expect(page.getByTestId('account-status')).toHaveText('未登录')
+  await openLoggedIn(page, seed.password, '/admin/account');
+  await expect(page.getByTestId('account-mode')).toHaveText('主号模式');
+  await expect(page.getByTestId('account-status')).toHaveText('未登录');
 
-  const modeForm = page.getByRole('form', { name: '账号模式' })
-  await modeForm.getByLabel(/小号模式/).check()
-  await modeForm.getByRole('button', { name: '保存模式' }).click()
-  await expect(modeForm.getByRole('alert')).toHaveText('请填写目标账号 mid（正整数）')
-  await modeForm.getByLabel('目标账号 mid').fill('12345')
-  await modeForm.getByRole('button', { name: '保存模式' }).click()
-  await expect(modeForm.getByRole('status')).toHaveText('已切换到小号模式')
-  await expect(page.getByTestId('account-mode')).toHaveText('小号模式')
-  await expect(page.getByLabel('登录状态')).toContainText('小号模式只能拉取公开收藏夹')
-  await page.reload()
-  await expect(modeForm.getByLabel('目标账号 mid')).toHaveValue('12345')
-  await modeForm.getByLabel(/主号模式/).check()
-  await modeForm.getByRole('button', { name: '保存模式' }).click()
-  await expect(page.getByTestId('account-mode')).toHaveText('主号模式')
+  const modeForm = page.getByRole('form', { name: '账号模式' });
+  await modeForm.getByLabel(/小号模式/).check();
+  await modeForm.getByRole('button', { name: '保存模式' }).click();
+  await expect(modeForm.getByRole('alert')).toHaveText('请填写目标账号 mid（正整数）');
+  await modeForm.getByLabel('目标账号 mid').fill('12345');
+  await modeForm.getByRole('button', { name: '保存模式' }).click();
+  await expect(modeForm.getByRole('status')).toHaveText('已切换到小号模式');
+  await expect(page.getByTestId('account-mode')).toHaveText('小号模式');
+  await expect(page.getByLabel('登录状态')).toContainText('小号模式只能拉取公开收藏夹');
+  await page.reload();
+  await expect(modeForm.getByLabel('目标账号 mid')).toHaveValue('12345');
+  await modeForm.getByLabel(/主号模式/).check();
+  await modeForm.getByRole('button', { name: '保存模式' }).click();
+  await expect(page.getByTestId('account-mode')).toHaveText('主号模式');
 
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>'
-  await routeApi(page, 'POST', (u) => u.pathname === '/api/bili/qrcode', (route) =>
-    json(route, { key: 'qr-key-1', url: 'https://passport.bilibili.com/h5-app/passport/login/scan?x=1', svg, expires_in: 180 }),
-  )
-  const states = ['scanned', 'success']
-  await routeApi(page, 'GET', (u) => u.pathname === '/api/bili/qrcode/qr-key-1/status', (route) =>
-    json(route, { state: states.length > 1 ? states.shift() : states[0], message: null }),
-  )
-  const qrPanel = page.getByLabel('扫码登录')
-  await qrPanel.getByRole('button', { name: '生成二维码' }).click()
-  const img = qrPanel.getByRole('img', { name: '登录二维码' })
-  await expect(img).toHaveAttribute('src', `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`)
-  await expect(page.getByTestId('qr-state')).toHaveText('已扫码，请在手机上确认')
-  await expect(page.getByTestId('qr-state')).toHaveText('登录成功')
-  await expect(img).toHaveCount(0)
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20"/></svg>';
+  await routeApi(
+    page,
+    'POST',
+    (u) => u.pathname === '/api/bili/qrcode',
+    (route) =>
+      json(route, {
+        key: 'qr-key-1',
+        url: 'https://passport.bilibili.com/h5-app/passport/login/scan?x=1',
+        svg,
+        expires_in: 180,
+      }),
+  );
+  const states = ['scanned', 'success'];
+  await routeApi(
+    page,
+    'GET',
+    (u) => u.pathname === '/api/bili/qrcode/qr-key-1/status',
+    (route) => json(route, { state: states.length > 1 ? states.shift() : states[0], message: null }),
+  );
+  const qrPanel = page.getByLabel('扫码登录');
+  await qrPanel.getByRole('button', { name: '生成二维码' }).click();
+  const img = qrPanel.getByRole('img', { name: '登录二维码' });
+  await expect(img).toHaveAttribute('src', `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+  await expect(page.getByTestId('qr-state')).toHaveText('已扫码，请在手机上确认');
+  await expect(page.getByTestId('qr-state')).toHaveText('登录成功');
+  await expect(img).toHaveCount(0);
 
-  const real = await (await page.request.get('/api/bili/status')).json()
-  let posted: unknown = null
-  await routeApi(page, 'POST', (u) => u.pathname === '/api/bili/cookie', (route) => {
-    posted = route.request().postDataJSON()
-    return json(route, {
-      warnings: ['未提供 refresh_token，已禁用自动刷新'],
-      status: { ...real, status: 'active', logged_in: true, uname: '测试用户', mid: 42 },
-    })
-  })
-  const cookieForm = page.getByRole('form', { name: '导入 Cookie' })
-  await cookieForm.getByRole('button', { name: '导入' }).click()
-  await expect(cookieForm.getByRole('alert')).toHaveText('请粘贴 Cookie')
-  await cookieForm.getByLabel('Cookie 或 cookies.txt 内容').fill('SESSDATA=abc; bili_jct=def')
-  await cookieForm.getByRole('button', { name: '导入' }).click()
-  await expect(cookieForm.getByRole('status')).toHaveText('Cookie 已导入')
-  await expect(cookieForm).toContainText('未提供 refresh_token，已禁用自动刷新')
-  await expect(page.getByTestId('account-status')).toHaveText('已登录')
-  await expect(page.getByLabel('登录状态')).toContainText('测试用户（mid 42）')
-  expect(posted).toEqual({ cookie: 'SESSDATA=abc; bili_jct=def', refresh_token: null })
-})
+  const real = await (await page.request.get('/api/bili/status')).json();
+  let posted: unknown = null;
+  await routeApi(
+    page,
+    'POST',
+    (u) => u.pathname === '/api/bili/cookie',
+    (route) => {
+      posted = route.request().postDataJSON();
+      return json(route, {
+        warnings: ['未提供 refresh_token，已禁用自动刷新'],
+        status: { ...real, status: 'active', logged_in: true, uname: '测试用户', mid: 42 },
+      });
+    },
+  );
+  const cookieForm = page.getByRole('form', { name: '导入 Cookie' });
+  await cookieForm.getByRole('button', { name: '导入' }).click();
+  await expect(cookieForm.getByRole('alert')).toHaveText('请粘贴 Cookie');
+  await cookieForm.getByLabel('Cookie 或 cookies.txt 内容').fill('SESSDATA=abc; bili_jct=def');
+  await cookieForm.getByRole('button', { name: '导入' }).click();
+  await expect(cookieForm.getByRole('status')).toHaveText('Cookie 已导入');
+  await expect(cookieForm).toContainText('未提供 refresh_token，已禁用自动刷新');
+  await expect(page.getByTestId('account-status')).toHaveText('已登录');
+  await expect(page.getByLabel('登录状态')).toContainText('测试用户（mid 42）');
+  expect(posted).toEqual({ cookie: 'SESSDATA=abc; bili_jct=def', refresh_token: null });
+});
 
 test('folders: local list, monitoring, policies, sync, remote refresh and add', async ({ page, seed }) => {
-  const remoteCalls: string[] = []
+  const remoteCalls: string[] = [];
   page.on('request', (r) => {
-    const url = new URL(r.url())
-    if (url.pathname === '/api/folders' && r.method() === 'GET') remoteCalls.push(url.searchParams.get('remote') ?? '')
-  })
-  await openLoggedIn(page, seed.password, '/admin/folders')
-  const table = page.getByRole('table', { name: '收藏夹列表' })
-  const study = table.getByRole('row', { name: /学习资料/ })
-  await expect(table.getByRole('row', { name: /默认收藏夹/ })).toBeVisible()
-  await expect(study.getByLabel('监控 学习资料')).not.toBeChecked()
-  expect(new Set(remoteCalls)).toEqual(new Set(['false']))
+    const url = new URL(r.url());
+    if (url.pathname === '/api/folders' && r.method() === 'GET') remoteCalls.push(url.searchParams.get('remote') ?? '');
+  });
+  await openLoggedIn(page, seed.password, '/admin/folders');
+  const table = page.getByRole('table', { name: '收藏夹列表' });
+  const study = table.getByRole('row', { name: /学习资料/ });
+  await expect(table.getByRole('row', { name: /默认收藏夹/ })).toBeVisible();
+  await expect(study.getByLabel('监控 学习资料')).not.toBeChecked();
+  expect(new Set(remoteCalls)).toEqual(new Set(['false']));
 
-  await study.getByLabel('监控 学习资料').check()
-  await expect(page.getByRole('status')).toHaveText(/^已更新「学习资料」，已加入同步任务 #\d+$/)
-  await study.getByLabel('清晰度策略 学习资料').selectOption('max:720p')
-  await expect(page.getByRole('status')).toHaveText('已更新「学习资料」')
-  await study.getByLabel('全量评论 学习资料').check()
-  await expect(page.getByRole('status')).toHaveText(/^已更新「学习资料」，新排入 \d+ 个全量评论任务（P4）$/)
-  await study.getByRole('button', { name: '立即同步' }).click()
-  await expect(page.getByRole('status')).toHaveText(/^「学习资料」已加入同步任务 #\d+$/)
+  await study.getByLabel('监控 学习资料').check();
+  await expect(page.getByRole('status')).toHaveText(/^已更新「学习资料」，已加入同步任务 #\d+$/);
+  await study.getByLabel('清晰度策略 学习资料').selectOption('max:720p');
+  await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
+  await study.getByLabel('全量评论 学习资料').check();
+  await expect(page.getByRole('status')).toHaveText(/^已更新「学习资料」，新排入 \d+ 个全量评论任务（P4）$/);
+  await study.getByRole('button', { name: '立即同步' }).click();
+  await expect(page.getByRole('status')).toHaveText(/^「学习资料」已加入同步任务 #\d+$/);
 
-  await page.reload()
-  await expect(study.getByLabel('监控 学习资料')).toBeChecked()
-  await expect(study.getByLabel('清晰度策略 学习资料')).toHaveValue('max:720p')
-  await expect(study.getByLabel('全量评论 学习资料')).toBeChecked()
-  await study.getByLabel('监控 学习资料').uncheck()
-  await expect(page.getByRole('status')).toHaveText('已更新「学习资料」')
-  await study.getByLabel('清晰度策略 学习资料').selectOption('')
-  await expect(page.getByRole('status')).toHaveText('已更新「学习资料」')
-  await study.getByLabel('全量评论 学习资料').uncheck()
-  await expect(page.getByRole('status')).toHaveText('已更新「学习资料」')
+  await page.reload();
+  await expect(study.getByLabel('监控 学习资料')).toBeChecked();
+  await expect(study.getByLabel('清晰度策略 学习资料')).toHaveValue('max:720p');
+  await expect(study.getByLabel('全量评论 学习资料')).toBeChecked();
+  await study.getByLabel('监控 学习资料').uncheck();
+  await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
+  await study.getByLabel('清晰度策略 学习资料').selectOption('');
+  await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
+  await study.getByLabel('全量评论 学习资料').uncheck();
+  await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
 
-  const local = await (await page.request.get('/api/folders?remote=false')).json()
-  await routeApi(page, 'GET', (u) => u.pathname === '/api/folders' && u.searchParams.get('remote') === 'true', (route) =>
-    json(route, {
-      ...local,
-      notices: ['无法获取收藏夹列表：模拟失败'],
-      folders: local.folders.map((f: { media_id: number }, i: number) => ({ ...f, listed: i !== 0 })),
-    }),
-  )
-  await page.getByRole('button', { name: '从 B 站刷新列表' }).click()
-  await expect(page.getByRole('list', { name: '提示' })).toHaveText('无法获取收藏夹列表：模拟失败')
-  await expect(page.getByText('已不在 B 站列表')).toHaveCount(1)
-  expect(remoteCalls.slice(-1)).toEqual(['true'])
+  const local = await (await page.request.get('/api/folders?remote=false')).json();
+  await routeApi(
+    page,
+    'GET',
+    (u) => u.pathname === '/api/folders' && u.searchParams.get('remote') === 'true',
+    (route) =>
+      json(route, {
+        ...local,
+        notices: ['无法获取收藏夹列表：模拟失败'],
+        folders: local.folders.map((f: { media_id: number }, i: number) => ({ ...f, listed: i !== 0 })),
+      }),
+  );
+  await page.getByRole('button', { name: '从 B 站刷新列表' }).click();
+  await expect(page.getByRole('list', { name: '提示' })).toHaveText('无法获取收藏夹列表：模拟失败');
+  await expect(page.getByText('已不在 B 站列表')).toHaveCount(1);
+  expect(remoteCalls.slice(-1)).toEqual(['true']);
 
-  let added: unknown = null
-  await routeApi(page, 'POST', (u) => u.pathname === '/api/folders', (route) => {
-    added = route.request().postDataJSON()
-    return json(
-      route,
-      { ...local.folders[0], media_id: 3003, title: '新收藏夹', monitored: true, job: { id: 99, status: 'queued', priority: 0 } },
-      201,
-    )
-  })
-  const addForm = page.getByRole('form', { name: '添加收藏夹' })
-  await addForm.getByLabel('media_id').fill('abc')
-  await addForm.getByRole('button', { name: '添加' }).click()
-  await expect(page.getByRole('alert')).toHaveText('media_id 应为正整数')
-  await addForm.getByLabel('media_id').fill('3003')
-  await addForm.getByRole('button', { name: '添加' }).click()
-  await expect(page.getByRole('status').filter({ hasText: '已添加' })).toHaveText('已添加「新收藏夹」，已加入同步任务 #99')
-  expect(added).toEqual({ media_id: 3003, monitored: true })
-})
+  let added: unknown = null;
+  await routeApi(
+    page,
+    'POST',
+    (u) => u.pathname === '/api/folders',
+    (route) => {
+      added = route.request().postDataJSON();
+      return json(
+        route,
+        {
+          ...local.folders[0],
+          media_id: 3003,
+          title: '新收藏夹',
+          monitored: true,
+          job: { id: 99, status: 'queued', priority: 0 },
+        },
+        201,
+      );
+    },
+  );
+  const addForm = page.getByRole('form', { name: '添加收藏夹' });
+  await addForm.getByLabel('media_id').fill('abc');
+  await addForm.getByRole('button', { name: '添加' }).click();
+  await expect(page.getByRole('alert')).toHaveText('media_id 应为正整数');
+  await addForm.getByLabel('media_id').fill('3003');
+  await addForm.getByRole('button', { name: '添加' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '已添加' })).toHaveText(
+    '已添加「新收藏夹」，已加入同步任务 #99',
+  );
+  expect(added).toEqual({ media_id: 3003, monitored: true });
+});
 
 test('settings: validation, save survives reload, reset to env', async ({ page, seed }) => {
-  await openLoggedIn(page, seed.password, '/admin/settings')
-  const poll = page.getByLabel('收藏夹轮询间隔')
-  await expect(poll).toHaveValue('30m')
-  await expect(page.getByLabel('下载间隔')).toHaveValue('10m')
+  await openLoggedIn(page, seed.password, '/admin/settings');
+  const poll = page.getByLabel('收藏夹轮询间隔');
+  await expect(poll).toHaveValue('30m');
+  await expect(page.getByLabel('下载间隔')).toHaveValue('10m');
 
-  await poll.fill('5m')
-  await page.getByLabel('P1 静默时间窗').fill('25:00-07:00')
-  await page.getByRole('button', { name: '保存设置' }).click()
-  await expect(page.getByRole('alert')).toHaveText('请修正标红的设置项')
-  await expect(page.getByText('不能小于 10m')).toBeVisible()
-  await expect(page.getByText('时间超出范围：25:00-07:00')).toBeVisible()
+  await poll.fill('5m');
+  await page.getByLabel('P1 静默时间窗').fill('25:00-07:00');
+  await page.getByRole('button', { name: '保存设置' }).click();
+  await expect(page.getByRole('alert')).toHaveText('请修正标红的设置项');
+  await expect(page.getByText('不能小于 10m')).toBeVisible();
+  await expect(page.getByText('时间超出范围：25:00-07:00')).toBeVisible();
 
-  await poll.fill('45m')
-  await page.getByLabel('P1 静默时间窗').fill('1:00-7:00')
-  await page.getByLabel('下载间隔').fill('15m')
-  await page.getByLabel('并发下载数').fill('2')
-  await page.getByLabel('带宽上限').fill('5MB')
-  await page.getByLabel('清晰度策略').selectOption('max:720p')
-  await page.getByLabel('下载 HDR/杜比视界').check()
-  await expect(page.getByLabel('最低剩余比例')).toHaveValue('10%')
-  await expect(page.getByLabel('最低剩余容量')).toHaveValue('50GB')
-  await page.getByLabel('最低剩余比例').fill('0%')
-  await page.getByLabel('最低剩余容量').fill('0')
-  await expect(page.getByLabel('回填历史弹幕（P4，需登录）')).toBeChecked()
-  await page.getByLabel('回填历史弹幕（P4，需登录）').uncheck()
-  await page.getByRole('button', { name: '保存设置' }).click()
-  await expect(page.getByRole('status')).toHaveText('已保存 10 项设置')
-  const disk = (await (await page.request.get('/api/stats')).json()).storage.disk
-  expect([disk.min_free_ratio, disk.min_free_bytes, disk.low]).toEqual([0, 0, false])
+  await poll.fill('45m');
+  await page.getByLabel('P1 静默时间窗').fill('1:00-7:00');
+  await page.getByLabel('下载间隔').fill('15m');
+  await page.getByLabel('并发下载数').fill('2');
+  await page.getByLabel('带宽上限').fill('5MB');
+  await page.getByLabel('清晰度策略').selectOption('max:720p');
+  await page.getByLabel('下载 HDR/杜比视界').check();
+  await expect(page.getByLabel('最低剩余比例')).toHaveValue('10%');
+  await expect(page.getByLabel('最低剩余容量')).toHaveValue('50GB');
+  await page.getByLabel('最低剩余比例').fill('0%');
+  await page.getByLabel('最低剩余容量').fill('0');
+  await expect(page.getByLabel('回填历史弹幕（P4，需登录）')).toBeChecked();
+  await page.getByLabel('回填历史弹幕（P4，需登录）').uncheck();
+  await page.getByRole('button', { name: '保存设置' }).click();
+  await expect(page.getByRole('status')).toHaveText('已保存 10 项设置');
+  const disk = (await (await page.request.get('/api/stats')).json()).storage.disk;
+  expect([disk.min_free_ratio, disk.min_free_bytes, disk.low]).toEqual([0, 0, false]);
 
-  await page.reload()
-  await expect(poll).toHaveValue('45m')
-  await expect(page.getByLabel('P1 静默时间窗')).toHaveValue('01:00-07:00')
-  await expect(page.getByLabel('下载间隔')).toHaveValue('15m')
-  await expect(page.getByLabel('并发下载数')).toHaveValue('2')
-  await expect(page.getByLabel('带宽上限')).toHaveValue('5MB')
-  await expect(page.getByLabel('清晰度策略')).toHaveValue('max:720p')
-  await expect(page.getByLabel('下载 HDR/杜比视界')).toBeChecked()
-  await expect(page.getByLabel('最低剩余比例')).toHaveValue('0%')
-  await expect(page.getByLabel('最低剩余容量')).toHaveValue('0')
-  await expect(page.getByLabel('回填历史弹幕（P4，需登录）')).not.toBeChecked()
+  await page.reload();
+  await expect(poll).toHaveValue('45m');
+  await expect(page.getByLabel('P1 静默时间窗')).toHaveValue('01:00-07:00');
+  await expect(page.getByLabel('下载间隔')).toHaveValue('15m');
+  await expect(page.getByLabel('并发下载数')).toHaveValue('2');
+  await expect(page.getByLabel('带宽上限')).toHaveValue('5MB');
+  await expect(page.getByLabel('清晰度策略')).toHaveValue('max:720p');
+  await expect(page.getByLabel('下载 HDR/杜比视界')).toBeChecked();
+  await expect(page.getByLabel('最低剩余比例')).toHaveValue('0%');
+  await expect(page.getByLabel('最低剩余容量')).toHaveValue('0');
+  await expect(page.getByLabel('回填历史弹幕（P4，需登录）')).not.toBeChecked();
 
-  await page.getByRole('button', { name: '保存设置' }).click()
-  await expect(page.getByRole('status')).toHaveText('没有需要保存的修改')
+  await page.getByRole('button', { name: '保存设置' }).click();
+  await expect(page.getByRole('status')).toHaveText('没有需要保存的修改');
 
-  const pollRow = page.locator('.setting-row').filter({ has: poll })
-  await expect(pollRow.getByText('已覆盖')).toBeVisible()
-  await pollRow.getByRole('button', { name: '恢复默认' }).click()
-  await expect(page.getByRole('status')).toHaveText('「收藏夹轮询间隔」已恢复为环境变量值')
-  await expect(poll).toHaveValue('30m')
-  await expect(pollRow.getByText('已覆盖')).toHaveCount(0)
-})
+  const pollRow = page.locator('.setting-row').filter({ has: poll });
+  await expect(pollRow.getByText('已覆盖')).toBeVisible();
+  await pollRow.getByRole('button', { name: '恢复默认' }).click();
+  await expect(page.getByRole('status')).toHaveText('「收藏夹轮询间隔」已恢复为环境变量值');
+  await expect(poll).toHaveValue('30m');
+  await expect(pollRow.getByText('已覆盖')).toHaveCount(0);
+});
 
 test('jobs: filter, retry and cancel', async ({ page, seed }) => {
-  await openLoggedIn(page, seed.password, '/admin/jobs')
-  const table = page.getByRole('table', { name: '任务列表' })
-  await expect(table.getByText(`bilibili error -404 ${seed.xss}`)).toBeVisible()
+  await openLoggedIn(page, seed.password, '/admin/jobs');
+  const table = page.getByRole('table', { name: '任务列表' });
+  await expect(table.getByText(`bilibili error -404 ${seed.xss}`)).toBeVisible();
 
-  await page.getByLabel('状态').selectOption('failed')
-  await expect(table.getByTestId('job-status')).toHaveText(['失败', '失败'])
-  await page.getByLabel('状态').selectOption('')
-  await page.getByLabel('优先级').selectOption('1')
-  await expect(table.locator('tbody tr').filter({ hasNotText: 'P1 下载' })).toHaveCount(0)
-  await expect(table.locator('tbody tr').filter({ hasText: seed.videos.pending })).toHaveCount(1)
-  await page.getByLabel('优先级').selectOption('')
+  await page.getByLabel('状态').selectOption('failed');
+  await expect(table.getByTestId('job-status')).toHaveText(['失败', '失败']);
+  await page.getByLabel('状态').selectOption('');
+  await page.getByLabel('优先级').selectOption('1');
+  await expect(table.locator('tbody tr').filter({ hasNotText: 'P1 下载' })).toHaveCount(0);
+  await expect(table.locator('tbody tr').filter({ hasText: seed.videos.pending })).toHaveCount(1);
+  await page.getByLabel('优先级').selectOption('');
 
-  const failed = table.getByRole('row').filter({ hasText: 'meta_refresh' }).filter({ hasText: seed.videos.deleted })
-  await expect(failed.getByTestId('job-status')).toHaveText('失败')
-  await failed.getByRole('button', { name: '重试' }).click()
-  await expect(page.getByRole('status')).toHaveText(/^任务 #\d+ 已重新排队$/)
-  await expect(failed.getByTestId('job-status')).toHaveText('排队中')
-  await expect(failed.getByRole('button', { name: '重试' })).toHaveCount(0)
+  const failed = table.getByRole('row').filter({ hasText: 'meta_refresh' }).filter({ hasText: seed.videos.deleted });
+  await expect(failed.getByTestId('job-status')).toHaveText('失败');
+  await failed.getByRole('button', { name: '重试' }).click();
+  await expect(page.getByRole('status')).toHaveText(/^任务 #\d+ 已重新排队$/);
+  await expect(failed.getByTestId('job-status')).toHaveText('排队中');
+  await expect(failed.getByRole('button', { name: '重试' })).toHaveCount(0);
 
-  await failed.getByRole('button', { name: '取消' }).click()
-  await expect(page.getByRole('status')).toHaveText(/^任务 #\d+ 已取消$/)
-  await expect(failed.getByTestId('job-status')).toHaveText('已取消')
-  await expect(failed.getByRole('button', { name: '重试' })).toBeVisible()
+  await failed.getByRole('button', { name: '取消' }).click();
+  await expect(page.getByRole('status')).toHaveText(/^任务 #\d+ 已取消$/);
+  await expect(failed.getByTestId('job-status')).toHaveText('已取消');
+  await expect(failed.getByRole('button', { name: '重试' })).toBeVisible();
 
-  await page.getByLabel('状态').selectOption('cancelled')
-  await expect(table.getByRole('row').filter({ hasText: seed.videos.deleted })).toHaveCount(1)
-})
+  await page.getByLabel('状态').selectOption('cancelled');
+  await expect(table.getByRole('row').filter({ hasText: seed.videos.deleted })).toHaveCount(1);
+});
 
 test('logs: level and time filters, messages as text', async ({ page, seed }) => {
-  await openLoggedIn(page, seed.password, '/admin/logs')
-  const table = page.getByRole('table', { name: '日志' })
-  await expect(table.getByText('job 2 download succeeded')).toBeVisible()
-  await expect(table.getByText('rate limited, backing off')).toBeVisible()
+  await openLoggedIn(page, seed.password, '/admin/logs');
+  const table = page.getByRole('table', { name: '日志' });
+  await expect(table.getByText('job 2 download succeeded')).toBeVisible();
+  await expect(table.getByText('rate limited, backing off')).toBeVisible();
 
-  await page.getByLabel('级别').selectOption('ERROR')
-  await expect(table.getByText(`job 3 meta_refresh failed: ${seed.xss}`)).toBeVisible()
-  await expect(table.getByText('rate limited, backing off')).toHaveCount(0)
-  await expect(table.locator('.log-level')).toHaveText(Array.from({ length: await table.locator('tbody tr').count() }, () => /ERROR|CRITICAL/))
+  await page.getByLabel('级别').selectOption('ERROR');
+  await expect(table.getByText(`job 3 meta_refresh failed: ${seed.xss}`)).toBeVisible();
+  await expect(table.getByText('rate limited, backing off')).toHaveCount(0);
+  await expect(table.locator('.log-level')).toHaveText(
+    Array.from({ length: await table.locator('tbody tr').count() }, () => /ERROR|CRITICAL/),
+  );
 
-  await page.getByLabel('级别').selectOption('WARNING')
-  await expect(table.getByText('rate limited, backing off')).toBeVisible()
-  await expect(table.getByText('job 2 download succeeded')).toHaveCount(0)
+  await page.getByLabel('级别').selectOption('WARNING');
+  await expect(table.getByText('rate limited, backing off')).toBeVisible();
+  await expect(table.getByText('job 2 download succeeded')).toHaveCount(0);
 
-  await page.getByLabel('起始时间').fill('2099-01-01T00:00')
-  await expect(page.getByText('没有符合条件的日志。')).toBeVisible()
-})
+  await page.getByLabel('起始时间').fill('2099-01-01T00:00');
+  await expect(page.getByText('没有符合条件的日志。')).toBeVisible();
+});
 
 test('tokens: create shows plaintext once, then revoke', async ({ page, seed }) => {
-  await openLoggedIn(page, seed.password, '/admin/tokens')
-  const table = page.getByRole('table', { name: 'Token 列表' })
-  await expect(table.getByRole('row', { name: /油猴脚本/ })).toContainText('有效')
-  await expect(table.getByRole('row', { name: /旧手机/ })).toContainText('已撤销')
-  await expect(table.getByRole('row', { name: /旧手机/ }).getByRole('button', { name: '撤销' })).toHaveCount(0)
+  await openLoggedIn(page, seed.password, '/admin/tokens');
+  const table = page.getByRole('table', { name: 'Token 列表' });
+  await expect(table.getByRole('row', { name: /油猴脚本/ })).toContainText('有效');
+  await expect(table.getByRole('row', { name: /旧手机/ })).toContainText('已撤销');
+  await expect(table.getByRole('row', { name: /旧手机/ }).getByRole('button', { name: '撤销' })).toHaveCount(0);
 
-  const form = page.getByRole('form', { name: '创建 Token' })
-  await form.getByRole('button', { name: '创建' }).click()
-  await expect(form.getByRole('alert')).toHaveText('请填写名称')
-  await form.getByLabel('名称').fill('e2e 脚本')
-  await form.getByLabel(/us:enqueue/).check()
-  await form.getByRole('button', { name: '创建' }).click()
-  const plaintext = await form.getByLabel('新 Token').inputValue()
-  expect(plaintext).toMatch(/^ba_[\w-]{20,}$/)
-  const row = table.getByRole('row', { name: /e2e 脚本/ })
-  await expect(row).toContainText('us:enqueue, us:read')
-  await expect(row).toContainText('有效')
+  const form = page.getByRole('form', { name: '创建 Token' });
+  await form.getByRole('button', { name: '创建' }).click();
+  await expect(form.getByRole('alert')).toHaveText('请填写名称');
+  await form.getByLabel('名称').fill('e2e 脚本');
+  await form.getByLabel(/us:enqueue/).check();
+  await form.getByRole('button', { name: '创建' }).click();
+  const plaintext = await form.getByLabel('新 Token').inputValue();
+  expect(plaintext).toMatch(/^ba_[\w-]{20,}$/);
+  const row = table.getByRole('row', { name: /e2e 脚本/ });
+  await expect(row).toContainText('us:enqueue, us:read');
+  await expect(row).toContainText('有效');
 
-  await page.reload()
-  await expect(row).toBeVisible()
-  await expect(page.getByLabel('新 Token')).toHaveCount(0)
-  await expect(page.getByText(plaintext)).toHaveCount(0)
+  await page.reload();
+  await expect(row).toBeVisible();
+  await expect(page.getByLabel('新 Token')).toHaveCount(0);
+  await expect(page.getByText(plaintext)).toHaveCount(0);
 
-  page.once('dialog', (d) => d.accept())
-  await row.getByRole('button', { name: '撤销' }).click()
-  await expect(page.getByRole('status')).toHaveText('已撤销「e2e 脚本」')
-  await expect(row).toContainText('已撤销')
-  await expect(row.getByRole('button', { name: '撤销' })).toHaveCount(0)
-})
+  page.once('dialog', (d) => d.accept());
+  await row.getByRole('button', { name: '撤销' }).click();
+  await expect(page.getByRole('status')).toHaveText('已撤销「e2e 脚本」');
+  await expect(row).toContainText('已撤销');
+  await expect(row.getByRole('button', { name: '撤销' })).toHaveCount(0);
+});

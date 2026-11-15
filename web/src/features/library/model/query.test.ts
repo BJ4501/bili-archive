@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_FILTER,
   PAGE_SIZE,
@@ -8,14 +8,14 @@ import {
   toLibraryQuery,
   withFilter,
   type LibraryFilter,
-} from './query'
+} from './query';
 
-const filter = (patch: Partial<LibraryFilter> = {}): LibraryFilter => ({ ...DEFAULT_FILTER, ...patch })
+const filter = (patch: Partial<LibraryFilter> = {}): LibraryFilter => ({ ...DEFAULT_FILTER, ...patch });
 
 describe('parseLibraryQuery', () => {
   it('returns defaults for an empty query', () => {
-    expect(parseLibraryQuery({})).toEqual(DEFAULT_FILTER)
-  })
+    expect(parseLibraryQuery({})).toEqual(DEFAULT_FILTER);
+  });
 
   it('reads every field', () => {
     expect(
@@ -50,8 +50,8 @@ describe('parseLibraryQuery', () => {
       sort: 'view',
       order: 'asc',
       page: 3,
-    })
-  })
+    });
+  });
 
   it('drops invalid values', () => {
     expect(
@@ -69,18 +69,18 @@ describe('parseLibraryQuery', () => {
         order: 'up',
         page: '0',
       }),
-    ).toEqual(filter({ remote_status: ['deleted'] }))
-  })
+    ).toEqual(filter({ remote_status: ['deleted'] }));
+  });
 
   it('takes the first of repeated keys and ignores nulls', () => {
-    expect(parseLibraryQuery({ q: ['a', 'b'], up: [null, '1'], folder: null })).toEqual(filter({ q: 'a' }))
-  })
-})
+    expect(parseLibraryQuery({ q: ['a', 'b'], up: [null, '1'], folder: null })).toEqual(filter({ q: 'a' }));
+  });
+});
 
 describe('toLibraryQuery', () => {
   it('omits defaults', () => {
-    expect(toLibraryQuery(DEFAULT_FILTER)).toEqual({})
-  })
+    expect(toLibraryQuery(DEFAULT_FILTER)).toEqual({});
+  });
 
   it('round-trips through parseLibraryQuery', () => {
     const value = filter({
@@ -98,25 +98,25 @@ describe('toLibraryQuery', () => {
       sort: 'duration',
       order: 'asc',
       page: 2,
-    })
-    const query = toLibraryQuery(value)
-    expect(query).toMatchObject({ remote_status: 'invisible,deleted', dur_min: '0', page: '2' })
-    expect(parseLibraryQuery(query)).toEqual(value)
-  })
-})
+    });
+    const query = toLibraryQuery(value);
+    expect(query).toMatchObject({ remote_status: 'invisible,deleted', dur_min: '0', page: '2' });
+    expect(parseLibraryQuery(query)).toEqual(value);
+  });
+});
 
 describe('withFilter', () => {
   it('resets the page unless it is patched', () => {
-    expect(withFilter(filter({ page: 4 }), { codec: 'av1' })).toEqual(filter({ codec: 'av1' }))
-    expect(withFilter(filter({ page: 4 }), { page: 5 }).page).toBe(5)
-  })
-})
+    expect(withFilter(filter({ page: 4 }), { codec: 'av1' })).toEqual(filter({ codec: 'av1' }));
+    expect(withFilter(filter({ page: 4 }), { page: 5 }).page).toBe(5);
+  });
+});
 
 describe('toApiQuery', () => {
   it('maps the filter to API parameters with local day bounds', () => {
     const api = toApiQuery(
       filter({ remote_status: ['deleted', 'invisible'], fav_from: '2026-10-01', fav_to: '2026-10-21', page: 2 }),
-    )
+    );
     expect(api).toMatchObject({
       q: null,
       remote_status: 'deleted,invisible',
@@ -128,14 +128,14 @@ describe('toApiQuery', () => {
       order: 'desc',
       page: 2,
       page_size: PAGE_SIZE,
-    })
-  })
-})
+    });
+  });
+});
 
 describe('isFiltered', () => {
   it('ignores sort, order and page', () => {
-    expect(isFiltered(filter({ sort: 'view', order: 'asc', page: 3 }))).toBe(false)
-    expect(isFiltered(filter({ up: 1 }))).toBe(true)
-    expect(isFiltered(filter({ q: 'x' }))).toBe(true)
-  })
-})
+    expect(isFiltered(filter({ sort: 'view', order: 'asc', page: 3 }))).toBe(false);
+    expect(isFiltered(filter({ up: 1 }))).toBe(true);
+    expect(isFiltered(filter({ q: 'x' }))).toBe(true);
+  });
+});

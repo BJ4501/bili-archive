@@ -1,24 +1,24 @@
-import { existsSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { defineConfig, devices } from '@playwright/test'
-import { CONFIG_DIR, DATA_DIR, E2E_DIR, E2E_PORT } from './e2e/env'
+import { existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, devices } from '@playwright/test';
+import { CONFIG_DIR, DATA_DIR, E2E_DIR, E2E_PORT } from './e2e/env';
 
-const here = dirname(fileURLToPath(import.meta.url))
-const serverDir = resolve(here, '../server')
-const dist = join(here, 'dist')
-const python = process.env.E2E_PYTHON ?? join(serverDir, '.venv/bin/python')
+const here = dirname(fileURLToPath(import.meta.url));
+const serverDir = resolve(here, '../server');
+const dist = join(here, 'dist');
+const python = process.env.E2E_PYTHON ?? join(serverDir, '.venv/bin/python');
 
 if (!existsSync(join(dist, 'index.html'))) {
-  throw new Error('web/dist is missing: run `npm run build` before `npm run e2e`')
+  throw new Error('web/dist is missing: run `npm run build` before `npm run e2e`');
 }
 
-const quote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`
-const seed = `${quote(python)} -m tests.seed_demo ${quote(CONFIG_DIR)} ${quote(DATA_DIR)}`
+const quote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
+const seed = `${quote(python)} -m tests.seed_demo ${quote(CONFIG_DIR)} ${quote(DATA_DIR)}`;
 const serve = [
   `exec ${quote(python)} -m tests.e2e_server --port ${E2E_PORT}`,
   `--config ${quote(CONFIG_DIR)} --data ${quote(DATA_DIR)} --web-dist ${quote(dist)}`,
-].join(' ')
+].join(' ');
 
 export default defineConfig({
   testDir: './e2e',
@@ -41,4 +41,4 @@ export default defineConfig({
     stdout: 'pipe',
     stderr: 'pipe',
   },
-})
+});

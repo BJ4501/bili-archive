@@ -1,8 +1,8 @@
-import js from '@eslint/js'
-import { defineConfig } from 'eslint/config'
-import hooks from 'eslint-plugin-react-hooks'
-import globals from 'globals'
-import ts from 'typescript-eslint'
+import js from '@eslint/js';
+import { defineConfig } from 'eslint/config';
+import hooks from 'eslint-plugin-react-hooks';
+import globals from 'globals';
+import ts from 'typescript-eslint';
 
 export default defineConfig([
   {
@@ -18,4 +18,4 @@ export default defineConfig([
       'react-hooks/exhaustive-deps': 'error',
     },
   },
-])
+]);

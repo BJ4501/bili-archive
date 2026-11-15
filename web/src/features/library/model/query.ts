@@ -1,27 +1,27 @@
-import type { Query, QueryValue } from '@/shared/lib/query'
-import { ARCHIVE_STATUSES, CODEC_LABELS, REMOTE_STATUSES } from '@/shared/model/video'
+import type { Query, QueryValue } from '@/shared/lib/query';
+import { ARCHIVE_STATUSES, CODEC_LABELS, REMOTE_STATUSES } from '@/shared/model/video';
 
-export const SORT_FIELDS = ['fav_time', 'pubdate', 'view', 'duration'] as const
-export type SortField = (typeof SORT_FIELDS)[number]
-export type SortOrder = 'asc' | 'desc'
+export const SORT_FIELDS = ['fav_time', 'pubdate', 'view', 'duration'] as const;
+export type SortField = (typeof SORT_FIELDS)[number];
+export type SortOrder = 'asc' | 'desc';
 
-export const PAGE_SIZE = 30
+export const PAGE_SIZE = 30;
 
 export interface LibraryFilter {
-  q: string
-  folder: number | null
-  up: number | null
-  remote_status: string[]
-  archive_status: string[]
-  qn: number | null
-  codec: string
-  dur_min: number | null
-  dur_max: number | null
-  fav_from: string
-  fav_to: string
-  sort: SortField
-  order: SortOrder
-  page: number
+  q: string;
+  folder: number | null;
+  up: number | null;
+  remote_status: string[];
+  archive_status: string[];
+  qn: number | null;
+  codec: string;
+  dur_min: number | null;
+  dur_max: number | null;
+  fav_from: string;
+  fav_to: string;
+  sort: SortField;
+  order: SortOrder;
+  page: number;
 }
 
 export const DEFAULT_FILTER: Readonly<LibraryFilter> = Object.freeze({
@@ -39,42 +39,42 @@ export const DEFAULT_FILTER: Readonly<LibraryFilter> = Object.freeze({
   sort: 'fav_time',
   order: 'desc',
   page: 1,
-})
+});
 
-type RawValue = QueryValue | QueryValue[] | undefined
+type RawValue = QueryValue | QueryValue[] | undefined;
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function first(value: RawValue): string {
-  const v = Array.isArray(value) ? value[0] : value
-  return typeof v === 'string' ? v.trim() : ''
+  const v = Array.isArray(value) ? value[0] : value;
+  return typeof v === 'string' ? v.trim() : '';
 }
 
 function int(value: RawValue, min: number): number | null {
-  const text = first(value)
-  if (!/^\d+$/.test(text)) return null
-  const n = Number(text)
-  return Number.isSafeInteger(n) && n >= min ? n : null
+  const text = first(value);
+  if (!/^\d+$/.test(text)) return null;
+  const n = Number(text);
+  return Number.isSafeInteger(n) && n >= min ? n : null;
 }
 
 function oneOf<T extends string>(value: RawValue, allowed: readonly T[], fallback: T): T {
-  const text = first(value) as T
-  return allowed.includes(text) ? text : fallback
+  const text = first(value) as T;
+  return allowed.includes(text) ? text : fallback;
 }
 
 function list(value: RawValue, allowed: readonly string[]): string[] {
   const items = first(value)
     .split(',')
-    .map((s) => s.trim())
-  return allowed.filter((s) => items.includes(s))
+    .map((s) => s.trim());
+  return allowed.filter((s) => items.includes(s));
 }
 
 function date(value: RawValue): string {
-  const text = first(value)
-  if (!DATE_RE.test(text)) return ''
-  const [y, m, d] = text.split('-').map(Number) as [number, number, number]
-  const parsed = new Date(y, m - 1, d)
-  return parsed.getFullYear() === y && parsed.getMonth() === m - 1 && parsed.getDate() === d ? text : ''
+  const text = first(value);
+  if (!DATE_RE.test(text)) return '';
+  const [y, m, d] = text.split('-').map(Number) as [number, number, number];
+  const parsed = new Date(y, m - 1, d);
+  return parsed.getFullYear() === y && parsed.getMonth() === m - 1 && parsed.getDate() === d ? text : '';
 }
 
 export function parseLibraryQuery(query: Query): LibraryFilter {
@@ -93,34 +93,34 @@ export function parseLibraryQuery(query: Query): LibraryFilter {
     sort: oneOf(query.sort, SORT_FIELDS, DEFAULT_FILTER.sort),
     order: oneOf(query.order, ['asc', 'desc'] as const, DEFAULT_FILTER.order),
     page: int(query.page, 1) ?? 1,
-  }
+  };
 }
 
 export function toLibraryQuery(filter: LibraryFilter): Record<string, string> {
-  const query: Record<string, string> = {}
+  const query: Record<string, string> = {};
   for (const key of Object.keys(DEFAULT_FILTER) as (keyof LibraryFilter)[]) {
-    const value = filter[key]
-    const fallback = DEFAULT_FILTER[key]
-    if (value === null || value === '' || value === fallback) continue
+    const value = filter[key];
+    const fallback = DEFAULT_FILTER[key];
+    if (value === null || value === '' || value === fallback) continue;
     if (Array.isArray(value)) {
-      if (value.length) query[key] = value.join(',')
+      if (value.length) query[key] = value.join(',');
     } else {
-      query[key] = String(value)
+      query[key] = String(value);
     }
   }
-  return query
+  return query;
 }
 
 export function withFilter(filter: LibraryFilter, patch: Partial<LibraryFilter>): LibraryFilter {
-  return { ...filter, page: 1, ...patch }
+  return { ...filter, page: 1, ...patch };
 }
 
 export function dayStart(day: string): string {
-  return new Date(`${day}T00:00:00`).toISOString()
+  return new Date(`${day}T00:00:00`).toISOString();
 }
 
 export function dayEnd(day: string): string {
-  return new Date(`${day}T23:59:59.999`).toISOString()
+  return new Date(`${day}T23:59:59.999`).toISOString();
 }
 
 export function toApiQuery(filter: LibraryFilter): Record<string, string | number | null> {
@@ -140,9 +140,9 @@ export function toApiQuery(filter: LibraryFilter): Record<string, string | numbe
     order: filter.order,
     page: filter.page,
     page_size: PAGE_SIZE,
-  }
+  };
 }
 
 export function isFiltered(filter: LibraryFilter): boolean {
-  return Object.keys(toLibraryQuery(filter)).some((key) => !['sort', 'order', 'page'].includes(key))
+  return Object.keys(toLibraryQuery(filter)).some((key) => !['sort', 'order', 'page'].includes(key));
 }

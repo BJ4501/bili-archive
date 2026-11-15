@@ -44,8 +44,9 @@
   --focus-ring: 0 0 0 3px rgb(0 161 214 / 20%);
 
   /* Typography */
-  --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
-    'Noto Sans CJK SC', system-ui, sans-serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC',
+    system-ui, sans-serif;
   --font-size-body: 14px;
   --font-size-sm: 12px;
   --font-size-h1: 20px;

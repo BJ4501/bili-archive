@@ -1,14 +1,8 @@
 export type PlayerAction =
-  | 'toggle-play'
-  | 'seek-back'
-  | 'seek-forward'
-  | 'volume-up'
-  | 'volume-down'
-  | 'fullscreen'
-  | 'toggle-danmaku'
+  'toggle-play' | 'seek-back' | 'seek-forward' | 'volume-up' | 'volume-down' | 'fullscreen' | 'toggle-danmaku';
 
-export const SEEK_STEP = 5
-export const VOLUME_STEP = 0.1
+export const SEEK_STEP = 5;
+export const VOLUME_STEP = 0.1;
 
 const KEYS: Record<string, PlayerAction> = {
   ' ': 'toggle-play',
@@ -20,29 +14,29 @@ const KEYS: Record<string, PlayerAction> = {
   F: 'fullscreen',
   d: 'toggle-danmaku',
   D: 'toggle-danmaku',
-}
+};
 
-const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT'])
-const CLICKABLE_TAGS = new Set(['BUTTON', 'A', 'SUMMARY'])
+const TYPING_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
+const CLICKABLE_TAGS = new Set(['BUTTON', 'A', 'SUMMARY']);
 
 interface KeyInput {
-  key: string
-  ctrlKey: boolean
-  metaKey: boolean
-  altKey: boolean
+  key: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  altKey: boolean;
 }
 
 interface TargetInfo {
-  tagName: string
-  isContentEditable: boolean
+  tagName: string;
+  isContentEditable: boolean;
 }
 
 export function keyAction(event: KeyInput, target: TargetInfo | null): PlayerAction | null {
-  if (event.ctrlKey || event.metaKey || event.altKey) return null
-  if (target && (TYPING_TAGS.has(target.tagName) || target.isContentEditable)) return null
-  const action = KEYS[event.key] ?? null
-  if (action === 'toggle-play' && target && CLICKABLE_TAGS.has(target.tagName)) return null
-  return action
+  if (event.ctrlKey || event.metaKey || event.altKey) return null;
+  if (target && (TYPING_TAGS.has(target.tagName) || target.isContentEditable)) return null;
+  const action = KEYS[event.key] ?? null;
+  if (action === 'toggle-play' && target && CLICKABLE_TAGS.has(target.tagName)) return null;
+  return action;
 }
 
-export const clampVolume = (value: number): number => Math.round(Math.min(1, Math.max(0, value)) * 100) / 100
+export const clampVolume = (value: number): number => Math.round(Math.min(1, Math.max(0, value)) * 100) / 100;

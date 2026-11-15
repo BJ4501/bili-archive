@@ -1,66 +1,66 @@
-import { expect, expectLoginRedirect, loginAs, test } from './fixtures'
+import { expect, expectLoginRedirect, loginAs, test } from './fixtures';
 
 test('login redirects back to the watch page and logout returns to login', async ({ page, seed }) => {
-  const bvid = seed.videos.main
-  const watch = `/watch/${bvid}`
+  const bvid = seed.videos.main;
+  const watch = `/watch/${bvid}`;
 
-  await page.goto(watch)
-  await expectLoginRedirect(page, watch)
-  await expect(page.getByRole('banner')).toHaveCount(0)
+  await page.goto(watch);
+  await expectLoginRedirect(page, watch);
+  await expect(page.getByRole('banner')).toHaveCount(0);
 
-  await loginAs(page, 'wrong-password')
-  await expect(page.getByRole('alert')).toHaveText('密码错误')
+  await loginAs(page, 'wrong-password');
+  await expect(page.getByRole('alert')).toHaveText('密码错误');
 
-  await loginAs(page, seed.password)
-  await expect(page).toHaveURL(watch)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('演示视频：多P与换源')
+  await loginAs(page, seed.password);
+  await expect(page).toHaveURL(watch);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('演示视频：多P与换源');
 
-  await page.getByRole('button', { name: '退出' }).click()
-  await expect(page).toHaveURL('/login')
+  await page.getByRole('button', { name: '退出' }).click();
+  await expect(page).toHaveURL('/login');
 
-  await page.goto(watch)
-  await expectLoginRedirect(page, watch)
-})
+  await page.goto(watch);
+  await expectLoginRedirect(page, watch);
+});
 
 test('top bar navigation and UGC rendered as text', async ({ page, seed }) => {
-  await page.goto('/')
-  await expect(page).toHaveURL('/login')
-  await loginAs(page, seed.password)
-  await expect(page).toHaveURL('/')
+  await page.goto('/');
+  await expect(page).toHaveURL('/login');
+  await loginAs(page, seed.password);
+  await expect(page).toHaveURL('/');
 
-  const injected = page.getByRole('link', { name: `已删除视频${seed.xss}` })
-  await expect(injected).toBeVisible()
+  const injected = page.getByRole('link', { name: `已删除视频${seed.xss}` });
+  await expect(injected).toBeVisible();
   for (const src of await page.locator('main img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('src')))) {
-    expect(src).toMatch(/^\/media\/covers\/BV\w+\?w=320$/)
+    expect(src).toMatch(/^\/media\/covers\/BV\w+\?w=320$/);
   }
-  await injected.click()
-  await expect(page).toHaveURL(`/watch/${seed.videos.deleted}`)
-  await expect(page.getByText(`简介里有注入${seed.xss}`)).toBeVisible()
+  await injected.click();
+  await expect(page).toHaveURL(`/watch/${seed.videos.deleted}`);
+  await expect(page.getByText(`简介里有注入${seed.xss}`)).toBeVisible();
 
-  await page.getByRole('banner').getByRole('link', { name: '管理' }).click()
-  await expect(page).toHaveURL('/admin/stats')
-  await expect(page.getByRole('heading', { name: '统计' })).toBeVisible()
-  await page.getByRole('link', { name: '任务队列' }).click()
-  await expect(page).toHaveURL('/admin/jobs')
-  await expect(page.getByRole('heading', { name: '任务队列' })).toBeVisible()
+  await page.getByRole('banner').getByRole('link', { name: '管理' }).click();
+  await expect(page).toHaveURL('/admin/stats');
+  await expect(page.getByRole('heading', { name: '统计' })).toBeVisible();
+  await page.getByRole('link', { name: '任务队列' }).click();
+  await expect(page).toHaveURL('/admin/jobs');
+  await expect(page.getByRole('heading', { name: '任务队列' })).toBeVisible();
 
-  await page.getByRole('banner').getByRole('link', { name: '库' }).click()
-  await expect(page).toHaveURL('/')
-})
+  await page.getByRole('banner').getByRole('link', { name: '库' }).click();
+  await expect(page).toHaveURL('/');
+});
 
 test('backend keeps JSON 404 for unknown API paths and serves the SPA elsewhere', async ({ request }) => {
-  const api = await request.get('/api/nope')
-  expect(api.status()).toBe(404)
-  expect(await api.json()).toEqual({ detail: 'Not Found' })
-  expect((await request.get('/assets/missing.js')).status()).toBe(404)
-  const spa = await request.get('/admin/logs')
-  expect(spa.status()).toBe(200)
-  expect(await spa.text()).toContain('<div id="app">')
-})
+  const api = await request.get('/api/nope');
+  expect(api.status()).toBe(404);
+  expect(await api.json()).toEqual({ detail: 'Not Found' });
+  expect((await request.get('/assets/missing.js')).status()).toBe(404);
+  const spa = await request.get('/admin/logs');
+  expect(spa.status()).toBe(200);
+  expect(await spa.text()).toContain('<div id="app">');
+});
 
 test('unknown SPA route shows not found page', async ({ page, seed }) => {
-  await page.goto('/login')
-  await loginAs(page, seed.password)
-  await page.goto('/no/such/page')
-  await expect(page.getByRole('heading', { name: '页面不存在' })).toBeVisible()
-})
+  await page.goto('/login');
+  await loginAs(page, seed.password);
+  await page.goto('/no/such/page');
+  await expect(page.getByRole('heading', { name: '页面不存在' })).toBeVisible();
+});

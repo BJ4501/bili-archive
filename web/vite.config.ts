@@ -1,9 +1,9 @@
-import { defineConfig } from 'vitest/config'
-import { fileURLToPath, URL } from 'node:url'
-import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
+import { defineConfig } from 'vitest/config';
+import { fileURLToPath, URL } from 'node:url';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 
-const backend = process.env.BACKEND_URL ?? 'http://127.0.0.1:8686'
+const backend = process.env.BACKEND_URL ?? 'http://127.0.0.1:8686';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -24,4 +24,4 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     environment: 'node',
   },
-})
+});

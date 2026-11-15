@@ -1,70 +1,141 @@
-import { useState } from 'react'
-import { getSettings, putSettings, type SettingsState } from '@/api/admin'
-import { useAction } from '@/shared/hooks/useAction'
-import { useResource } from '@/shared/hooks/useResource'
-import ActionResult from '@/shared/ui/ActionResult'
-import StatusMessage from '@/shared/ui/StatusMessage'
-import { Badge, Button, Input, checkClass, fieldClass, panelClass } from '@/shared/ui/primitives'
-import QualitySelect from '../components/QualitySelect'
-import { AdminPage } from '../components/structure'
-import { SETTING_FIELDS, SETTING_GROUPS, diffSettings, toForm, toFormValue, type SettingField, type SettingsForm } from '../model/settings'
+import { useState } from 'react';
+import { getSettings, putSettings, type SettingsState } from '@/api/admin';
+import { useAction } from '@/shared/hooks/useAction';
+import { useResource } from '@/shared/hooks/useResource';
+import ActionResult from '@/shared/ui/ActionResult';
+import StatusMessage from '@/shared/ui/StatusMessage';
+import { Badge, Button, Input, checkClass, fieldClass, panelClass } from '@/shared/ui/primitives';
+import QualitySelect from '../components/QualitySelect';
+import { AdminPage } from '../components/structure';
+import {
+  SETTING_FIELDS,
+  SETTING_GROUPS,
+  diffSettings,
+  toForm,
+  toFormValue,
+  type SettingField,
+  type SettingsForm,
+} from '../model/settings';
 
-const DANMAKU_TIERS = '<7 天每天；7–30 天每 3 天；30–365 天每 14 天；>365 天每 60 天'
-const COMMENT_TIERS = '<7 天每天；7–30 天每周；30–365 天每月；>365 天每季度'
+const DANMAKU_TIERS = '<7 天每天；7–30 天每 3 天；30–365 天每 14 天；>365 天每 60 天';
+const COMMENT_TIERS = '<7 天每天；7–30 天每周；30–365 天每月；>365 天每季度';
 
 /* Floated legend sits inside the card like a heading instead of cutting the border. */
 export default function SettingsPage() {
-  const { data, setData, error, loading } = useResource(getSettings)
-  const [draft, setDraft] = useState<SettingsForm | null>(null)
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const form = draft ?? toForm(data?.effective ?? {})
-  const action = useAction()
+  const { data, setData, error, loading } = useResource(getSettings);
+  const [draft, setDraft] = useState<SettingsForm | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const form = draft ?? toForm(data?.effective ?? {});
+  const action = useAction();
   function apply(state: SettingsState): void {
-    setData(state)
-    setDraft(toForm(state.effective))
-    setErrors({})
+    setData(state);
+    setDraft(toForm(state.effective));
+    setErrors({});
   }
-  const edit = (key: string, value: string | boolean) => setDraft({ ...form, [key]: value })
+  const edit = (key: string, value: string | boolean) => setDraft({ ...form, [key]: value });
   const envText = (field: SettingField): string => {
-    const value = toFormValue(field, data?.env[field.key])
-    return typeof value === 'boolean' ? value ? '开' : '关' : value === '' ? '（空）' : value
-  }
-  const save = () => action.run(async () => {
-    if (!data) return
-    const diff = diffSettings(form, data.effective)
-    setErrors(diff.errors)
-    if (Object.keys(diff.errors).length) throw new Error('请修正标红的设置项')
-    if (!Object.keys(diff.changes).length) return '没有需要保存的修改'
-    apply(await putSettings(diff.changes))
-    return `已保存 ${Object.keys(diff.changes).length} 项设置`
-  })
-  const reset = (field: SettingField) => action.run(async () => {
-    apply(await putSettings({ [field.key]: null }))
-    return `「${field.label}」已恢复为环境变量值`
-  })
-  return <AdminPage>
-    <h1>设置</h1><StatusMessage loading={loading && !data} error={error} />
-    {data && <form className="settings-form flex flex-col gap-4" noValidate onSubmit={(event) => { event.preventDefault(); void save() }}>
-      {SETTING_GROUPS.map((group) => <fieldset key={group} className={`${panelClass} [&>legend+*]:clear-both`}>
-        <legend className="float-left mb-4 w-full border-b border-border pb-3 text-lg font-medium">{group}</legend>
-        {SETTING_FIELDS.filter((field) => field.group === group).map((field) => <div key={field.key} className="setting-row mb-4 last:mb-0 [&_input:not([type=checkbox])]:max-w-[392px] [&_select]:max-w-[392px]">
-          {field.kind === 'bool'
-            ? <label className={checkClass}><input type="checkbox" name={field.key} checked={Boolean(form[field.key])} onChange={(event) => edit(field.key, event.currentTarget.checked)} />{field.label}</label>
-            : <label className={fieldClass}>
-              <span>{field.label}</span>
-              {field.kind === 'quality'
-                ? <QualitySelect value={String(form[field.key])} label={field.label} onChange={(value) => edit(field.key, value)} />
-                : <Input value={String(form[field.key] ?? '')} onChange={(event) => edit(field.key, event.currentTarget.value)} name={field.key} aria-invalid={!!errors[field.key]} aria-describedby={`${field.key}-hint`} autoComplete="off" />}
-            </label>}
-          <p id={`${field.key}-hint`} className="mt-1 text-sm text-weak">
-            {field.hint && <span>{field.hint}；</span>}环境变量值：{envText(field)}
-            {field.key in data.overrides && <><Badge className="ml-2">已覆盖</Badge><Button variant="link" disabled={action.busy} onClick={() => reset(field)}>恢复默认</Button></>}
-          </p>
-          {errors[field.key] && <p className="notice error text-danger">{errors[field.key]}</p>}
-        </div>)}
-        {group === '刷新策略' && <><p className="text-sm text-muted">弹幕刷新（F-DM-4）：{DANMAKU_TIERS}；失效视频停止刷新。</p><p className="text-sm text-muted">评论刷新（F-CM-4）：{COMMENT_TIERS}。</p></>}
-      </fieldset>)}
-      <div className="form-actions flex items-center gap-4"><Button type="submit" variant="primary" disabled={action.busy}>保存设置</Button><ActionResult {...action} /></div>
-    </form>}
-  </AdminPage>
+    const value = toFormValue(field, data?.env[field.key]);
+    return typeof value === 'boolean' ? (value ? '开' : '关') : value === '' ? '（空）' : value;
+  };
+  const save = () =>
+    action.run(async () => {
+      if (!data) return;
+      const diff = diffSettings(form, data.effective);
+      setErrors(diff.errors);
+      if (Object.keys(diff.errors).length) throw new Error('请修正标红的设置项');
+      if (!Object.keys(diff.changes).length) return '没有需要保存的修改';
+      apply(await putSettings(diff.changes));
+      return `已保存 ${Object.keys(diff.changes).length} 项设置`;
+    });
+  const reset = (field: SettingField) =>
+    action.run(async () => {
+      apply(await putSettings({ [field.key]: null }));
+      return `「${field.label}」已恢复为环境变量值`;
+    });
+  return (
+    <AdminPage>
+      <h1>设置</h1>
+      <StatusMessage loading={loading && !data} error={error} />
+      {data && (
+        <form
+          className="settings-form flex flex-col gap-4"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          {SETTING_GROUPS.map((group) => (
+            <fieldset key={group} className={`${panelClass} [&>legend+*]:clear-both`}>
+              <legend className="float-left mb-4 w-full border-b border-border pb-3 text-lg font-medium">
+                {group}
+              </legend>
+              {SETTING_FIELDS.filter((field) => field.group === group).map((field) => (
+                <div
+                  key={field.key}
+                  className="setting-row mb-4 last:mb-0 [&_input:not([type=checkbox])]:max-w-[392px] [&_select]:max-w-[392px]"
+                >
+                  {field.kind === 'bool' ? (
+                    <label className={checkClass}>
+                      <input
+                        type="checkbox"
+                        name={field.key}
+                        checked={Boolean(form[field.key])}
+                        onChange={(event) => edit(field.key, event.currentTarget.checked)}
+                      />
+                      {field.label}
+                    </label>
+                  ) : (
+                    <label className={fieldClass}>
+                      <span>{field.label}</span>
+                      {field.kind === 'quality' ? (
+                        <QualitySelect
+                          value={String(form[field.key])}
+                          label={field.label}
+                          onChange={(value) => edit(field.key, value)}
+                        />
+                      ) : (
+                        <Input
+                          value={String(form[field.key] ?? '')}
+                          onChange={(event) => edit(field.key, event.currentTarget.value)}
+                          name={field.key}
+                          aria-invalid={!!errors[field.key]}
+                          aria-describedby={`${field.key}-hint`}
+                          autoComplete="off"
+                        />
+                      )}
+                    </label>
+                  )}
+                  <p id={`${field.key}-hint`} className="mt-1 text-sm text-weak">
+                    {field.hint && <span>{field.hint}；</span>}环境变量值：{envText(field)}
+                    {field.key in data.overrides && (
+                      <>
+                        <Badge className="ml-2">已覆盖</Badge>
+                        <Button variant="link" disabled={action.busy} onClick={() => reset(field)}>
+                          恢复默认
+                        </Button>
+                      </>
+                    )}
+                  </p>
+                  {errors[field.key] && <p className="notice error text-danger">{errors[field.key]}</p>}
+                </div>
+              ))}
+              {group === '刷新策略' && (
+                <>
+                  <p className="text-sm text-muted">弹幕刷新（F-DM-4）：{DANMAKU_TIERS}；失效视频停止刷新。</p>
+                  <p className="text-sm text-muted">评论刷新（F-CM-4）：{COMMENT_TIERS}。</p>
+                </>
+              )}
+            </fieldset>
+          ))}
+          <div className="form-actions flex items-center gap-4">
+            <Button type="submit" variant="primary" disabled={action.busy}>
+              保存设置
+            </Button>
+            <ActionResult {...action} />
+          </div>
+        </form>
+      )}
+    </AdminPage>
+  );
 }

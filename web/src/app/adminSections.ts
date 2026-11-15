@@ -9,4 +9,4 @@ export const ADMIN_SECTIONS = [
   { path: 'logs', title: '日志', load: () => import('@/features/admin/pages/LogsPage') },
   { path: 'settings', title: '设置', load: () => import('@/features/admin/pages/SettingsPage') },
   { path: 'tokens', title: '脚本 Token', load: () => import('@/features/admin/pages/TokensPage') },
-] as const
+] as const;

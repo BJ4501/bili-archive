@@ -1,76 +1,129 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { listComments } from '@/api/player'
-import type { CommentItem, CommentPage, CommentSort } from '@/api/types'
-import { describeError } from '@/shared/lib/errors'
-import { formatCount, formatDateTime, formatUnixTime } from '@/shared/lib/format'
-import StatusMessage from '@/shared/ui/StatusMessage'
-import { Badge, Button, Panel } from '@/shared/ui/primitives'
-import { avatarInitial, commentCoverage, commentSegments } from '../model/comments'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { listComments } from '@/api/player';
+import type { CommentItem, CommentPage, CommentSort } from '@/api/types';
+import { describeError } from '@/shared/lib/errors';
+import { formatCount, formatDateTime, formatUnixTime } from '@/shared/lib/format';
+import StatusMessage from '@/shared/ui/StatusMessage';
+import { Badge, Button, Panel } from '@/shared/ui/primitives';
+import { avatarInitial, commentCoverage, commentSegments } from '../model/comments';
 
-const SORTS: { value: CommentSort; label: string }[] = [{ value: 'hot', label: '热门' }, { value: 'time', label: '最新' }]
+const SORTS: { value: CommentSort; label: string }[] = [
+  { value: 'hot', label: '热门' },
+  { value: 'time', label: '最新' },
+];
 
 export default function CommentList({ bvid }: { bvid: string }) {
-  const [sort, setSort] = useState<CommentSort>('hot')
-  const [items, setItems] = useState<CommentItem[]>([])
-  const [meta, setMeta] = useState<CommentPage | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const controller = useRef<AbortController | null>(null)
-  const cursor = useRef<string | null>(null)
-  const load = useCallback(async (reset: boolean): Promise<void> => {
-    controller.current?.abort()
-    const current = new AbortController()
-    controller.current = current
-    setLoading(true)
-    setError(null)
-    try {
-      const page = await listComments(bvid, sort, reset ? null : cursor.current, current.signal)
-      if (current.signal.aborted || controller.current !== current) return
-      setItems((previous) => reset ? page.items : [...previous, ...page.items])
-      setMeta(page)
-      cursor.current = page.next_cursor
-    } catch (error) {
-      if (!current.signal.aborted) setError(describeError(error))
-    } finally {
-      if (controller.current === current && !current.signal.aborted) setLoading(false)
-    }
-  }, [bvid, sort])
+  const [sort, setSort] = useState<CommentSort>('hot');
+  const [items, setItems] = useState<CommentItem[]>([]);
+  const [meta, setMeta] = useState<CommentPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const controller = useRef<AbortController | null>(null);
+  const cursor = useRef<string | null>(null);
+  const load = useCallback(
+    async (reset: boolean): Promise<void> => {
+      controller.current?.abort();
+      const current = new AbortController();
+      controller.current = current;
+      setLoading(true);
+      setError(null);
+      try {
+        const page = await listComments(bvid, sort, reset ? null : cursor.current, current.signal);
+        if (current.signal.aborted || controller.current !== current) return;
+        setItems((previous) => (reset ? page.items : [...previous, ...page.items]));
+        setMeta(page);
+        cursor.current = page.next_cursor;
+      } catch (error) {
+        if (!current.signal.aborted) setError(describeError(error));
+      } finally {
+        if (controller.current === current && !current.signal.aborted) setLoading(false);
+      }
+    },
+    [bvid, sort],
+  );
   useEffect(() => {
-    void load(true)
-    return () => controller.current?.abort()
-  }, [load])
+    void load(true);
+    return () => controller.current?.abort();
+  }, [load]);
   return (
     <Panel className="comments" aria-labelledby="comments-title">
       <header className="comments-head flex flex-wrap items-baseline gap-x-4 gap-y-2">
-        <h2 id="comments-title" className="m-0">评论</h2>
-        {meta && <span className="text-sm text-weak">已归档 {meta.stored} / 共 {formatCount(meta.total)}{commentCoverage(meta).map((note) => <Fragment key={note}>（{note}）</Fragment>)} · 抓取于 {formatDateTime(meta.fetched_at)}</span>}
+        <h2 id="comments-title" className="m-0">
+          评论
+        </h2>
+        {meta && (
+          <span className="text-sm text-weak">
+            已归档 {meta.stored} / 共 {formatCount(meta.total)}
+            {commentCoverage(meta).map((note) => (
+              <Fragment key={note}>（{note}）</Fragment>
+            ))}{' '}
+            · 抓取于 {formatDateTime(meta.fetched_at)}
+          </span>
+        )}
         <div className="sort-buttons ml-auto flex gap-1" role="group" aria-label="评论排序">
-          {SORTS.map((option) => <Button key={option.value} variant="choice" aria-pressed={sort === option.value} onClick={() => setSort(option.value)}>{option.label}</Button>)}
+          {SORTS.map((option) => (
+            <Button
+              key={option.value}
+              variant="choice"
+              aria-pressed={sort === option.value}
+              onClick={() => setSort(option.value)}
+            >
+              {option.label}
+            </Button>
+          ))}
         </div>
       </header>
       <ol className="comment-list mt-2 list-none">
-        {items.map((comment) => <li key={comment.rpid} className="comment flex gap-4 border-b border-border py-4 last:border-0">
-          <span className="avatar grid size-9 shrink-0 place-items-center rounded-full bg-accent-soft font-medium text-accent" aria-hidden="true">{avatarInitial(comment.uname)}</span>
-          <div className="comment-body flex min-w-0 flex-col gap-1">
-            <div className="comment-meta flex flex-wrap items-center gap-2">
-              <span className="uname text-[13px] font-medium wrap-anywhere text-muted">{comment.uname || '匿名用户'}</span>
-              {comment.top && <Badge tone="warn">置顶</Badge>}
-              {comment.up_like && <Badge tone="ok">UP 赞过</Badge>}
-              {comment.up_reply && <Badge tone="ok">UP 回复过</Badge>}
+        {items.map((comment) => (
+          <li key={comment.rpid} className="comment flex gap-4 border-b border-border py-4 last:border-0">
+            <span
+              className="avatar grid size-9 shrink-0 place-items-center rounded-full bg-accent-soft font-medium text-accent"
+              aria-hidden="true"
+            >
+              {avatarInitial(comment.uname)}
+            </span>
+            <div className="comment-body flex min-w-0 flex-col gap-1">
+              <div className="comment-meta flex flex-wrap items-center gap-2">
+                <span className="uname text-[13px] font-medium wrap-anywhere text-muted">
+                  {comment.uname || '匿名用户'}
+                </span>
+                {comment.top && <Badge tone="warn">置顶</Badge>}
+                {comment.up_like && <Badge tone="ok">UP 赞过</Badge>}
+                {comment.up_reply && <Badge tone="ok">UP 回复过</Badge>}
+              </div>
+              <p className="comment-content leading-[1.6] whitespace-pre-wrap wrap-anywhere">
+                {commentSegments(comment.content, comment.emotes).map((segment, index) =>
+                  segment.emote ? (
+                    <span key={index} className="emote text-accent">
+                      {segment.text}
+                    </span>
+                  ) : (
+                    <Fragment key={index}>{segment.text}</Fragment>
+                  ),
+                )}
+              </p>
+              {!!comment.pictures.length && (
+                <p className="comment-pictures flex gap-2 text-muted">
+                  {comment.pictures.map((_, index) => (
+                    <span key={index}>[图片]</span>
+                  ))}
+                </p>
+              )}
+              <div className="comment-foot text-sm text-weak tabular-nums">
+                {formatUnixTime(comment.ctime)} · 赞 {formatCount(comment.like)}
+                {comment.reply_count ? ` · 回复 ${comment.reply_count}` : ''}
+              </div>
             </div>
-            <p className="comment-content leading-[1.6] whitespace-pre-wrap wrap-anywhere">
-              {commentSegments(comment.content, comment.emotes).map((segment, index) => segment.emote
-                ? <span key={index} className="emote text-accent">{segment.text}</span>
-                : <Fragment key={index}>{segment.text}</Fragment>)}
-            </p>
-            {!!comment.pictures.length && <p className="comment-pictures flex gap-2 text-muted">{comment.pictures.map((_, index) => <span key={index}>[图片]</span>)}</p>}
-            <div className="comment-foot text-sm text-weak tabular-nums">{formatUnixTime(comment.ctime)} · 赞 {formatCount(comment.like)}{comment.reply_count ? ` · 回复 ${comment.reply_count}` : ''}</div>
-          </div>
-        </li>)}
+          </li>
+        ))}
       </ol>
       <StatusMessage loading={loading} error={error} />
       {meta && !loading && !items.length && <p className="text-muted">暂无已归档评论</p>}
-      {meta?.next_cursor && !loading && <Button className="load-more mx-auto mt-3 block" onClick={() => load(false)}>加载更多</Button>}
+      {meta?.next_cursor && !loading && (
+        <Button className="load-more mx-auto mt-3 block" onClick={() => load(false)}>
+          加载更多
+        </Button>
+      )}
     </Panel>
-  )
+  );
 }

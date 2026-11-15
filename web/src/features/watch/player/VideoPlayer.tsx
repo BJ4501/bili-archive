@@ -4,123 +4,143 @@
 // place, otherwise the source is re-attached at the current time. Keyboard and fullscreen
 // listeners are global, so they are removed and the player destroyed on unmount.
 // The parent re-mounts this component (via key) for a different page/version.
-import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
-import { MediaPlayer, type MediaInfo, type MediaPlayerClass, type QualityChangeRenderedEvent } from 'dashjs'
-import { exportUrl, listSubtitles, manifestUrl } from '@/api/player'
-import type { PageInfo, Subtitle } from '@/api/types'
-import { formatDuration } from '@/shared/lib/format'
-import type { PageGroup } from '../model/pages'
-import { SEEK_STEP, VOLUME_STEP, clampVolume, keyAction, type PlayerAction } from './model/keys'
-import { defaultQuality, pageVersions, qualityOptions, versionLabel } from './model/tracks'
-import { useDanmakuSettings } from './hooks/useDanmakuSettings'
-import DanmakuLayer from './DanmakuLayer'
-import DanmakuSettingsPanel from './DanmakuSettingsPanel'
-import './player.css'
+import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { MediaPlayer, type MediaInfo, type MediaPlayerClass, type QualityChangeRenderedEvent } from 'dashjs';
+import { exportUrl, listSubtitles, manifestUrl } from '@/api/player';
+import type { PageInfo, Subtitle } from '@/api/types';
+import { formatDuration } from '@/shared/lib/format';
+import type { PageGroup } from '../model/pages';
+import { SEEK_STEP, VOLUME_STEP, clampVolume, keyAction, type PlayerAction } from './model/keys';
+import { defaultQuality, pageVersions, qualityOptions, versionLabel } from './model/tracks';
+import { useDanmakuSettings } from './hooks/useDanmakuSettings';
+import DanmakuLayer from './DanmakuLayer';
+import DanmakuSettingsPanel from './DanmakuSettingsPanel';
+import './player.css';
 
-export interface VideoPlayerHandle { seekTo: (seconds: number) => void }
-interface Props {
-  page: PageInfo
-  group: PageGroup
-  onVersion: (cid: string) => void
-  onLoaded: () => void
-  ref?: Ref<VideoPlayerHandle>
+export interface VideoPlayerHandle {
+  seekTo: (seconds: number) => void;
 }
-const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2]
-const supports = (mime: string): boolean => typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(mime)
+interface Props {
+  page: PageInfo;
+  group: PageGroup;
+  onVersion: (cid: string) => void;
+  onLoaded: () => void;
+  ref?: Ref<VideoPlayerHandle>;
+}
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const supports = (mime: string): boolean => typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(mime);
 
 export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: Props) {
-  const container = useRef<HTMLDivElement>(null)
-  const [video, setVideo] = useState<HTMLVideoElement | null>(null)
-  const player = useRef<MediaPlayerClass | null>(null)
-  const selected = useRef<string | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [renderedId, setRenderedId] = useState<string | null>(null)
-  const [subtitles, setSubtitles] = useState<Subtitle[]>([])
-  const [subtitleLang, setSubtitleLang] = useState('')
-  const [state, setState] = useState({ paused: true, currentTime: 0, duration: page.duration ?? 0, volume: 1, muted: false, rate: 1 })
-  const [fullscreen, setFullscreen] = useState(false)
-  const [showSettings, setShowSettings] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [danmaku, setDanmaku] = useDanmakuSettings()
-  const options = useMemo(() => qualityOptions(page.media_tracks, supports), [page.media_tracks])
-  const initial = defaultQuality(options)
-  const playable = initial !== null
-  const unsupported = options.filter((option) => !option.supported)
-  const versions = pageVersions(group)
-  const rendered = options.find((option) => option.id === renderedId)
-  const track = page.media_tracks.find((item) => String(item.id) === renderedId)
-  const size = track?.width && track.height ? ` · ${track.width}×${track.height}` : ''
-  const renderedInfo = rendered ? `${rendered.label}${rendered.codecs ? ` · ${rendered.codecs}` : ''}${size}` : ''
-  const pipSupported = typeof document !== 'undefined' && document.pictureInPictureEnabled
+  const container = useRef<HTMLDivElement>(null);
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  const player = useRef<MediaPlayerClass | null>(null);
+  const selected = useRef<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [renderedId, setRenderedId] = useState<string | null>(null);
+  const [subtitles, setSubtitles] = useState<Subtitle[]>([]);
+  const [subtitleLang, setSubtitleLang] = useState('');
+  const [state, setState] = useState({
+    paused: true,
+    currentTime: 0,
+    duration: page.duration ?? 0,
+    volume: 1,
+    muted: false,
+    rate: 1,
+  });
+  const [fullscreen, setFullscreen] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [danmaku, setDanmaku] = useDanmakuSettings();
+  const options = useMemo(() => qualityOptions(page.media_tracks, supports), [page.media_tracks]);
+  const initial = defaultQuality(options);
+  const playable = initial !== null;
+  const unsupported = options.filter((option) => !option.supported);
+  const versions = pageVersions(group);
+  const rendered = options.find((option) => option.id === renderedId);
+  const track = page.media_tracks.find((item) => String(item.id) === renderedId);
+  const size = track?.width && track.height ? ` · ${track.width}×${track.height}` : '';
+  const renderedInfo = rendered ? `${rendered.label}${rendered.codecs ? ` · ${rendered.codecs}` : ''}${size}` : '';
+  const pipSupported = typeof document !== 'undefined' && document.pictureInPictureEnabled;
 
   useEffect(() => {
-    if (!video || !initial) return
-    const instance = MediaPlayer().create()
-    player.current = instance
-    selected.current = initial.id
-    setSelectedId(initial.id)
-    setError(null)
+    if (!video || !initial) return;
+    const instance = MediaPlayer().create();
+    player.current = instance;
+    selected.current = initial.id;
+    setSelectedId(initial.id);
+    setError(null);
     instance.updateSettings({
       debug: { logLevel: 2 },
       streaming: { abr: { autoSwitchBitrate: { video: false, audio: false } } },
-    })
+    });
     instance.on(MediaPlayer.events.STREAM_INITIALIZED, () => {
-      if (player.current === instance && selected.current) instance.setRepresentationForTypeById('video', selected.current, true)
-    })
+      if (player.current === instance && selected.current)
+        instance.setRepresentationForTypeById('video', selected.current, true);
+    });
     instance.on(MediaPlayer.events.QUALITY_CHANGE_RENDERED, (event: QualityChangeRenderedEvent) => {
-      if (player.current === instance && event.mediaType === 'video') setRenderedId(event.newRepresentation.id)
-    })
+      if (player.current === instance && event.mediaType === 'video') setRenderedId(event.newRepresentation.id);
+    });
     instance.on(MediaPlayer.events.ERROR, () => {
-      if (player.current === instance) setError('播放出错，可尝试切换清晰度或下载 MP4')
-    })
+      if (player.current === instance) setError('播放出错，可尝试切换清晰度或下载 MP4');
+    });
     instance.setCustomInitialTrackSelectionFunction((tracks: MediaInfo[]) => {
-      const wanted = tracks.find((item) => item.bitrateList.some((bitrate) => bitrate.id === selected.current))
-      return wanted ? [wanted] : tracks
-    })
-    instance.initialize(video, manifestUrl(page.cid), false, 0)
+      const wanted = tracks.find((item) => item.bitrateList.some((bitrate) => bitrate.id === selected.current));
+      return wanted ? [wanted] : tracks;
+    });
+    instance.initialize(video, manifestUrl(page.cid), false, 0);
     return () => {
-      player.current = null
-      instance.destroy()
-    }
-  }, [video, page.cid, initial])
+      player.current = null;
+      instance.destroy();
+    };
+  }, [video, page.cid, initial]);
 
   useEffect(() => {
-    const controller = new AbortController()
-    void listSubtitles(page.cid, controller.signal).then((items) => {
-      if (controller.signal.aborted) return
-      setSubtitles(items)
-      setSubtitleLang(items[0]?.lang ?? '')
-    }).catch(() => {
-      if (!controller.signal.aborted) setSubtitles([])
-    })
-    return () => controller.abort()
-  }, [page.cid])
+    const controller = new AbortController();
+    void listSubtitles(page.cid, controller.signal)
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        setSubtitles(items);
+        setSubtitleLang(items[0]?.lang ?? '');
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSubtitles([]);
+      });
+    return () => controller.abort();
+  }, [page.cid]);
 
   const togglePlay = useCallback(() => {
-    if (!video) return
-    if (video.paused) void video.play().catch(() => {})
-    else video.pause()
-  }, [video])
-  const seekTo = useCallback((seconds: number) => {
-    if (video) video.currentTime = Math.min(Math.max(0, seconds), state.duration || seconds)
-  }, [video, state.duration])
-  useImperativeHandle(ref, () => ({ seekTo }), [seekTo])
-  const setVolume = useCallback((value: number) => {
-    if (!video) return
-    video.volume = clampVolume(value)
-    video.muted = false
-  }, [video])
+    if (!video) return;
+    if (video.paused) void video.play().catch(() => {});
+    else video.pause();
+  }, [video]);
+  const seekTo = useCallback(
+    (seconds: number) => {
+      if (video) video.currentTime = Math.min(Math.max(0, seconds), state.duration || seconds);
+    },
+    [video, state.duration],
+  );
+  useImperativeHandle(ref, () => ({ seekTo }), [seekTo]);
+  const setVolume = useCallback(
+    (value: number) => {
+      if (!video) return;
+      video.volume = clampVolume(value);
+      video.muted = false;
+    },
+    [video],
+  );
   const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) void document.exitFullscreen()
-    else void container.current?.requestFullscreen().catch(() => {})
-  }, [])
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void container.current?.requestFullscreen().catch(() => {});
+  }, []);
   useEffect(() => {
-    function onFullscreenChange(): void { setFullscreen(document.fullscreenElement === container.current) }
-    document.addEventListener('fullscreenchange', onFullscreenChange)
-    return () => document.removeEventListener('fullscreenchange', onFullscreenChange)
-  }, [])
+    function onFullscreenChange(): void {
+      setFullscreen(document.fullscreenElement === container.current);
+    }
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
   useEffect(() => {
-    if (!video) return
+    if (!video) return;
     const actions: Record<PlayerAction, () => void> = {
       'toggle-play': togglePlay,
       'seek-back': () => seekTo(video.currentTime - SEEK_STEP),
@@ -129,101 +149,249 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
       'volume-down': () => setVolume(video.volume - VOLUME_STEP),
       fullscreen: toggleFullscreen,
       'toggle-danmaku': () => setDanmaku((current) => ({ ...current, enabled: !current.enabled })),
-    }
+    };
     function onKey(event: KeyboardEvent): void {
-      if (event.defaultPrevented) return
-      const action = keyAction(event, event.target instanceof HTMLElement ? event.target : null)
-      if (!action) return
-      event.preventDefault()
-      actions[action]()
+      if (event.defaultPrevented) return;
+      const action = keyAction(event, event.target instanceof HTMLElement ? event.target : null);
+      if (!action) return;
+      event.preventDefault();
+      actions[action]();
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [video, togglePlay, seekTo, setVolume, toggleFullscreen, setDanmaku])
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [video, togglePlay, seekTo, setVolume, toggleFullscreen, setDanmaku]);
 
   const applySubtitle = useCallback(() => {
-    if (!video) return
+    if (!video) return;
     for (const track of Array.from(video.textTracks)) {
-      track.mode = track.kind === 'subtitles' && track.language === subtitleLang ? 'showing' : 'disabled'
+      track.mode = track.kind === 'subtitles' && track.language === subtitleLang ? 'showing' : 'disabled';
     }
-  }, [video, subtitleLang])
-  useEffect(applySubtitle, [applySubtitle, subtitles])
+  }, [video, subtitleLang]);
+  useEffect(applySubtitle, [applySubtitle, subtitles]);
   function syncState(): void {
-    if (!video) return
+    if (!video) return;
     setState((previous) => ({
-      paused: video.paused, currentTime: video.currentTime,
+      paused: video.paused,
+      currentTime: video.currentTime,
       duration: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : previous.duration,
-      volume: video.volume, muted: video.muted, rate: video.playbackRate,
-    }))
+      volume: video.volume,
+      muted: video.muted,
+      rate: video.playbackRate,
+    }));
   }
   function refreshRendered(): void {
-    const representation = player.current?.getCurrentRepresentationForType('video')
-    if (representation) setRenderedId(representation.id)
+    const representation = player.current?.getCurrentRepresentationForType('video');
+    if (representation) setRenderedId(representation.id);
   }
   function selectQuality(id: string): void {
-    const option = options.find((item) => item.id === id)
-    const instance = player.current
-    if (!option?.supported || !video || !instance) return
-    const current = options.find((item) => item.id === selected.current)
-    selected.current = id
-    setSelectedId(id)
-    if (current?.family === option.family && !video.paused) instance.setRepresentationForTypeById('video', id, true)
+    const option = options.find((item) => item.id === id);
+    const instance = player.current;
+    if (!option?.supported || !video || !instance) return;
+    const current = options.find((item) => item.id === selected.current);
+    selected.current = id;
+    setSelectedId(id);
+    if (current?.family === option.family && !video.paused) instance.setRepresentationForTypeById('video', id, true);
     else {
-      setError(null)
-      instance.setAutoPlay(!video.paused)
-      instance.attachSource(manifestUrl(page.cid), video.currentTime)
+      setError(null);
+      instance.setAutoPlay(!video.paused);
+      instance.attachSource(manifestUrl(page.cid), video.currentTime);
     }
   }
   async function togglePip(): Promise<void> {
-    if (!video) return
+    if (!video) return;
     try {
-      if (document.pictureInPictureElement) await document.exitPictureInPicture()
-      else await video.requestPictureInPicture()
-    } catch { setError('无法进入画中画') }
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await video.requestPictureInPicture();
+    } catch {
+      setError('无法进入画中画');
+    }
   }
 
   return (
     <section className="player-wrap flex flex-col gap-2" aria-label="播放器">
-      {playable ? <div ref={container} className={`player relative overflow-hidden bg-black shadow-panel ${fullscreen ? 'fullscreen rounded-none' : 'rounded-panel'}`} data-rendered={renderedId ?? ''}>
-        <video ref={setVideo} className={`player-video block w-full bg-black ${fullscreen ? 'h-[calc(100vh-2.75rem)] max-h-none' : 'aspect-video max-h-[70vh]'}`} playsInline preload="auto" onClick={togglePlay} onPlay={syncState} onPause={syncState} onTimeUpdate={syncState} onDurationChange={syncState} onVolumeChange={syncState} onRateChange={syncState} onLoadedMetadata={() => { applySubtitle(); onLoaded() }} onLoadedData={refreshRendered} onResize={refreshRendered}>
-          {subtitles.map((subtitle) => <track key={subtitle.lang} kind="subtitles" srcLang={subtitle.lang} label={subtitle.lang} src={subtitle.url} onLoad={applySubtitle} />)}
-        </video>
-        <DanmakuLayer cid={page.cid} duration={page.duration ?? state.duration} video={video} settings={danmaku} />
-        <div className="player-controls flex min-h-[2.75rem] flex-wrap items-center gap-x-2 gap-y-1 border-t border-white/8 bg-[rgb(33_34_38/88%)] px-3 py-1 text-[13px] text-white/90 backdrop-blur-[12px]">
-          <button type="button" aria-label={state.paused ? '播放' : '暂停'} onClick={togglePlay}>{state.paused ? '▶' : '❚❚'}</button>
-          <span className="player-time text-sm text-white/75 tabular-nums">{formatDuration(state.currentTime)} / {formatDuration(state.duration)}</span>
-          <input className="player-seek flex-[1_1_160px]" type="range" aria-label="进度" min={0} max={state.duration || 0} step={0.1} value={state.currentTime} onChange={(event) => seekTo(event.currentTarget.valueAsNumber)} />
-          <button type="button" aria-label={state.muted ? '取消静音' : '静音'} onClick={() => { if (video) video.muted = !video.muted }}>{state.muted ? '🔇' : '🔊'}</button>
-          <input className="player-volume w-20" type="range" aria-label="音量" min={0} max={1} step={0.05} value={state.muted ? 0 : state.volume} onChange={(event) => setVolume(event.currentTarget.valueAsNumber)} />
-          <select aria-label="倍速" value={state.rate} onChange={(event) => {
-            if (!video) return
-            video.defaultPlaybackRate = Number(event.currentTarget.value)
-            video.playbackRate = Number(event.currentTarget.value)
-            syncState()
-          }}>{RATES.map((rate) => <option key={rate} value={rate}>{rate}×</option>)}</select>
-          <select aria-label="清晰度" value={selectedId ?? ''} onChange={(event) => selectQuality(event.currentTarget.value)}>
-            {options.map((option) => <option key={option.id} value={option.id} disabled={!option.supported}>{option.label}{option.supported ? '' : '（不支持）'}</option>)}
-          </select>
-          {versions.length > 1 && <select aria-label="版本" value={page.cid} onChange={(event) => onVersion(event.currentTarget.value)}>
-            {versions.map((version) => <option key={version.cid} value={version.cid}>{versionLabel(version, group)}</option>)}
-          </select>}
-          {subtitles.length > 0 && <select aria-label="字幕" value={subtitleLang} onChange={(event) => setSubtitleLang(event.currentTarget.value)}>
-            <option value="">字幕关闭</option>{subtitles.map((subtitle) => <option key={subtitle.lang} value={subtitle.lang}>{subtitle.lang}</option>)}
-          </select>}
-          <button type="button" aria-pressed={danmaku.enabled} onClick={() => setDanmaku((current) => ({ ...current, enabled: !current.enabled }))}>弹幕</button>
-          <button type="button" aria-expanded={showSettings} onClick={() => setShowSettings((current) => !current)}>弹幕设置</button>
-          {pipSupported && <button type="button" onClick={togglePip}>画中画</button>}
-          <button type="button" onClick={toggleFullscreen}>{fullscreen ? '退出全屏' : '全屏'}</button>
+      {playable ? (
+        <div
+          ref={container}
+          className={`player relative overflow-hidden bg-black shadow-panel ${fullscreen ? 'fullscreen rounded-none' : 'rounded-panel'}`}
+          data-rendered={renderedId ?? ''}
+        >
+          <video
+            ref={setVideo}
+            className={`player-video block w-full bg-black ${fullscreen ? 'h-[calc(100vh-2.75rem)] max-h-none' : 'aspect-video max-h-[70vh]'}`}
+            playsInline
+            preload="auto"
+            onClick={togglePlay}
+            onPlay={syncState}
+            onPause={syncState}
+            onTimeUpdate={syncState}
+            onDurationChange={syncState}
+            onVolumeChange={syncState}
+            onRateChange={syncState}
+            onLoadedMetadata={() => {
+              applySubtitle();
+              onLoaded();
+            }}
+            onLoadedData={refreshRendered}
+            onResize={refreshRendered}
+          >
+            {subtitles.map((subtitle) => (
+              <track
+                key={subtitle.lang}
+                kind="subtitles"
+                srcLang={subtitle.lang}
+                label={subtitle.lang}
+                src={subtitle.url}
+                onLoad={applySubtitle}
+              />
+            ))}
+          </video>
+          <DanmakuLayer cid={page.cid} duration={page.duration ?? state.duration} video={video} settings={danmaku} />
+          <div className="player-controls flex min-h-[2.75rem] flex-wrap items-center gap-x-2 gap-y-1 border-t border-white/8 bg-[rgb(33_34_38/88%)] px-3 py-1 text-[13px] text-white/90 backdrop-blur-[12px]">
+            <button type="button" aria-label={state.paused ? '播放' : '暂停'} onClick={togglePlay}>
+              {state.paused ? '▶' : '❚❚'}
+            </button>
+            <span className="player-time text-sm text-white/75 tabular-nums">
+              {formatDuration(state.currentTime)} / {formatDuration(state.duration)}
+            </span>
+            <input
+              className="player-seek flex-[1_1_160px]"
+              type="range"
+              aria-label="进度"
+              min={0}
+              max={state.duration || 0}
+              step={0.1}
+              value={state.currentTime}
+              onChange={(event) => seekTo(event.currentTarget.valueAsNumber)}
+            />
+            <button
+              type="button"
+              aria-label={state.muted ? '取消静音' : '静音'}
+              onClick={() => {
+                if (video) video.muted = !video.muted;
+              }}
+            >
+              {state.muted ? '🔇' : '🔊'}
+            </button>
+            <input
+              className="player-volume w-20"
+              type="range"
+              aria-label="音量"
+              min={0}
+              max={1}
+              step={0.05}
+              value={state.muted ? 0 : state.volume}
+              onChange={(event) => setVolume(event.currentTarget.valueAsNumber)}
+            />
+            <select
+              aria-label="倍速"
+              value={state.rate}
+              onChange={(event) => {
+                if (!video) return;
+                video.defaultPlaybackRate = Number(event.currentTarget.value);
+                video.playbackRate = Number(event.currentTarget.value);
+                syncState();
+              }}
+            >
+              {RATES.map((rate) => (
+                <option key={rate} value={rate}>
+                  {rate}×
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="清晰度"
+              value={selectedId ?? ''}
+              onChange={(event) => selectQuality(event.currentTarget.value)}
+            >
+              {options.map((option) => (
+                <option key={option.id} value={option.id} disabled={!option.supported}>
+                  {option.label}
+                  {option.supported ? '' : '（不支持）'}
+                </option>
+              ))}
+            </select>
+            {versions.length > 1 && (
+              <select aria-label="版本" value={page.cid} onChange={(event) => onVersion(event.currentTarget.value)}>
+                {versions.map((version) => (
+                  <option key={version.cid} value={version.cid}>
+                    {versionLabel(version, group)}
+                  </option>
+                ))}
+              </select>
+            )}
+            {subtitles.length > 0 && (
+              <select
+                aria-label="字幕"
+                value={subtitleLang}
+                onChange={(event) => setSubtitleLang(event.currentTarget.value)}
+              >
+                <option value="">字幕关闭</option>
+                {subtitles.map((subtitle) => (
+                  <option key={subtitle.lang} value={subtitle.lang}>
+                    {subtitle.lang}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              aria-pressed={danmaku.enabled}
+              onClick={() => setDanmaku((current) => ({ ...current, enabled: !current.enabled }))}
+            >
+              弹幕
+            </button>
+            <button type="button" aria-expanded={showSettings} onClick={() => setShowSettings((current) => !current)}>
+              弹幕设置
+            </button>
+            {pipSupported && (
+              <button type="button" onClick={togglePip}>
+                画中画
+              </button>
+            )}
+            <button type="button" onClick={toggleFullscreen}>
+              {fullscreen ? '退出全屏' : '全屏'}
+            </button>
+          </div>
+          {showSettings && (
+            <DanmakuSettingsPanel
+              settings={danmaku}
+              onChange={(patch) => setDanmaku((current) => ({ ...current, ...patch }))}
+            />
+          )}
         </div>
-        {showSettings && <DanmakuSettingsPanel settings={danmaku} onChange={(patch) => setDanmaku((current) => ({ ...current, ...patch }))} />}
-      </div> : <p className="notice error my-[7px] text-danger" role="alert">
-        {options.length ? <>浏览器不支持该分 P 的视频编码（{options.map((option) => option.codecs).join('、')}），可 <a href={exportUrl(page.cid)} download>下载 MP4</a></> : '该分 P 尚未下载'}
-      </p>}
-      {playable && <p className="player-info text-sm text-weak">
-        <span>当前编码：{renderedInfo || '加载中…'}</span>
-        {unsupported.map((option) => <Fragment key={option.id}> · {option.label} 浏览器不支持，<a href={exportUrl(page.cid, option.qn)} download>下载 MP4</a></Fragment>)}
-      </p>}
-      {error && <p className="notice error my-[7px] text-danger" role="alert">{error}</p>}
+      ) : (
+        <p className="notice error my-[7px] text-danger" role="alert">
+          {options.length ? (
+            <>
+              浏览器不支持该分 P 的视频编码（{options.map((option) => option.codecs).join('、')}），可{' '}
+              <a href={exportUrl(page.cid)} download>
+                下载 MP4
+              </a>
+            </>
+          ) : (
+            '该分 P 尚未下载'
+          )}
+        </p>
+      )}
+      {playable && (
+        <p className="player-info text-sm text-weak">
+          <span>当前编码：{renderedInfo || '加载中…'}</span>
+          {unsupported.map((option) => (
+            <Fragment key={option.id}>
+              {' '}
+              · {option.label} 浏览器不支持，
+              <a href={exportUrl(page.cid, option.qn)} download>
+                下载 MP4
+              </a>
+            </Fragment>
+          ))}
+        </p>
+      )}
+      {error && (
+        <p className="notice error my-[7px] text-danger" role="alert">
+          {error}
+        </p>
+      )}
     </section>
-  )
+  );
 }

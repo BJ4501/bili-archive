@@ -1,17 +1,19 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import { RouterProvider } from 'react-router/dom'
-import { setUnauthorizedHandler } from './api/client'
-import { loginLocation } from './features/auth/model/navigation'
-import { router } from './app/router'
-import './app/styles/index.css'
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { RouterProvider } from 'react-router/dom';
+import { setUnauthorizedHandler } from './api/client';
+import { loginLocation } from './features/auth/model/navigation';
+import { router } from './app/router';
+import './app/styles/index.css';
 
 setUnauthorizedHandler(() => {
-  const { location, matches } = router.state
-  if (matches.some((match) => (match.route.handle as { public?: boolean } | undefined)?.public)) return
-  void router.navigate(loginLocation(`${location.pathname}${location.search}${location.hash}`), { replace: true })
-})
+  const { location, matches } = router.state;
+  if (matches.some((match) => (match.route.handle as { public?: boolean } | undefined)?.public)) return;
+  void router.navigate(loginLocation(`${location.pathname}${location.search}${location.hash}`), { replace: true });
+});
 
 createRoot(document.getElementById('app')!).render(
-  <StrictMode><RouterProvider router={router} /></StrictMode>,
-)
+  <StrictMode>
+    <RouterProvider router={router} />
+  </StrictMode>,
+);
