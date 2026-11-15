@@ -1,0 +1,514 @@
+{
+  "now": "2026-10-21T01:02:03.456789+00:00",
+  "report": {
+    "videos": 1,
+    "revisions": 2,
+    "pages": 2,
+    "tracks": 2,
+    "danmaku_files": 1,
+    "danmaku_new": 1,
+    "comment_files": 1,
+    "comments_new": 2,
+    "avatars": 1,
+    "excluded": [],
+    "errors": []
+  },
+  "columns": {
+    "video": [
+      "aid",
+      "bvid",
+      "owner_mid",
+      "pubdate",
+      "duration",
+      "archive_status",
+      "first_seen_at",
+      "comment_partial",
+      "comment_fetched_at",
+      "comment_total",
+      "comment_full_capped"
+    ],
+    "video_revision": [
+      "aid",
+      "captured_at",
+      "title",
+      "desc",
+      "cover_path",
+      "tags_json",
+      "raw_json"
+    ],
+    "page": [
+      "cid",
+      "aid",
+      "page_no",
+      "part_title",
+      "duration",
+      "first_seen_at",
+      "removed_at"
+    ],
+    "media_track": [
+      "cid",
+      "kind",
+      "bili_id",
+      "codecid",
+      "codecs",
+      "bandwidth",
+      "width",
+      "height",
+      "frame_rate",
+      "init_range",
+      "index_range",
+      "path",
+      "size",
+      "created_at",
+      "is_primary"
+    ],
+    "danmaku": [
+      "dmid",
+      "cid",
+      "progress_ms",
+      "source",
+      "content",
+      "ctime",
+      "first_seen_at",
+      "last_seen_at"
+    ],
+    "comment": [
+      "rpid",
+      "type",
+      "oid",
+      "root",
+      "parent",
+      "mid",
+      "content",
+      "like",
+      "flags",
+      "first_seen_at",
+      "last_seen_at"
+    ],
+    "bili_user": [
+      "mid",
+      "uname",
+      "face_url",
+      "face_path"
+    ],
+    "refresh_schedule": [
+      "target_type",
+      "target_id",
+      "next_run_at",
+      "interval_policy",
+      "last_ok_at"
+    ]
+  },
+  "tables": {
+    "video": [
+      {
+        "aid": 117465275176769,
+        "bvid": "BV1ASnE65EWM",
+        "owner_mid": 97010777,
+        "pubdate": "2026-10-19 02:45:38.000000",
+        "duration": 4,
+        "archive_status": "complete",
+        "first_seen_at": "2026-10-01 00:00:00.000000",
+        "comment_partial": 1,
+        "comment_fetched_at": "2026-10-04 00:00:00.000000",
+        "comment_total": null,
+        "comment_full_capped": null
+      }
+    ],
+    "video_revision": [
+      {
+        "aid": 117465275176769,
+        "captured_at": "2026-10-01 00:00:00.000000",
+        "title": "old",
+        "desc": "",
+        "cover_path": "videos/WM/BV1ASnE65EWM/cover_20261001T000000000000Z.jpg",
+        "tags_json": [],
+        "raw_json": {
+          "source": "view",
+          "data": {
+            "bvid": "BV1ASnE65EWM",
+            "aid": 117465275176769,
+            "videos": 1,
+            "tid": 232,
+            "tid_v2": 2083,
+            "tname": "",
+            "tname_v2": "",
+            "copyright": 3,
+            "pic": "http://i0.hdslb.com/bfs/archive/7efd8cf44b56b68985fc4d979e16962bcd77c282.jpg",
+            "title": "old",
+            "pubdate": 1792377938,
+            "ctime": 1792377938,
+            "desc": "",
+            "desc_v2": null,
+            "state": 0,
+            "duration": 4,
+            "rights": {
+              "bp": 0,
+              "elec": 0,
+              "download": 1,
+              "movie": 0,
+              "pay": 0,
+              "hd5": 0,
+              "no_reprint": 0,
+              "autoplay": 1,
+              "ugc_pay": 0,
+              "is_cooperation": 0,
+              "ugc_pay_preview": 0,
+              "no_background": 0,
+              "clean_mode": 0,
+              "is_stein_gate": 0,
+              "is_360": 0,
+              "no_share": 0,
+              "arc_pay": 0,
+              "free_watch": 0
+            },
+            "owner": {
+              "mid": 97010777,
+              "name": "徐工集团XCMG",
+              "face": "https://i2.hdslb.com/bfs/face/5175574006142e5d7cf70bae7d15bf124a966323.jpg"
+            },
+            "stat": {
+              "aid": 117465275176769,
+              "view": 369666,
+              "danmaku": 444,
+              "reply": 1670,
+              "favorite": 4054,
+              "coin": 6458,
+              "share": 1755,
+              "now_rank": 0,
+              "his_rank": 0,
+              "like": 51392,
+              "dislike": 0,
+              "evaluation": "",
+              "vt": 0
+            },
+            "argue_info": {
+              "argue_msg": "",
+              "argue_type": 0,
+              "argue_link": ""
+            },
+            "dynamic": "",
+            "cid": 42861201238,
+            "dimension": {
+              "width": 3840,
+              "height": 2160,
+              "rotate": 0
+            },
+            "premiere": null,
+            "teenage_mode": 1,
+            "is_chargeable_season": false,
+            "is_story": false,
+            "is_upower_exclusive": false,
+            "is_upower_play": false,
+            "is_upower_preview": false,
+            "enable_vt": 0,
+            "vt_display": "",
+            "is_upower_exclusive_with_qa": false,
+            "is_hua_sheng": false,
+            "no_cache": false,
+            "pages": [
+              {
+                "cid": 1001,
+                "page": 1,
+                "part": "cid 1001",
+                "duration": 4
+              }
+            ],
+            "subtitle": null,
+            "label": {
+              "type": 1
+            },
+            "is_season_display": false,
+            "user_garb": {
+              "url_image_ani_cut": ""
+            },
+            "honor_reply": {
+              "honor": [
+                {
+                  "aid": 117465275176769,
+                  "type": 7,
+                  "desc": "热门收录",
+                  "weekly_recommend_num": 0
+                }
+              ]
+            },
+            "like_icon": "",
+            "need_jump_bv": false,
+            "disable_show_up_info": false,
+            "is_story_play": 1,
+            "is_view_self": false
+          }
+        }
+      },
+      {
+        "aid": 117465275176769,
+        "captured_at": "2026-10-04 00:00:00.000000",
+        "title": "new",
+        "desc": "",
+        "cover_path": "videos/WM/BV1ASnE65EWM/cover_20261004T000000000000Z.jpg",
+        "tags_json": [],
+        "raw_json": {
+          "source": "view",
+          "data": {
+            "bvid": "BV1ASnE65EWM",
+            "aid": 117465275176769,
+            "videos": 1,
+            "tid": 232,
+            "tid_v2": 2083,
+            "tname": "",
+            "tname_v2": "",
+            "copyright": 3,
+            "pic": "http://i0.hdslb.com/bfs/archive/7efd8cf44b56b68985fc4d979e16962bcd77c282.jpg",
+            "title": "new",
+            "pubdate": 1792377938,
+            "ctime": 1792377938,
+            "desc": "",
+            "desc_v2": null,
+            "state": 0,
+            "duration": 4,
+            "rights": {
+              "bp": 0,
+              "elec": 0,
+              "download": 1,
+              "movie": 0,
+              "pay": 0,
+              "hd5": 0,
+              "no_reprint": 0,
+              "autoplay": 1,
+              "ugc_pay": 0,
+              "is_cooperation": 0,
+              "ugc_pay_preview": 0,
+              "no_background": 0,
+              "clean_mode": 0,
+              "is_stein_gate": 0,
+              "is_360": 0,
+              "no_share": 0,
+              "arc_pay": 0,
+              "free_watch": 0
+            },
+            "owner": {
+              "mid": 97010777,
+              "name": "徐工集团XCMG",
+              "face": "https://i2.hdslb.com/bfs/face/5175574006142e5d7cf70bae7d15bf124a966323.jpg"
+            },
+            "stat": {
+              "aid": 117465275176769,
+              "view": 369666,
+              "danmaku": 444,
+              "reply": 1670,
+              "favorite": 4054,
+              "coin": 6458,
+              "share": 1755,
+              "now_rank": 0,
+              "his_rank": 0,
+              "like": 51392,
+              "dislike": 0,
+              "evaluation": "",
+              "vt": 0
+            },
+            "argue_info": {
+              "argue_msg": "",
+              "argue_type": 0,
+              "argue_link": ""
+            },
+            "dynamic": "",
+            "cid": 42861201238,
+            "dimension": {
+              "width": 3840,
+              "height": 2160,
+              "rotate": 0
+            },
+            "premiere": null,
+            "teenage_mode": 1,
+            "is_chargeable_season": false,
+            "is_story": false,
+            "is_upower_exclusive": false,
+            "is_upower_play": false,
+            "is_upower_preview": false,
+            "enable_vt": 0,
+            "vt_display": "",
+            "is_upower_exclusive_with_qa": false,
+            "is_hua_sheng": false,
+            "no_cache": false,
+            "pages": [
+              {
+                "cid": 1002,
+                "page": 1,
+                "part": "cid 1002",
+                "duration": 4
+              }
+            ],
+            "subtitle": null,
+            "label": {
+              "type": 1
+            },
+            "is_season_display": false,
+            "user_garb": {
+              "url_image_ani_cut": ""
+            },
+            "honor_reply": {
+              "honor": [
+                {
+                  "aid": 117465275176769,
+                  "type": 7,
+                  "desc": "热门收录",
+                  "weekly_recommend_num": 0
+                }
+              ]
+            },
+            "like_icon": "",
+            "need_jump_bv": false,
+            "disable_show_up_info": false,
+            "is_story_play": 1,
+            "is_view_self": false
+          }
+        }
+      }
+    ],
+    "page": [
+      {
+        "cid": 1001,
+        "aid": 117465275176769,
+        "page_no": 1,
+        "part_title": "cid 1001",
+        "duration": 4,
+        "first_seen_at": "2026-10-01 00:00:00.000000",
+        "removed_at": "2026-10-04 00:00:00.000000"
+      },
+      {
+        "cid": 1002,
+        "aid": 117465275176769,
+        "page_no": 1,
+        "part_title": "cid 1002",
+        "duration": 4,
+        "first_seen_at": "2026-10-04 00:00:00.000000",
+        "removed_at": null
+      }
+    ],
+    "media_track": [
+      {
+        "cid": 1001,
+        "kind": "video",
+        "bili_id": 80,
+        "codecid": 7,
+        "codecs": "avc1.64001F",
+        "bandwidth": 900,
+        "width": 1920,
+        "height": 1080,
+        "frame_rate": "25",
+        "init_range": "0-10",
+        "index_range": "11-20",
+        "path": "videos/WM/BV1ASnE65EWM/media/p0001_1001/video_80_7.m4s",
+        "size": 10,
+        "created_at": "2026-10-01 00:00:00.000000",
+        "is_primary": 1
+      },
+      {
+        "cid": 1002,
+        "kind": "video",
+        "bili_id": 80,
+        "codecid": 7,
+        "codecs": "avc1.64001F",
+        "bandwidth": 900,
+        "width": 1920,
+        "height": 1080,
+        "frame_rate": "25",
+        "init_range": "0-10",
+        "index_range": "11-20",
+        "path": "videos/WM/BV1ASnE65EWM/media/p0001_1002/video_80_7.m4s",
+        "size": 10,
+        "created_at": "2026-10-04 00:00:00.000000",
+        "is_primary": 1
+      }
+    ],
+    "danmaku": [
+      {
+        "dmid": 8001,
+        "cid": 1002,
+        "progress_ms": 1500,
+        "source": "xml",
+        "content": "xml 弹幕",
+        "ctime": "2026-10-19 15:58:12.000000",
+        "first_seen_at": "2026-10-04 00:00:00.000000",
+        "last_seen_at": "2026-10-04 00:00:00.000000"
+      }
+    ],
+    "comment": [
+      {
+        "rpid": 10,
+        "type": 1,
+        "oid": 117465275176769,
+        "root": 0,
+        "parent": 0,
+        "mid": 1003,
+        "content": "comment 10",
+        "like": 1,
+        "flags": 1,
+        "first_seen_at": "2026-10-04 00:00:00.000000",
+        "last_seen_at": "2026-10-04 00:00:00.000000"
+      },
+      {
+        "rpid": 11,
+        "type": 1,
+        "oid": 117465275176769,
+        "root": 0,
+        "parent": 0,
+        "mid": 1004,
+        "content": "comment 11",
+        "like": 5,
+        "flags": 0,
+        "first_seen_at": "2026-10-04 00:00:00.000000",
+        "last_seen_at": "2026-10-04 00:00:00.000000"
+      }
+    ],
+    "bili_user": [
+      {
+        "mid": 42,
+        "uname": "",
+        "face_url": null,
+        "face_path": "avatars/42.jpg"
+      },
+      {
+        "mid": 1003,
+        "uname": "u1003",
+        "face_url": "https://i0.hdslb.com/bfs/face/916db45b904ebb196a26d7c6dff489f1565d44f5.jpg",
+        "face_path": null
+      },
+      {
+        "mid": 1004,
+        "uname": "u1004",
+        "face_url": "https://i0.hdslb.com/bfs/face/916db45b904ebb196a26d7c6dff489f1565d44f5.jpg",
+        "face_path": null
+      },
+      {
+        "mid": 97010777,
+        "uname": "徐工集团XCMG",
+        "face_url": "https://i2.hdslb.com/bfs/face/5175574006142e5d7cf70bae7d15bf124a966323.jpg",
+        "face_path": null
+      }
+    ],
+    "refresh_schedule": [
+      {
+        "target_type": "comment",
+        "target_id": "117465275176769",
+        "next_run_at": "2026-10-22 01:02:03.456789",
+        "interval_policy": "default",
+        "last_ok_at": null
+      },
+      {
+        "target_type": "danmaku",
+        "target_id": "117465275176769",
+        "next_run_at": "2026-10-22 01:02:03.456789",
+        "interval_policy": "default",
+        "last_ok_at": null
+      },
+      {
+        "target_type": "meta",
+        "target_id": "117465275176769",
+        "next_run_at": "2026-10-22 01:02:03.456789",
+        "interval_policy": "default",
+        "last_ok_at": null
+      }
+    ]
+  }
+}

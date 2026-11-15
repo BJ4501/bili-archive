@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const E2E_PORT = Number(process.env.US_E2E_PORT ?? 18687)
-export const E2E_DIR = process.env.US_E2E_DIR ?? join(tmpdir(), 'bili-archive-us-e2e')
+export const E2E_DIR = (process.env.US_E2E_DIR ??= mkdtempSync(join(tmpdir(), 'bili-archive-us-e2e-')))
 export const CONFIG_DIR = join(E2E_DIR, 'config')
 export const DATA_DIR = join(E2E_DIR, 'data')
 export const NAS = `http://127.0.0.1:${E2E_PORT}`

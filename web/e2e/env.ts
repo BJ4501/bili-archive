@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export const E2E_PORT = Number(process.env.E2E_PORT ?? 18686);
-export const E2E_DIR = process.env.E2E_DIR ?? join(tmpdir(), 'bili-archive-e2e');
+export const E2E_DIR = (process.env.E2E_DIR ??= mkdtempSync(join(tmpdir(), 'bili-archive-e2e-')));
 export const CONFIG_DIR = join(E2E_DIR, 'config');
 export const DATA_DIR = join(E2E_DIR, 'data');
 

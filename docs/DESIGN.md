@@ -1,16 +1,16 @@
 # 当前设计
 
-本文按仓库现有代码描述系统，作为后续重构的基线。部署和开发入口见[项目 README](../README.md)，问题、重构决策和待实测事项见 [TODO](TODO.md)。
+本文按仓库现有代码描述 Node.js 实现。部署和开发入口见[项目 README](../README.md)，问题、迁移验收和待实测事项见 [TODO](TODO.md)。
 
 ## 1. 系统组成
 
-Bili-Archive 将 B 站收藏夹中的普通视频归档到本地，提供独立 Web 播放器和 B 站页面上的油猴脚本接管。当前采用单个 Python 进程，HTTP 服务、调度循环和任务执行器共用事件循环及 SQLite 数据库。
+Bili-Archive 将 B 站收藏夹中的普通视频归档到本地，提供独立 Web 播放器和 B 站页面上的油猴脚本接管。当前采用单个 Node.js 服务进程，HTTP 服务、调度循环和任务执行器共用事件循环及 SQLite 数据库。
 
 ```text
 React Web 界面 ──────────── /api、/media ───┐
 油猴脚本（GM 请求）──────── /compat、/media ┤
                                          ▼
-                             FastAPI + AppServices
+                              Fastify + createApp
                                 │             │
                          JobScheduler       Worker
                                 └── job 表 ───┘
@@ -22,38 +22,38 @@ React Web 界面 ──────────── /api、/media ───┐
 
 | 位置 | 实际职责 |
 |---|---|
-| [server/src/bili_archive](../server/src/bili_archive) | Python 后端，使用 FastAPI、SQLAlchemy、SQLite、httpx 和 ffmpeg/ffprobe |
+| [server/src](../server/src) | TypeScript 后端，使用 Fastify、better-sqlite3、SQLite、undici 和 ffmpeg/ffprobe |
 | [web/src](../web/src) | React、TypeScript、React Router、Tailwind CSS 4；Vite 构建，dash.js 播放 DASH 媒体 |
 | [userscript/src](../userscript/src) | 油猴脚本的沙箱、页面 hook、Worker hook 和通信协议 |
 | [docker](../docker)、[Dockerfile](../Dockerfile)、[docker-compose.yml](../docker-compose.yml) | 构建前端和脚本，安装后端与媒体工具，配置容器启动和数据卷 |
 | [server/tests](../server/tests)、[web/e2e](../web/e2e)、[userscript/e2e](../userscript/e2e) | 后端测试、Web 浏览器测试和模拟 B 站页面测试 |
 | [spikes](../spikes) | 独立的接口、浏览器和媒体格式验证代码，不参与生产服务启动 |
 
-后端按职责分包：
+后端按职责分层：
 
-- `db/`：模型、枚举、连接及事务。
-- `bili/`：B 站请求、登录、签名、限流与风控处理。
-- `jobs/`：队列、租约、优先级、刷新策略和执行预算。
-- `archive/`、`download/`、`danmaku/`、`comments/`：归档及各类内容处理。
-- `compat/`：向油猴脚本返回 B 站接口形状的数据。
-- `runtime/`：组装队列、执行器、周期调度及具体任务处理函数。
-- `usecases/rebuild.py`：从归档文件恢复内容索引。
-- `api/`：HTTP 路由与依赖注入；部分路由仍直接查询数据库。
-- 根包的 `app.py`、`services.py`、`scheduler.py`：应用组装、共享依赖和后台生命周期。
+- `app/`：显式组装依赖，负责 HTTP、CLI 和后台生命周期。
+- `config/`：环境配置、运行时设置的类型与校验。
+- `modules/`：账号、认证、设置、视频库、下载、弹幕、评论、搜索、兼容接口、运维和重建。模块按需要分为 `routes`、`service`、`repository`。
+- `jobs/`：持久化队列、租约、优先级、刷新策略和执行预算。
+- `runtime/`：Worker、周期调度、看门狗和跨业务模块的任务编排。
+- `integrations/`：B 站协议、限流、风控、ffmpeg/ffprobe 和 Webhook。
+- `infrastructure/`：SQLite、迁移、备份、加密、HTTP 传输、日志和文件存储。
+- `shared/`：保留整数精度的 JSON、微秒时间及通用类型。
+- `migrations/`：位于 `server/` 下，保留旧数据库的 12 个迁移版本。
 
-依赖约束由 [test_import_layers.py](../server/tests/test_import_layers.py) 检查。`jobs` 是队列基础设施，`runtime` 承担跨业务模块的编排；两者并非独立服务。
+路由负责协议转换，不直接查库；业务服务不依赖 Fastify，仓储不负责网络请求。依赖约束由 [dependencies.test.ts](../server/tests/architecture/dependencies.test.ts) 检查。`jobs` 和 `runtime` 仍在同一服务内运行，不是独立服务。
 
 ## 2. 启动与配置
 
 ### 启动入口
 
-生产入口是 `bili-archive serve`，也可用 `python -m bili_archive serve`。入口显式调用 `create_app(..., scheduler_factory=job_system)`，启动 API 和完整后台任务系统。
+生产入口是 `bili-archive serve`，本地编译后可用 `npm start` 或 `node dist/main.js serve`。入口显式调用 `createApp({ background: true, ... })`，启动 API 和完整后台任务系统。
 
-`create_app()` 的默认工厂是 `NullScheduler`，用于测试和只需要 API 的场合。直接使用默认应用工厂启动时，API 可以接收任务，但后台不会消费队列。
+`createApp()` 默认不启动后台任务，用于测试和只需要 API 的场合。此时 API 可以接收任务，但后台不会消费队列。
 
-应用生命周期依次执行：创建配置目录、安装日志处理器、数据库迁移、加载运行配置、初始化 B 站客户端与账号、初始化管理员认证、创建共享服务、启动调度器。退出时先停止后台任务，再关闭 HTTP 客户端和数据库。
+CLI 创建配置目录和日志，应用工厂执行数据库迁移、加载运行配置、初始化账号与认证、组装业务服务和后台运行时。生产入口启用后台任务后监听 HTTP；`SIGINT`、`SIGTERM` 会等待任务取消、HTTP 连接、数据库和日志清理。
 
-依据：[__main__.py](../server/src/bili_archive/__main__.py)、[app.py](../server/src/bili_archive/app.py)、[scheduler.py](../server/src/bili_archive/scheduler.py)、[runtime/system.py](../server/src/bili_archive/runtime/system.py)。
+依据：[cli.ts](../server/src/app/cli.ts)、[create-app.ts](../server/src/app/create-app.ts)、[runtime/system.ts](../server/src/runtime/system.ts)。
 
 ### 配置来源
 
@@ -64,7 +64,7 @@ React Web 界面 ──────────── /api、/media ───┐
 | 配置 | 代码默认值或含义 |
 |---|---|
 | `APP_SECRET_KEY` | 必填，用于凭证加密、管理员会话和媒体 URL 签名；需与数据库备份一并保管 |
-| `ADMIN_PASSWORD` | 可选；未设置且数据库没有密码记录时生成随机管理员密码 |
+| `ADMIN_PASSWORD` | 数据库没有管理员密码哈希时必填；环境密码优先，不生成或输出随机密码 |
 | `CONFIG_DIR`、`DATA_DIR` | `/config`、`/data`；本地启动需指定可写目录 |
 | `HOST`、`PORT` | `0.0.0.0`、`8686`；Compose 的宿主端口由 `HOST_PORT` 控制 |
 | `WEB_DIST_DIR`、`USERSCRIPT_PATH` | 默认未设置；分别指定 Web 构建目录和 `.user.js` 文件，容器中已配置 |
@@ -79,7 +79,7 @@ React Web 界面 ──────────── /api、/media ───┐
 
 容器默认以 root 运行入口脚本，按 `PUID`、`PGID` 调整目录属主，再通过 `gosu` 降权。媒体下载、格式检查、封面缩放和导出依赖 ffmpeg/ffprobe；在容器外运行时需自行安装。
 
-依据：[config.py](../server/src/bili_archive/config.py)、[settings_store.py](../server/src/bili_archive/settings_store.py)、[entrypoint.sh](../docker/entrypoint.sh)、[ops_series.py](../server/src/bili_archive/ops_series.py)。
+依据：[config/settings.ts](../server/src/config/settings.ts)、[settings/service.ts](../server/src/modules/settings/service.ts)、[entrypoint.sh](../docker/entrypoint.sh)、[operations/service.ts](../server/src/modules/operations/service.ts)。
 
 ## 3. 归档与任务流程
 
@@ -89,7 +89,7 @@ React Web 界面 ──────────── /api、/media ───┐
 
 收藏夹同步比较远端条目数和修改时间，按需分页读取并核对成员。普通视频资源（`type=2`）进入视频归档流程；其他资源类型只登记收藏关系。取消收藏会更新关系上的 `unfavorited_at`，不会自动删除本地视频。
 
-依据：[accounts.py](../server/src/bili_archive/accounts.py)、[archive/folders.py](../server/src/bili_archive/archive/folders.py)。
+依据：[accounts/service.ts](../server/src/modules/accounts/service.ts)、[library/folders-service.ts](../server/src/modules/library/folders-service.ts)。
 
 ### 新视频进入系统
 
@@ -100,7 +100,7 @@ React Web 界面 ──────────── /api、/media ───┐
 
 P1 下载在元数据任务结束后即可入队，**不会等待全部 P0 弹幕和评论任务结束**。手动下载已知视频可以直接创建 P1 任务，未知视频先创建 `rescue`。
 
-依据：[runtime/handlers.py](../server/src/bili_archive/runtime/handlers.py)、[runtime/manual.py](../server/src/bili_archive/runtime/manual.py)、[jobs/schedules.py](../server/src/bili_archive/jobs/schedules.py)。
+依据：[runtime/handlers.ts](../server/src/runtime/handlers.ts)、[library/service.ts](../server/src/modules/library/service.ts)、[jobs/schedules.ts](../server/src/jobs/schedules.ts)。
 
 ### 优先级与执行资源
 
@@ -118,9 +118,9 @@ Worker 有两类执行名额：普通任务默认 2 个，P1 下载按 `DOWNLOAD
 
 队列持久化在 `job` 表中，活跃任务通过去重键和唯一索引防止重复入队。领取、状态更新及成功后的后续任务入队使用数据库写事务。租约由心跳续期，过期任务会被回收；普通可重试失败的等待时间依次为 1 分钟、5 分钟、30 分钟、2 小时、12 小时，即首次执行后最多再重试 5 次。风控、未登录等延后执行情况有单独处理。
 
-当前启动逻辑会回收所有 `running` 任务，限流器和执行器也按进程维护，因此部署应保持单实例、单进程。增加 Uvicorn worker 数量需要先修改这套生命周期与任务恢复逻辑。
+当前启动逻辑会回收所有 `running` 任务，限流器和执行器也按进程维护，因此部署应保持单实例、单进程。不能直接使用 Node.js cluster、多进程管理器或多个容器共享同一数据库。
 
-依据：[runtime/worker.py](../server/src/bili_archive/runtime/worker.py)、[jobs/queue.py](../server/src/bili_archive/jobs/queue.py)、[jobs/ordering.py](../server/src/bili_archive/jobs/ordering.py)、[jobs/gates.py](../server/src/bili_archive/jobs/gates.py)、[jobs/policy.py](../server/src/bili_archive/jobs/policy.py)、[bili/ratelimit.py](../server/src/bili_archive/bili/ratelimit.py)。
+依据：[runtime/worker.ts](../server/src/runtime/worker.ts)、[jobs/queue.ts](../server/src/jobs/queue.ts)、[jobs/types.ts](../server/src/jobs/types.ts)、[jobs/gates.ts](../server/src/jobs/gates.ts)、[jobs/policy.ts](../server/src/jobs/policy.ts)、[bilibili/rate-limit.ts](../server/src/integrations/bilibili/rate-limit.ts)。
 
 ## 4. 各类内容的实际覆盖范围
 
@@ -134,7 +134,7 @@ Worker 有两类执行名额：普通任务默认 2 个，P1 下载按 `DOWNLOAD
 
 新投稿的清晰度补档依赖当前 `accept_quality` 中存在符合策略且尚未下载的更高档位，随后在发布时间后的 6、24、48 小时安排探测；单纯低于清晰度上限不会触发补档计划。
 
-依据：[archive/metadata.py](../server/src/bili_archive/archive/metadata.py)、[archive/status.py](../server/src/bili_archive/archive/status.py)、[download/service.py](../server/src/bili_archive/download/service.py)、[download/fetcher.py](../server/src/bili_archive/download/fetcher.py)、[download/tools.py](../server/src/bili_archive/download/tools.py)。
+依据：[library/metadata.ts](../server/src/modules/library/metadata.ts)、[library/repository.ts](../server/src/modules/library/repository.ts)、[download/service.ts](../server/src/modules/download/service.ts)、[download/fetcher.ts](../server/src/modules/download/fetcher.ts)、[ffmpeg/tools.ts](../server/src/integrations/ffmpeg/tools.ts)。
 
 ### 弹幕
 
@@ -142,9 +142,9 @@ Worker 有两类执行名额：普通任务默认 2 个，P1 下载按 `DOWNLOAD
 
 P0 弹幕快照与 P2 首次抓取调用同一完整抓取方法。P0 不更新首次抓取计划的完成时间，因此后续 P2 会再次抓取；P0 并没有独立的轻量取样逻辑。
 
-历史弹幕需要登录，按月查询索引、按日期读取，再按月合并原始 protobuf 并按 `dmid` 去重。回填以任务创建时的截止日期为边界，用持久化进度继续执行；每次任务默认最多使用 60 次请求或 5 分钟。
+历史弹幕需要登录，按月查询索引、按日期读取，再按月合并原始 protobuf 并按 `dmid` 去重；合并保留未知字段的原始字节。回填以任务创建时的截止日期为边界，用持久化进度继续执行；每次任务默认最多使用 60 次请求或 5 分钟。
 
-依据：[danmaku/service.py](../server/src/bili_archive/danmaku/service.py)、[danmaku/history_archive.py](../server/src/bili_archive/danmaku/history_archive.py)、[runtime/history.py](../server/src/bili_archive/runtime/history.py)、[jobs/budget.py](../server/src/bili_archive/jobs/budget.py)。
+依据：[danmaku/service.ts](../server/src/modules/danmaku/service.ts)、[danmaku/history-archive.ts](../server/src/modules/danmaku/history-archive.ts)、[runtime/handlers.ts](../server/src/runtime/handlers.ts)、[jobs/budget.ts](../server/src/jobs/budget.ts)。
 
 ### 评论
 
@@ -156,26 +156,28 @@ P0 弹幕快照与 P2 首次抓取调用同一完整抓取方法。P0 不更新�
 
 「全量评论」仍有页数和楼中楼覆盖上限。未登录导致的数据缺口与达到页数上限分别记录。
 
-依据：[comments/service.py](../server/src/bili_archive/comments/service.py)、[runtime/full_comments.py](../server/src/bili_archive/runtime/full_comments.py)、[comments/query.py](../server/src/bili_archive/comments/query.py)。
+依据：[comments/service.ts](../server/src/modules/comments/service.ts)、[runtime/handlers.ts](../server/src/runtime/handlers.ts)、[comments/index-service.ts](../server/src/modules/comments/index-service.ts)。
 
 ## 5. 持久化、删除与恢复
 
 ### 数据库
 
-SQLite 使用 WAL，写事务通过 `BEGIN IMMEDIATE` 在事务开始时取得写锁。队列领取中的查询与更新必须保留在同一个写事务中。数据库迁移由 Alembic 管理。
+SQLite 使用 WAL、外键约束和 busy timeout。`better-sqlite3` 写事务通过 `BEGIN IMMEDIATE` 取得写锁；事务回调必须同步，不能跨 `await`。队列领取中的查询与更新、成功后的后续任务入队都保持在各自写事务中。
 
-| 数据 | 主要模型 |
+SQL 迁移保留 `0001`～`0012` 及 `alembic_version` 记录，不需要 Alembic 运行时。迁移失败会回滚，升级已有数据库前创建在线备份。64 位 ID 在数据库和业务层使用 `bigint`，HTTP 边界按旧契约输出数字或十进制字符串；时间工具保留微秒，避免经 `Date` 丢失归档精度。
+
+| 数据 | 主要表 |
 |---|---|
-| 账号、设置和脚本权限 | `Account`、`Setting`、`ApiToken` |
-| 收藏关系与手动排除 | `FavoriteFolder`、`FavoriteItem`、`SyncExclusion` |
-| 视频及媒体索引 | `Video`、`VideoRevision`、`Page`、`MediaTrack` |
-| 弹幕、评论和用户 | `Danmaku`、`Comment`、`BiliUser` |
-| 调度和运行状态 | `Job`、`RefreshSchedule` |
-| 统计数据 | `StatSnapshot`、`OpsMetricSnapshot` |
+| 账号、设置和脚本权限 | `account`、`setting`、`api_token` |
+| 收藏关系与手动排除 | `favorite_folder`、`favorite_item`、`sync_exclusion` |
+| 视频及媒体索引 | `video`、`video_revision`、`page`、`media_track` |
+| 弹幕、评论和用户 | `danmaku`、`comment`、`bili_user` |
+| 调度和运行状态 | `job`、`refresh_schedule` |
+| 统计数据 | `stat_snapshot`、`ops_metric_snapshot` |
 
 视频、弹幕和评论搜索使用 FTS5 trigram；短关键词使用 `LIKE`。弹幕、评论搜索返回纯文本和 Unicode 码点高亮区间。运维接口成功率来自进程启动以来的累计计数。
 
-依据：[db/engine.py](../server/src/bili_archive/db/engine.py)、[db/models.py](../server/src/bili_archive/db/models.py)、[migrations](../server/src/bili_archive/migrations)、[search.py](../server/src/bili_archive/search.py)、[ops_series.py](../server/src/bili_archive/ops_series.py)。
+依据：[database.ts](../server/src/infrastructure/database/database.ts)、[migrations](../server/migrations)、[shared/json.ts](../server/src/shared/json.ts)、[shared/time.ts](../server/src/shared/time.ts)、[search/repository.ts](../server/src/modules/search/repository.ts)、[operations/service.ts](../server/src/modules/operations/service.ts)。
 
 ### 文件布局
 
@@ -202,19 +204,21 @@ SQLite 使用 WAL，写事务通过 `BEGIN IMMEDIATE` 在事务开始时取得�
     └── covers/
 ```
 
-文件通过同一数据卷内的临时文件和替换操作写入。文件系统写入与数据库事务分别提交，原始归档和 `tracks.json` 用于重建内容索引。
+文件通过同一数据卷内的临时文件和替换操作写入，追加型快照不覆盖已有归档。存储层解析符号链接并拒绝越过 `DATA_DIR` 的路径。文件系统写入与数据库事务分别提交，原始归档和 `tracks.json` 用于重建内容索引。
 
-依据：[archive/storage.py](../server/src/bili_archive/archive/storage.py)、[download/subtitles.py](../server/src/bili_archive/download/subtitles.py)。
+依据：[storage.ts](../server/src/infrastructure/storage/storage.ts)、[download/subtitles.ts](../server/src/modules/download/subtitles.ts)。
 
 ### 删除与恢复边界
 
 手动删除视频会将其加入 `sync_exclusion`，取消相关活跃任务记录并删除视频索引。默认保留媒体文件，只有 `files=true` 才请求删除视频归档目录和封面缓存。收藏夹同步、手动入队、后台回填和重建索引都会检查排除列表；从列表移出后，仍受监控的收藏视频会重新创建 P0 任务。
 
-升级已有数据库前会生成迁移备份；后台定期生成数据库备份并保留最近 7 份定期备份。`rebuild-index` 应在服务停止后运行，可以从 `/data` 恢复视频、分 P、轨道、元数据版本、弹幕和评论等内容索引。
+升级已有数据库前会生成迁移备份；后台定期备份至少相隔 23 小时，保留最近 7 份定期备份，不清理迁移前备份。备份包含 WAL 中已提交的数据，完成后才发布最终文件。
+
+`bili-archive rebuild-index [BV...]` 应在服务停止后运行，本地编译后可用 `npm run rebuild-index -- [BV...]`。它不监听 HTTP，也不要求管理员密码，但仍需设置密钥和路径。重建从 `/data` 恢复视频、分 P、轨道、元数据版本、弹幕和评论等索引；按视频提交事务，任一后续文件损坏时回滚整个视频，不覆盖已有完整归档状态、排除记录或已确认的远端状态。
 
 `/data` 不包含完整系统状态。账号、Token、收藏关系、后台设置、排除列表及任务状态等需要数据库备份；仅重建内容文件不能恢复这些信息，也不能在空数据库中恢复原有的「不再同步」决定。加密凭证还依赖原来的 `APP_SECRET_KEY`。
 
-依据：[api/videos.py](../server/src/bili_archive/api/videos.py)、[archive/removal.py](../server/src/bili_archive/archive/removal.py)、[archive/exclusions.py](../server/src/bili_archive/archive/exclusions.py)、[migrate.py](../server/src/bili_archive/migrate.py)、[backup.py](../server/src/bili_archive/backup.py)、[usecases/rebuild.py](../server/src/bili_archive/usecases/rebuild.py)。
+依据：[library/service.ts](../server/src/modules/library/service.ts)、[database/migrations.ts](../server/src/infrastructure/database/migrations.ts)、[database/backup.ts](../server/src/infrastructure/database/backup.ts)、[rebuild/service.ts](../server/src/modules/rebuild/service.ts)、[rebuild.test.ts](../server/tests/integration/rebuild.test.ts)。
 
 ## 6. HTTP、Web 与油猴脚本
 
@@ -229,13 +233,13 @@ SQLite 使用 WAL，写事务通过 `BEGIN IMMEDIATE` 在事务开始时取得�
 | `/media/*` | Range 媒体读取、封面和 MP4 导出；支持管理员会话、`us:read` Token 或签名 URL |
 | `/userscript/bili-archive.user.js` | 无需登录，分发构建后的脚本并填入服务地址 |
 | `/api/health`、`/metrics` | 无需登录；健康检查当前只检查数据库连通性 |
-| `/docs`、`/openapi.json` | FastAPI 提供的接口文档和 schema |
+| `/docs`、`/redoc`、`/openapi.json` | Swagger、兼容的 ReDoc 入口及 OpenAPI schema |
 
 脚本 Token 只存储哈希，明文仅在创建时返回。媒体 URL 签名绑定路径、过期时间和 Token ID，默认有效期 6 小时；撤销 Token 会使对应签名 URL 失效。管理员会话 Cookie 使用 `HttpOnly`、`SameSite=Lax`，HTTPS 请求下设置 `Secure`。
 
-接口字段以 [api](../server/src/bili_archive/api) 中的路由和响应模型为准。当前只有部分接口具有完整响应模型，Web 的 TypeScript 接口仍手工维护。
+接口字段以 [modules](../server/src/modules) 中的路由、服务返回值和冻结的兼容样本为准。请求使用 TypeBox 校验，部分响应仍使用 `JsonObject`；Web 的 TypeScript 接口仍手工维护，尚未形成完整的生成式响应契约。
 
-依据：[api/deps.py](../server/src/bili_archive/api/deps.py)、[api/auth.py](../server/src/bili_archive/api/auth.py)、[tokens.py](../server/src/bili_archive/tokens.py)、[api/media.py](../server/src/bili_archive/api/media.py)、[api/health.py](../server/src/bili_archive/api/health.py)、[api/ops.py](../server/src/bili_archive/api/ops.py)。
+依据：[auth/guards.ts](../server/src/modules/auth/guards.ts)、[auth/routes.ts](../server/src/modules/auth/routes.ts)、[auth/signatures.ts](../server/src/modules/auth/signatures.ts)、[download/routes.ts](../server/src/modules/download/routes.ts)、[operations/health.ts](../server/src/modules/operations/health.ts)、[operations/routes.ts](../server/src/modules/operations/routes.ts)。
 
 ### Web 界面
 
@@ -260,9 +264,9 @@ SQLite 使用 WAL，写事务通过 `BEGIN IMMEDIATE` 在事务开始时取得�
 
 布局和控件使用 Tailwind 工具类，颜色与尺寸由 `app/styles/tokens.css` 提供；弹幕定位和原生媒体控件的专用样式放在 `features/watch/player/player.css`。界面保留 720px 窄屏断点及系统浅色、深色主题，浏览器目标为 Chrome 111+、Firefox 128+、Safari 16.4+。
 
-Vite 开发服务器将 `/api`、`/media` 代理到 `BACKEND_URL`，默认后端地址为 `http://127.0.0.1:8686`。构建后的静态资源由后端托管，SPA 回退会避开 API、媒体等保留路径。
+Vite 开发服务器将 `/api`、`/media` 代理到 `BACKEND_URL`，默认后端地址为 `http://127.0.0.1:8686`。构建后的静态资源由后端托管：`assets/` 使用长期不可变缓存，SPA 入口使用 `no-cache`，支持 GET 和 HEAD。SPA 回退避开 API、媒体等保留路径，不覆盖接口的鉴权失败、404 或 405；资源路径不能通过目录穿越或文件符号链接越界。
 
-依据：[main.tsx](../web/src/main.tsx)、[router.tsx](../web/src/app/router.tsx)、[adminSections.ts](../web/src/app/adminSections.ts)、[useResource.ts](../web/src/shared/hooks/useResource.ts)、[VideoPlayer.tsx](../web/src/features/watch/player/VideoPlayer.tsx)、[DanmakuLayer.tsx](../web/src/features/watch/player/DanmakuLayer.tsx)、[vite.config.ts](../web/vite.config.ts)、[web.py](../server/src/bili_archive/web.py)。
+依据：[main.tsx](../web/src/main.tsx)、[router.tsx](../web/src/app/router.tsx)、[adminSections.ts](../web/src/app/adminSections.ts)、[useResource.ts](../web/src/shared/hooks/useResource.ts)、[VideoPlayer.tsx](../web/src/features/watch/player/VideoPlayer.tsx)、[DanmakuLayer.tsx](../web/src/features/watch/player/DanmakuLayer.tsx)、[vite.config.ts](../web/vite.config.ts)、[app/web.ts](../server/src/app/web.ts)、[web.test.ts](../server/tests/api/web.test.ts)。
 
 ### 油猴脚本
 
@@ -284,16 +288,19 @@ Vite 开发服务器将 `/api`、`/media` 代理到 `BACKEND_URL`，默认后端
 
 | 范围 | 现有入口 |
 |---|---|
-| 后端行为与静态检查 | `server/` 下执行 `pytest`、`ruff check .`；包含队列、归档、下载、排除列表、重建和兼容接口测试 |
-| 后端依赖边界 | [test_import_layers.py](../server/tests/test_import_layers.py) |
-| 前后端枚举 | [test_ts_enum_contract.py](../server/tests/test_ts_enum_contract.py)，只校验其中列出的枚举契约 |
+| 后端行为与静态检查 | `server/` 下执行 `npm run format:check`、`npm run lint`、`npm run typecheck`、`npm test`、`npm run build` |
+| 后端依赖边界 | [dependencies.test.ts](../server/tests/architecture/dependencies.test.ts) |
+| 前后端枚举 | [web-contracts.test.ts](../server/tests/architecture/web-contracts.test.ts)，只校验其中列出的枚举契约 |
+| 旧数据与 API 兼容 | [fixtures/legacy](../server/tests/fixtures/legacy)、[tests/integration](../server/tests/integration)、[tests/api](../server/tests/api)，覆盖旧数据库、密文、归档、大整数、微秒及冻结响应 |
 | Web 静态与 API 检查 | `web/` 下执行 `npm run lint`、`npm test -- src/api` |
 | Web 编译与单元测试 | `web/` 下执行 `npm run typecheck`、`npm run build`；`npm test` 包含纯规则及 React 静态渲染测试 |
 | Web 浏览器测试（按需） | `web/` 下执行 `npm run e2e` |
 | 油猴脚本 | `userscript/` 下执行 `npm test`、`npm run build`、`npm run e2e` |
 | Tampermonkey 扩展环境 | `userscript/` 下执行 `npm run e2e:tm`，需要本地扩展与图形环境 |
 
-常规浏览器测试需要后端开发环境和对应前端构建产物，会用种子数据启动隔离后端。油猴脚本常规端到端测试使用模拟 B 站页面；其中 direct 项目还显式关闭了 Chromium 的 `LocalNetworkAccessChecks`，这部分覆盖不等于默认浏览器安全策略下的局域网验收。
+常规浏览器测试需要 Node 后端开发依赖、ffmpeg 和对应前端构建产物。[seed-demo.ts](../server/scripts/seed-demo.ts) 生成合成归档和测试凭证，拒绝覆盖已有数据库或非空数据目录；凭证清单 `seed.json` 限制为当前用户读写，命令输出不打印凭证。[e2e-server.ts](../server/scripts/e2e-server.ts) 启动真实路由和数据库，但关闭后台任务，并用禁止外网连接的 undici `MockAgent` 拦截出站请求。
+
+浏览器测试默认创建独立临时目录；显式指定目录时也不会自动清空数据。油猴脚本常规端到端测试使用模拟 B 站页面，其中 direct 项目显式关闭 Chromium 的 `LocalNetworkAccessChecks`。这部分覆盖不等于默认浏览器安全策略下的局域网验收，也不替代真实 NAS 与 B 站环境测试。
 
 油猴脚本截图写入 `userscript/test-results/screenshots/`，hook 和 Tampermonkey 探针截图写入各自的 `spikes/**/data/screenshots/`。Web 截图命令通过 `out-dir` 参数指定位置，应使用 `web/test-results/` 下的目录。这些产物目录已被 Git 忽略，`docs/` 只维护设计与 TODO。
 

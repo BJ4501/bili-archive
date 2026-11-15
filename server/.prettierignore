@@ -1,0 +1,10 @@
+node_modules
+dist
+coverage
+test-results
+.venv
+.pytest_cache
+.ruff_cache
+package-lock.json
+tests/fixtures
+migrations

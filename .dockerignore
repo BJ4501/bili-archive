@@ -1,5 +1,9 @@
 *
-!server/pyproject.toml
+!server/package.json
+!server/package-lock.json
+!server/tsconfig*.json
+!server/migrations/
+!server/scripts/copy-assets.mjs
 !server/src/
 !docker/entrypoint.sh
 !web/package.json
@@ -18,6 +22,8 @@ web/node_modules
 web/dist
 userscript/node_modules
 userscript/dist
+server/node_modules
+server/dist
 **/__pycache__
 **/*.pyc
 **/*.egg-info

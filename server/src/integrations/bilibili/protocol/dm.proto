@@ -1,0 +1,32 @@
+// Subset of bilibili.community.service.dm.v1 (field numbers per
+// SocialSisterYi/bilibili-API-collect grpc_api/bilibili/community/service/dm/v1/dm.proto)
+syntax = "proto3";
+package bilibili.community.service.dm.v1;
+
+message DmSegMobileReply {
+  repeated DanmakuElem elems = 1;
+  int32 state = 2;
+  DanmakuAIFlag ai_flag = 3;
+  repeated DmColorful colorfulSrc = 5;
+}
+message DanmakuElem {
+  int64 id = 1;
+  int32 progress = 2;   // ms
+  int32 mode = 3;       // 1-3 scroll, 4 bottom, 5 top, 6 reverse, 7 advanced, 8 code, 9 bas
+  int32 fontsize = 4;
+  uint32 color = 5;
+  string midHash = 6;
+  string content = 7;
+  int64 ctime = 8;
+  int32 weight = 9;
+  string action = 10;
+  int32 pool = 11;
+  string idStr = 12;
+  int32 attr = 13;
+  string animation = 22;
+  DmColorfulType colorful = 24;
+}
+message DanmakuAIFlag { repeated DanmakuFlag dm_flags = 1; }
+message DanmakuFlag { int64 dmid = 1; uint32 flag = 2; }
+message DmColorful { DmColorfulType type = 1; string src = 2; }
+enum DmColorfulType { NoneType = 0; VipGradualColor = 60001; }

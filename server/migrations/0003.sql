@@ -1,0 +1,1 @@
+ALTER TABLE bili_user ADD COLUMN face_url VARCHAR(512);

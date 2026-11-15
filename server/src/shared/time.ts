@@ -1,0 +1,95 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
+export type Moment = Date | string;
+export interface Clock {
+  now(): string;
+  monotonic(): number;
+  sleep(seconds: number, signal?: AbortSignal): Promise<void>;
+}
+
+/** SQLite 使用六位微秒 UTC 文本，读取时不经过会截断精度的 Date 往返。 */
+export function utc(value: Moment = new Date()): string {
+  const input = value instanceof Date ? value.toISOString() : value;
+  const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:\d{2})$/.exec(input);
+  if (!match) throw new RangeError('timezone-aware datetime is required');
+  const [year, month, day] = match[1]!.split('-').map(Number) as [number, number, number];
+  const [hour, minute, second] = match[2]!.split(':').map(Number) as [number, number, number];
+  if (
+    year < 1 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > new Date(Date.UTC(year, month, 0)).getUTCDate() ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59
+  ) {
+    throw new RangeError('invalid datetime');
+  }
+  const date = new Date(`${match[1]}T${match[2]}${match[4]}`);
+  if (!Number.isFinite(date.getTime())) throw new RangeError('invalid datetime');
+  const fraction = (match[3] ?? '').padEnd(6, '0');
+  return `${date.toISOString().slice(0, 19)}${fraction === '000000' ? '' : `.${fraction}`}+00:00`;
+}
+
+export function dbTime(value: Moment = new Date()): string {
+  const result = utc(value).replace('T', ' ').replace('+00:00', '');
+  return result.includes('.') ? result : `${result}.000000`;
+}
+
+export function fromDbTime(value: string): string {
+  return utc(`${value.replace(' ', 'T')}Z`);
+}
+
+export function optionalTime(value: unknown): string | null {
+  return value === null || value === undefined ? null : fromDbTime(String(value));
+}
+
+/** HTTP 沿用旧版的 UTC Z 表示；归档和数据库继续使用各自的时间编码。 */
+export function apiTime(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const input = value instanceof Date ? value.toISOString() : String(value);
+  return (/(?:Z|[+-]\d{2}:\d{2})$/.test(input) ? utc(input) : fromDbTime(input)).replace('+00:00', 'Z');
+}
+
+export function stamp(value: Moment = new Date()): string {
+  const normalized = dbTime(value);
+  return `${normalized.slice(0, 10).replaceAll('-', '')}T${normalized.slice(11).replaceAll(':', '').replace('.', '')}Z`;
+}
+
+export function epoch(value: Moment): number {
+  return Number(epochMicroseconds(value)) / 1_000_000;
+}
+
+export function fromEpoch(seconds: number): string {
+  return fromMicroseconds(BigInt(Math.round(seconds * 1_000_000)));
+}
+
+export function addSeconds(value: Moment, seconds: number): string {
+  return fromMicroseconds(epochMicroseconds(value) + BigInt(Math.round(seconds * 1_000_000)));
+}
+
+function epochMicroseconds(value: Moment): bigint {
+  const normalized = utc(value);
+  const fraction = /\.(\d{6})/.exec(normalized)?.[1] ?? '000000';
+  return BigInt(Date.parse(normalized)) * 1000n + BigInt(fraction.slice(3));
+}
+
+function fromMicroseconds(value: bigint): string {
+  let milliseconds = value / 1000n,
+    remainder = value % 1000n;
+  if (remainder < 0) {
+    milliseconds--;
+    remainder += 1000n;
+  }
+  const normalized = new Date(Number(milliseconds)).toISOString();
+  return utc(`${normalized.slice(0, -1)}${String(remainder).padStart(3, '0')}Z`);
+}
+
+export const systemClock: Clock = {
+  now: () => utc(),
+  monotonic: () => performance.now() / 1000,
+  sleep: async (seconds, signal) => {
+    await delay(Math.max(0, seconds * 1000), undefined, { signal });
+  },
+};

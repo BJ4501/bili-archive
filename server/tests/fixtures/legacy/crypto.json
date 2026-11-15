@@ -1,0 +1,41 @@
+{
+  "synthetic": true,
+  "secret": "synthetic-legacy-fixture-key-not-a-real-secret",
+  "password": "synthetic-admin-password",
+  "passwordHash": "scrypt$000102030405060708090a0b0c0d0e0f$780e55453393d06f563ac00f0a11cf8ee7da38bbc2044de3ea3f3d8217db7e42ec54e16f3f6533431554176a93a7ff13c83c84a8d40399bab852991a4ca3e99f",
+  "now": "2026-10-21T01:02:03.456789+00:00",
+  "keys": {
+    "credential-enc": "7d0c4192f6fb47f1d5bc05d69ca7316ca6662cb2882634cbb06ee8c15a5c8bec",
+    "admin-session": "3a11ffa72c81b9cecf22b8c17105560e9dee7e9c7445c412c7a5e809d536cf8b",
+    "media-url": "a75107db9af651c5580024f78126e0c0a18db7de59211d88de60c4ad1bc447a8"
+  },
+  "credentials": [
+    {
+      "purpose": "cookie",
+      "plaintext": "{\"SESSDATA\": \"synthetic-cookie\", \"bili_jct\": \"synthetic-csrf\", \"DedeUserID\": \"9007199254740995\"}",
+      "aad": "account:7:cookie",
+      "hex": "01000102030405060708090a0b981d5981190e4f2a289d3ce3c4d49411c85c4101d7ea426737b8eeafaa3c6d611de5acc3889946b5b89fce26375eb86a198098b62dba596fb6d1f3787dbf275c32659d794c8886c504494956a0b13b28ea6f350dd83f18498ae9d20673fc22202be84781f0533adff46ba8c82752e820"
+    },
+    {
+      "purpose": "refresh_token",
+      "plaintext": "synthetic-refresh-token",
+      "aad": "account:7:refresh_token",
+      "hex": "01000102030405060708090a0b904664b022387f021ff16cbc8284821bce055d0bc8e64fc426b6f0b2c5653e2e2e7ccf9fbac6e3"
+    },
+    {
+      "purpose": "fingerprint",
+      "plaintext": "{\"buvid3\": \"synthetic-buvid3\", \"buvid4\": \"synthetic-buvid4\"}",
+      "aad": "account:7:fingerprint",
+      "hex": "01000102030405060708090a0b981d68b13c346f585ee63efb978f891cce4d5d0dc0ae433f22bee5f7e1756f6f5fb2b8c380c43be5fbc99f657908a376039d93fe3ba64c2bb196a3634cc9ef25afd6dbdf8f885c9ebb3132c3"
+    }
+  ],
+  "session": "1793149323.Sr3JTvifJOk.NrivDw7x_nXBqYNaonWUOXkNq8om4RhYqKTQlksS33Y",
+  "token": "ba_synthetic_fixture_not_a_real_token",
+  "tokenHash": "2862dc2abacc5b0631e1afb7c1a64ee5e3af1df12c1d08f2a5a9a507277349d0",
+  "media": {
+    "path": "/media/track/17",
+    "exp": 1792566123,
+    "tokenId": 17,
+    "sig": "C76-mV3G-33qzKh2dDSWmoPaX5-IsHxCb7Zocka7UfQ"
+  }
+}

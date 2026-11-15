@@ -1,0 +1,32 @@
+{
+  "sourceCommit": "9289ea29e2e913df7b9924d04d610642a0e645c8",
+  "revision": "0012",
+  "timestamp": "2026-10-21T01:02:03.456789+00:00",
+  "tableCounts": {
+    "account": 1,
+    "api_token": 1,
+    "bili_user": 1,
+    "comment": 1,
+    "favorite_folder": 1,
+    "job": 1,
+    "ops_metric_snapshot": 1,
+    "refresh_schedule": 1,
+    "setting": 2,
+    "sync_exclusion": 1,
+    "video": 1,
+    "favorite_item": 1,
+    "page": 1,
+    "stat_snapshot": 1,
+    "video_revision": 1,
+    "danmaku": 1,
+    "media_track": 2
+  },
+  "ids": {
+    "aid": "9007199254740993",
+    "cid": "9007199254740994",
+    "mid": "9007199254740995",
+    "dmid": "9007199254740996",
+    "rpid": "9007199254740997"
+  },
+  "commentJson": "{\"rpid\": 9007199254740997, \"oid\": 9007199254740993, \"member\": {\"mid\": \"9007199254740995\"}, \"content\": {\"message\": \"旧评论😀兼容测试\"}}"
+}

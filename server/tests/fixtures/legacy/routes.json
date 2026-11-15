@@ -1,0 +1,368 @@
+[
+  {
+    "path": "/api/auth/login",
+    "methods": [
+      "POST"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/auth/logout",
+    "methods": [
+      "POST"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/bili/qrcode",
+    "methods": [
+      "POST"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/bili/qrcode/{key}/status",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/bili/cookie",
+    "methods": [
+      "POST"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/bili/mode",
+    "methods": [
+      "PUT"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/bili/status",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/compat/lookup",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/compat/view",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/compat/playurl",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/compat/dm/seg.so",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/compat/reply/main",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/compat/reply/reply",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/compat/subtitle/{cid}/{lang}.json",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/compat/enqueue",
+    "methods": [
+      "POST"
+    ],
+    "status": 202
+  },
+  {
+    "path": "/api/sync-exclusions",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/sync-exclusions/{aid}",
+    "methods": [
+      "DELETE"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/folders",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/folders",
+    "methods": [
+      "POST"
+    ],
+    "status": 201
+  },
+  {
+    "path": "/api/folders/{media_id}",
+    "methods": [
+      "PATCH"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/folders/{media_id}/sync",
+    "methods": [
+      "POST"
+    ],
+    "status": 202
+  },
+  {
+    "path": "/api/health",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/jobs",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/jobs/{job_id}/retry",
+    "methods": [
+      "POST"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/jobs/{job_id}/cancel",
+    "methods": [
+      "POST"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/media/track/{track_id}",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/media/export/{cid}.mp4",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/media/covers/{bvid}",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/logs",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/stats",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/stats/series",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/metrics",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/pages/{cid}/manifest.mpd",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/pages/{cid}/danmaku",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/pages/{cid}/subtitles",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/pages/{cid}/subtitles/{lang}.vtt",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/search",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/settings",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/settings",
+    "methods": [
+      "PUT"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/tokens",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/tokens",
+    "methods": [
+      "POST"
+    ],
+    "status": 201
+  },
+  {
+    "path": "/api/tokens/{token_id}",
+    "methods": [
+      "DELETE"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/userscript/bili-archive.user.js",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/videos",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/videos/{bvid}",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/videos/{bvid}",
+    "methods": [
+      "DELETE"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/videos/{bvid}/download",
+    "methods": [
+      "POST"
+    ],
+    "status": 202
+  },
+  {
+    "path": "/api/videos/{bvid}/rescue",
+    "methods": [
+      "POST"
+    ],
+    "status": 202
+  },
+  {
+    "path": "/api/videos/{bvid}/danmaku/history",
+    "methods": [
+      "POST"
+    ],
+    "status": 202
+  },
+  {
+    "path": "/api/videos/{bvid}/comments/full",
+    "methods": [
+      "POST"
+    ],
+    "status": 202
+  },
+  {
+    "path": "/api/videos/{bvid}/stats/series",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  },
+  {
+    "path": "/api/videos/{bvid}/comments",
+    "methods": [
+      "GET"
+    ],
+    "status": 200
+  }
+]

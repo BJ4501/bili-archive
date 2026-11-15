@@ -21,7 +21,7 @@ for arg in "$@"; do
     esac
 done
 if [ -z "$VERSION" ]; then
-    VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' server/src/bili_archive/__init__.py)"
+    VERSION="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' server/package.json)"
 fi
 
 if ! docker buildx inspect "$BUILDER" >/dev/null 2>&1; then
