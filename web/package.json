@@ -8,26 +8,35 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc -b && vite build",
-    "typecheck": "vue-tsc -b",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "lint": "eslint src",
     "test": "vitest run",
     "e2e": "playwright test",
     "screenshots": "tsx e2e/screenshots.ts"
   },
   "dependencies": {
     "dashjs": "^5.2.1",
-    "vue": "^3.5.44",
-    "vue-router": "^5.4.0"
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "7.18.5"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@playwright/test": "^1.64.1",
+    "@tailwindcss/vite": "4.3.5",
     "@types/node": "^26.6.5",
-    "@vitejs/plugin-vue": "^6.0.10",
-    "@vue/tsconfig": "^0.9.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.2.1",
+    "eslint": "10.14.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "tailwindcss": "4.3.5",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
+    "typescript-eslint": "8.72.1",
     "vite": "^8.3.5",
-    "vitest": "^4.1.12",
-    "vue-tsc": "^3.3.13"
+    "vitest": "^4.1.12"
   }
 }

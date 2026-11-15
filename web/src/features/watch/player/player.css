@@ -1,0 +1,57 @@
+.dm {
+  position: absolute;
+  left: 0;
+  white-space: pre;
+  line-height: 1.25;
+  text-shadow: 1px 0 1px #000, -1px 0 1px #000, 0 1px 1px #000, 0 -1px 1px #000;
+  will-change: transform;
+}
+
+.dm-top, .dm-bottom {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.player-wrap input[type='range'] {
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.player-wrap input[type='range']:focus { box-shadow: none; }
+.player-wrap input[type='range']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Player chrome: translucent "glass" on the dark stage, thin accent progress. */
+.player-controls select, .player-controls button:not(.primary, .link-button) {
+  padding: 3px var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+}
+.player-controls select {
+  max-width: 10em;
+  text-overflow: ellipsis;
+  border-color: rgb(255 255 255 / 14%);
+  background: rgb(255 255 255 / 6%);
+}
+.player-controls select option { background: #222326; color: #e7e9eb; }
+.player-controls select:hover, .player-controls button:not(.primary, .link-button):hover:not(:disabled) {
+  border-color: transparent;
+  background: rgb(255 255 255 / 12%);
+  color: #fff;
+}
+.player-controls select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+.player-controls button[aria-pressed='true'],
+.player-controls button[aria-pressed='true']:hover:not(:disabled),
+.player-controls button[aria-expanded='true'] { color: var(--accent); }

@@ -1,0 +1,72 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+@custom-variant narrow (@media (max-width: 720px));
+
+@theme inline {
+  --spacing: 4px;
+  --color-page: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-content: var(--text);
+  --color-muted: var(--muted);
+  --color-weak: var(--weak);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-active: var(--accent-active);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-pink: var(--pink);
+  --color-pink-soft: var(--pink-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --radius-panel: var(--radius-card);
+  --radius-button: var(--radius-control);
+  --radius-dialog: var(--radius-modal);
+  --radius-image: var(--radius-cover);
+  --shadow-panel: var(--shadow-card);
+  --shadow-popup: var(--shadow-pop);
+  --shadow-focus: var(--focus-ring);
+  --text-base: var(--font-size-body);
+  --text-base--line-height: var(--line-height-body);
+  --text-sm: var(--font-size-sm);
+  --text-sm--line-height: var(--line-height-body);
+  --text-lg: var(--font-size-h2);
+  --text-lg--line-height: var(--line-height-body);
+  --text-xl: var(--font-size-h1);
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+    font-family: var(--font-sans);
+    font-size: var(--font-size-body);
+    line-height: var(--line-height-body);
+    color: var(--text);
+    background: var(--bg);
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { color: var(--accent-hover); text-decoration: underline; }
+  h1 { @apply mb-4 text-xl font-medium leading-[1.4]; }
+  h2 { @apply mb-3 text-lg font-medium; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: 0.6; }
+  button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color: var(--accent); }
+}
+
+/* A single small pink dot — the only pink in the shell. */
+.brand::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pink);
+}

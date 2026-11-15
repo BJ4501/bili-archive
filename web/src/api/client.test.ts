@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { login } from './auth'
+import { pollQrcode } from './admin'
 import { ApiError, api, buildUrl, errorMessage, request, setUnauthorizedHandler } from './client'
 
 function json(status: number, body: unknown): Response {
@@ -72,6 +73,28 @@ describe('request', () => {
   it('maps network failures to status 0', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     await expect(api.get('/api/health')).rejects.toMatchObject({ status: 0 })
+  })
+
+  it('forwards cancellation and leaves abort errors unchanged', async () => {
+    const controller = new AbortController()
+    const error = new DOMException('Aborted', 'AbortError')
+    controller.abort()
+    fetchMock.mockRejectedValueOnce(error)
+    await expect(api.get('/api/videos', {}, controller.signal)).rejects.toBe(error)
+    expect(fetchMock.mock.calls[0]![1]?.signal).toBe(controller.signal)
+    expect(unauthorized).not.toHaveBeenCalled()
+  })
+
+  it('keeps the QR polling route and forwards its cancellation signal', async () => {
+    const controller = new AbortController()
+    const result = { state: 'waiting', message: null }
+    fetchMock.mockResolvedValueOnce(json(200, result))
+    await expect(pollQrcode('key/a b', controller.signal)).resolves.toEqual(result)
+    const [url, init] = fetchMock.mock.calls[0]!
+    expect(url).toBe('/api/bili/qrcode/key%2Fa%20b/status')
+    expect(init?.method).toBe('GET')
+    expect(init?.signal).toBe(controller.signal)
+    expect(init?.credentials).toBe('same-origin')
   })
 
   it('handles text and empty responses', async () => {

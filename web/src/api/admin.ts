@@ -218,8 +218,8 @@ export const getBiliStatus = (signal?: AbortSignal) => api.get<BiliStatus>('/api
 export const setAccountMode = (mode: AccountMode, targetMid: number | null) =>
   api.put<BiliStatus>('/api/bili/mode', { mode, target_mid: targetMid })
 export const createQrcode = () => api.post<QrTicket>('/api/bili/qrcode')
-export const pollQrcode = (key: string) =>
-  api.get<QrPoll>(`/api/bili/qrcode/${encodeURIComponent(key)}/status`)
+export const pollQrcode = (key: string, signal?: AbortSignal) =>
+  api.get<QrPoll>(`/api/bili/qrcode/${encodeURIComponent(key)}/status`, {}, signal)
 export const importCookie = (cookie: string, refreshToken: string | null) =>
   api.post<CookieResult>('/api/bili/cookie', { cookie, refresh_token: refreshToken })
 

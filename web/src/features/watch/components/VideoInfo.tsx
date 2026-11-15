@@ -1,0 +1,39 @@
+import { Fragment } from 'react'
+import { Link } from 'react-router'
+import type { VideoDetail } from '@/api/types'
+import { formatCount, formatDateTime, formatDuration } from '@/shared/lib/format'
+import { remoteLabel } from '@/shared/model/video'
+import StatusBadges from '@/shared/ui/StatusBadges'
+
+const STAT_FIELDS = [['view', '播放'], ['like', '点赞'], ['coin', '投币'], ['fav', '收藏'], ['danmaku', '弹幕'], ['reply', '评论']] as const
+
+export default function VideoInfo({ video }: { video: VideoDetail }) {
+  const folders = video.folders.filter((folder) => folder.unfavorited_at === null)
+  return (
+    <header className="video-info flex flex-col gap-2 py-1">
+      {video.remote_status !== 'normal' && <p className="notice error invalid-banner rounded-button border border-transparent border-l-[3px] border-l-danger bg-danger-soft px-3 py-2 text-danger" role="status">
+        B 站上已失效（{remoteLabel(video.remote_status)}），以下为本地归档内容
+      </p>}
+      <h1 className="video-heading m-0 wrap-anywhere">{video.title || video.bvid}</h1>
+      <p className="info-line flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-weak">
+        {video.owner.mid !== null && <Link to={`/?up=${video.owner.mid}`} className="owner font-medium wrap-anywhere text-content hover:text-accent">{video.owner.name ?? video.owner.mid}</Link>}
+        <span>发布于 {formatDateTime(video.pubdate)}</span>
+        <span>时长 {formatDuration(video.duration)}</span>
+        <a href={video.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{video.bvid} 原链接</a>
+        <StatusBadges remote={video.remote_status} archive={video.archive_status} />
+      </p>
+      {video.incomplete_reason && <p className="notice text-muted">未完整归档：{video.incomplete_reason}</p>}
+      {video.stat && <dl className="stats flex flex-wrap gap-x-6 gap-y-1 text-[13px] [&_dt]:text-weak [&_dd]:text-muted [&_dd]:tabular-nums" title={`快照于 ${formatDateTime(video.stat.captured_at)}`}>
+        {STAT_FIELDS.map(([key, label]) => <div key={key} className="flex gap-1"><dt>{label}</dt><dd>{formatCount(video.stat![key])}</dd></div>)}
+        <div className="flex gap-1"><dt>统计时间</dt><dd>{formatDateTime(video.stat.captured_at)}</dd></div>
+      </dl>}
+      {!!video.tags?.length && <ul className="tags flex list-none flex-wrap gap-2" aria-label="标签">
+        {video.tags.map((tag) => <li key={tag} className="tag rounded-full bg-surface-hover px-3 py-[2px] text-sm leading-[18px] text-muted">{tag}</li>)}
+      </ul>}
+      {video.desc && <p className="desc whitespace-pre-wrap wrap-anywhere text-muted">{video.desc}</p>}
+      {folders.length > 0 && <p className="text-muted">收藏夹：{folders.map((folder, index) => <Fragment key={folder.media_id}>
+        {index > 0 && '、'}<Link to={`/?folder=${folder.media_id}`}>{folder.title || folder.media_id}</Link>
+      </Fragment>)}</p>}
+    </header>
+  )
+}

@@ -7,7 +7,7 @@
 Bili-Archive 将 B 站收藏夹中的普通视频归档到本地，提供独立 Web 播放器和 B 站页面上的油猴脚本接管。当前采用单个 Python 进程，HTTP 服务、调度循环和任务执行器共用事件循环及 SQLite 数据库。
 
 ```text
-Vue Web 界面 ────────────── /api、/media ───┐
+React Web 界面 ──────────── /api、/media ───┐
 油猴脚本（GM 请求）──────── /compat、/media ┤
                                          ▼
                              FastAPI + AppServices
@@ -23,7 +23,7 @@ Vue Web 界面 ────────────── /api、/media ──�
 | 位置 | 实际职责 |
 |---|---|
 | [server/src/bili_archive](../server/src/bili_archive) | Python 后端，使用 FastAPI、SQLAlchemy、SQLite、httpx 和 ffmpeg/ffprobe |
-| [web/src](../web/src) | Vue 3、TypeScript、Vue Router；Vite 构建，dash.js 播放 DASH 媒体 |
+| [web/src](../web/src) | React、TypeScript、React Router、Tailwind CSS 4；Vite 构建，dash.js 播放 DASH 媒体 |
 | [userscript/src](../userscript/src) | 油猴脚本的沙箱、页面 hook、Worker hook 和通信协议 |
 | [docker](../docker)、[Dockerfile](../Dockerfile)、[docker-compose.yml](../docker-compose.yml) | 构建前端和脚本，安装后端与媒体工具，配置容器启动和数据卷 |
 | [server/tests](../server/tests)、[web/e2e](../web/e2e)、[userscript/e2e](../userscript/e2e) | 后端测试、Web 浏览器测试和模拟 B 站页面测试 |
@@ -239,11 +239,30 @@ SQLite 使用 WAL，写事务通过 `BEGIN IMMEDIATE` 在事务开始时取得�
 
 ### Web 界面
 
-主要页面是视频库 `/`、播放页 `/watch/:bvid`、搜索页 `/search`、登录页 `/login` 和 `/admin` 下的管理页面。播放器通过本地 DASH 清单读取归档轨道，提供弹幕、字幕、评论、分 P 和版本选择。
+主要页面是视频库 `/`、播放页 `/watch/:bvid`、搜索页 `/search`、登录页 `/login` 和 `/admin` 下的管理页面。`/admin` 默认转到 `/admin/stats`，管理页还包括账号、收藏夹、不再同步、任务队列、日志、设置和脚本 Token。
+
+前端入口为 `main.tsx`，源码按职责划分：
+
+| 目录 | 职责 |
+|---|---|
+| `app/` | 应用组装、懒加载路由、导航布局、设计变量和全局样式 |
+| `api/` | 共用 fetch 客户端、接口函数和手工维护的响应类型 |
+| `features/auth/`、`features/library/`、`features/search/` | 登录回跳、库页筛选与分页、弹幕和评论搜索 |
+| `features/watch/` | 视频详情、评论、版本列表、统计曲线；`player/` 管理 dash.js、字幕、快捷键和弹幕 |
+| `features/admin/` | 管理页面、管理控件及设置校验、任务状态、运维图表规则 |
+| `shared/` | 通用 UI、请求与操作 hooks、视频状态定义、格式化与 URL 参数工具 |
+
+业务规则和纯算法放在所属功能的 `model/`，跨页面复用部分放在 `shared/`。`api/types.ts` 与 `api/admin.ts` 的路径保持稳定，后端枚举契约测试直接读取这两个文件。
+
+`useResource` 在参数切换、重新读取和卸载时取消旧请求，避免旧结果覆盖当前页面。API 返回 401 时跳转到登录页，登录后通过校验的站内 `next` 路径返回。库页和搜索页以 URL 参数为查询状态，搜索高亮以文本片段渲染。
+
+播放器通过本地 DASH 清单读取归档轨道，保留分 P、版本、清晰度、倍速、字幕、全屏、画中画和导出操作。弹幕按播放时间窗口加载，用原生 DOM 和 `requestAnimationFrame` 更新位置；设置保存在 `localStorage`。dash.js、媒体事件、动画、图表 `ResizeObserver`、二维码与任务队列轮询均由 React effect 管理生命周期。
+
+布局和控件使用 Tailwind 工具类，颜色与尺寸由 `app/styles/tokens.css` 提供；弹幕定位和原生媒体控件的专用样式放在 `features/watch/player/player.css`。界面保留 720px 窄屏断点及系统浅色、深色主题，浏览器目标为 Chrome 111+、Firefox 128+、Safari 16.4+。
 
 Vite 开发服务器将 `/api`、`/media` 代理到 `BACKEND_URL`，默认后端地址为 `http://127.0.0.1:8686`。构建后的静态资源由后端托管，SPA 回退会避开 API、媒体等保留路径。
 
-依据：[router.ts](../web/src/router.ts)、[adminSections.ts](../web/src/lib/adminSections.ts)、[VideoPlayer.vue](../web/src/components/player/VideoPlayer.vue)、[vite.config.ts](../web/vite.config.ts)、[web.py](../server/src/bili_archive/web.py)。
+依据：[main.tsx](../web/src/main.tsx)、[router.tsx](../web/src/app/router.tsx)、[adminSections.ts](../web/src/app/adminSections.ts)、[useResource.ts](../web/src/shared/hooks/useResource.ts)、[VideoPlayer.tsx](../web/src/features/watch/player/VideoPlayer.tsx)、[DanmakuLayer.tsx](../web/src/features/watch/player/DanmakuLayer.tsx)、[vite.config.ts](../web/vite.config.ts)、[web.py](../server/src/bili_archive/web.py)。
 
 ### 油猴脚本
 
@@ -268,7 +287,9 @@ Vite 开发服务器将 `/api`、`/media` 代理到 `BACKEND_URL`，默认后端
 | 后端行为与静态检查 | `server/` 下执行 `pytest`、`ruff check .`；包含队列、归档、下载、排除列表、重建和兼容接口测试 |
 | 后端依赖边界 | [test_import_layers.py](../server/tests/test_import_layers.py) |
 | 前后端枚举 | [test_ts_enum_contract.py](../server/tests/test_ts_enum_contract.py)，只校验其中列出的枚举契约 |
-| Web | `web/` 下执行 `npm test`、`npm run build`、`npm run e2e` |
+| Web 静态与 API 检查 | `web/` 下执行 `npm run lint`、`npm test -- src/api` |
+| Web 编译与单元测试 | `web/` 下执行 `npm run typecheck`、`npm run build`；`npm test` 包含纯规则及 React 静态渲染测试 |
+| Web 浏览器测试（按需） | `web/` 下执行 `npm run e2e` |
 | 油猴脚本 | `userscript/` 下执行 `npm test`、`npm run build`、`npm run e2e` |
 | Tampermonkey 扩展环境 | `userscript/` 下执行 `npm run e2e:tm`，需要本地扩展与图形环境 |
 

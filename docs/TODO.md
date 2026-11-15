@@ -16,7 +16,7 @@
 
   现状：P0 弹幕任务与 P2 使用同一个全分段抓取方法；P0 不更新首次抓取完成时间，随后 P2 会再次抓取。P0 同时包含收藏夹同步、元数据和快照任务，界面统一显示「抢救」。
 
-  依据：[runtime/handlers.py](../server/src/bili_archive/runtime/handlers.py) 的 `snapshot_requests`、`danmaku`、`_mark_refreshed`，[danmaku/service.py](../server/src/bili_archive/danmaku/service.py)、[web/src/lib/admin.ts](../web/src/lib/admin.ts)。
+  依据：[runtime/handlers.py](../server/src/bili_archive/runtime/handlers.py) 的 `snapshot_requests`、`danmaku`、`_mark_refreshed`，[danmaku/service.py](../server/src/bili_archive/danmaku/service.py)、[web/src/features/admin/model/jobs.ts](../web/src/features/admin/model/jobs.ts)。
 
   验收：明确快照与完整抓取的内容边界，一次初始归档不重复执行等价的完整弹幕请求；界面能说明任务内容、优先级和完成状态。视频下载完成、评论覆盖和历史回填完成应分别表达。
 
@@ -48,9 +48,17 @@
 
   现状：搜索 API 支持 `bvid`，Web 搜索状态只有关键词、类型和页码；评论结果链接只跳到评论区标题，没有定位具体 `rpid`。
 
-  依据：[api/search.py](../server/src/bili_archive/api/search.py)、[web/src/views/SearchView.vue](../web/src/views/SearchView.vue)、[web/src/lib/search.ts](../web/src/lib/search.ts)。
+  依据：[api/search.py](../server/src/bili_archive/api/search.py)、[web/src/features/search/SearchPage.tsx](../web/src/features/search/SearchPage.tsx)、[web/src/features/search/model/search.ts](../web/src/features/search/model/search.ts)。
 
   验收：可以限定当前视频搜索；评论结果能找到命中评论，即使它不在评论第一页。
+
+- [ ] **T12：更新受影响的 lint 开发依赖链。**
+
+  现状：`npm audit` 报告 `minimatch` 的 glob 匹配资源放大风险，涉及 ESLint、typescript-eslint 链上的 8 项中等级别告警。`npm audit --omit=dev` 未报告生产依赖漏洞；不能只升级 ESLint 就消除整条链的告警。
+
+  依据：[web/package.json](../web/package.json)、[web/package-lock.json](../web/package-lock.json)、[GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)。
+
+  验收：使用兼容当前 Node.js、TypeScript 和 ESLint 的上游修复版本，审计不再报告该公告；重新运行 lint、单元测试、类型检查和构建。不用强制降级或跨主版本覆盖代替兼容性验证。
 
 ## 重构前需要确定的边界
 
@@ -74,7 +82,7 @@
 
 - [ ] **T09：建立真实 NAS 上的运行问题复现记录。**
 
-  现状：仓库包含 HTTP fixtures、种子数据和隔离后端测试。当前待解决的实际运行问题还需要落实到具体环境、操作和日志，才能判断属于部署、B 站接口、任务调度还是播放问题。
+  现状：仓库包含 HTTP fixtures、种子数据和隔离后端测试。React 前端的浏览器交互及真实 NAS 运行仍需实测；lint、API 测试和编译检查不覆盖实际媒体播放。当前待解决的实际运行问题还需要落实到具体环境、操作和日志，才能判断属于部署、B 站接口、任务调度还是播放问题。
 
   依据：[server/tests](../server/tests)、[web/playwright.config.ts](../web/playwright.config.ts)、[docker-compose.yml](../docker-compose.yml)。
 

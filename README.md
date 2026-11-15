@@ -1,6 +1,6 @@
 # Bili-Archive
 
-基于 Python 和 Vue 的 B 站收藏夹归档工具，将视频、弹幕、评论和元数据保存到 NAS，提供 Web 播放器、管理后台和油猴脚本。
+基于 Python 和 React 的 B 站收藏夹归档工具，将视频、弹幕、评论和元数据保存到 NAS，提供 Web 播放器、管理后台和油猴脚本。Web 前端使用 Vite 和 Tailwind CSS 4。
 
 > **合规提示**：本项目仅限个人备份与学习使用。请遵守哔哩哔哩用户协议及相关法律法规，尊重内容创作者的版权；不得将归档内容公开传播、分享或用于商业用途。本项目不提供分享功能，也不绕过付费或大会员限制。
 
@@ -43,7 +43,12 @@ bili-archive/
 ├── server/              # Python 后端
 │   ├── src/bili_archive/ # 应用代码
 │   └── tests/           # 后端测试
-├── web/                 # Vue 前端，源码位于 src/，端到端测试位于 e2e/
+├── web/                 # React 前端，浏览器测试位于 e2e/
+│   └── src/
+│       ├── app/         # 路由、布局与全局样式
+│       ├── api/         # HTTP 接口与响应类型
+│       ├── features/    # 登录、视频库、搜索、播放与管理功能
+│       └── shared/      # 通用 UI、hooks、模型与工具
 ├── userscript/          # 油猴脚本，包含源码、单元测试与浏览器测试
 ├── docs/                # 当前设计与 TODO
 ├── docker/              # 容器启动脚本
@@ -77,7 +82,18 @@ npm ci
 npm run dev
 ```
 
-Vite 默认将 `/api`、`/media` 代理到 `http://127.0.0.1:8686`，可通过 `BACKEND_URL` 修改。在 `web/` 下运行 `npm test` 执行单元测试，运行 `npm run build` 生成 `web/dist/`；后端可通过 `WEB_DIST_DIR` 指定该目录以托管静态页面。
+Vite 默认将 `/api`、`/media` 代理到 `http://127.0.0.1:8686`，可通过 `BACKEND_URL` 修改。前端浏览器目标为 Chrome 111+、Firefox 128+、Safari 16.4+。
+
+在 `web/` 下执行检查与构建：
+
+```sh
+npm run lint
+npm test -- src/api
+npm run typecheck
+npm run build
+```
+
+`npm test` 执行全部前端单元测试。构建产物位于 `web/dist/`，后端可通过 `WEB_DIST_DIR` 指定该目录以托管静态页面。前后端枚举契约测试位于 `server/tests/test_ts_enum_contract.py`，随后端测试运行。
 
 油猴脚本：
 
