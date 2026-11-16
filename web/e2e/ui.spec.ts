@@ -134,6 +134,104 @@ test('library view switching preserves results and status tabs retain folder fil
   await expect(cards).toHaveCount(2);
 });
 
+test('appearance follows the system unless light or dark mode is selected', async ({ page, seed }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openLoggedIn(page, seed.password, '/admin/settings');
+  const mode = page.getByRole('combobox', { name: '显示模式', exact: true });
+  const root = page.locator('html');
+  await expect(mode).toHaveValue('system');
+  await expect(root).toHaveCSS('color-scheme', 'light');
+  const light = await root.evaluate((element) => getComputedStyle(element).backgroundColor);
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  const dark = await root.evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(dark).not.toBe(light);
+
+  await mode.selectOption('light');
+  await expect(root).toHaveCSS('color-scheme', 'light');
+  await expect(root).toHaveCSS('background-color', light);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await mode.selectOption('dark');
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await expect(root).toHaveCSS('background-color', dark);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+
+  await mode.selectOption('system');
+  await expect(root).toHaveCSS('color-scheme', 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await page.reload();
+  await expect(mode).toHaveValue('system');
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+});
+
+test('appearance persists across navigation, reload and login without changing server settings', async ({
+  page,
+  seed,
+}) => {
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/settings' && request.method() !== 'GET')
+      writes.push(request.method());
+  });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openLoggedIn(page, seed.password, '/admin/settings');
+  const mode = page.getByRole('combobox', { name: '显示模式', exact: true });
+  const root = page.locator('html');
+  await mode.selectOption('dark');
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+
+  const navigation = page.getByRole('navigation', { name: '主导航' });
+  await navigation.getByRole('link', { name: '视频库', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '我的收藏', exact: true })).toBeVisible();
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '我的收藏', exact: true })).toBeVisible();
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await navigation.getByRole('link', { name: '设置', exact: true }).click();
+  await expect(mode).toHaveValue('dark');
+
+  await page.getByRole('button', { name: '退出', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '管理员登录' })).toBeVisible();
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await page.reload();
+  await expect(page.getByLabel('管理员密码')).toBeVisible();
+  await expect(root).toHaveCSS('color-scheme', 'dark');
+  await page.getByLabel('管理员密码').fill(seed.password);
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await navigation.getByRole('link', { name: '设置', exact: true }).click();
+  await expect(mode).toHaveValue('dark');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await mode.selectOption('light');
+  await page.reload();
+  await expect(mode).toHaveValue('light');
+  await expect(root).toHaveCSS('color-scheme', 'light');
+  expect(writes).toEqual([]);
+});
+
+test('appearance still switches when browser storage is unavailable', async ({ page, seed }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage disabled', 'SecurityError');
+      },
+    });
+  });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openLoggedIn(page, seed.password, '/admin/settings');
+  const mode = page.getByRole('combobox', { name: '显示模式', exact: true });
+  await expect(mode).toHaveValue('system');
+  await mode.selectOption('dark');
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await expect(page.getByRole('alert')).toHaveText('已切换主题，但无法保存到当前浏览器。');
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '视频库', exact: true }).click();
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '设置', exact: true }).click();
+  await expect(mode).toHaveValue('dark');
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`pages fit desktop and mobile in ${colorScheme} mode`, async ({ page, seed }) => {
     test.setTimeout(120_000);

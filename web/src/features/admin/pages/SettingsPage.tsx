@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { getSettings, putSettings, type SettingsState } from '@/api/admin';
+import { getThemePreference, setThemePreference, type ThemePreference } from '@/app/theme';
 import { useAction } from '@/shared/hooks/useAction';
 import { useResource } from '@/shared/hooks/useResource';
 import ActionResult from '@/shared/ui/ActionResult';
 import StatusMessage from '@/shared/ui/StatusMessage';
 import Icon from '@/shared/ui/Icon';
-import { Badge, Button, Input, checkClass, fieldClass, panelClass } from '@/shared/ui/primitives';
+import { Badge, Button, Input, Select, checkClass, fieldClass, panelClass } from '@/shared/ui/primitives';
 import QualitySelect from '../components/QualitySelect';
 import { AdminHeader, AdminPage } from '../components/structure';
 import {
@@ -29,6 +30,8 @@ export default function SettingsPage() {
   // 已编辑的草稿不随后台数据刷新被覆盖，保存或重置成功后再同步。
   const form = draft ?? toForm(data?.effective ?? {});
   const action = useAction();
+  const [theme, setTheme] = useState(getThemePreference);
+  const [themeFailure, setThemeFailure] = useState<string | null>(null);
 
   function apply(state: SettingsState): void {
     setData(state);
@@ -71,15 +74,42 @@ export default function SettingsPage() {
         </h1>
       </AdminHeader>
       <StatusMessage loading={loading && !data} error={error} />
-      {data && (
-        <nav className="settings-nav" aria-label="设置分组">
-          {SETTING_GROUPS.map((group, index) => (
+      <nav className="settings-nav" aria-label="设置分组">
+        <a href="#settings-appearance">外观</a>
+        {data &&
+          SETTING_GROUPS.map((group, index) => (
             <a key={group} href={`#settings-${index}`}>
               {group}
             </a>
           ))}
-        </nav>
-      )}
+      </nav>
+      <div className="settings-form">
+        <fieldset id="settings-appearance" className={`${panelClass} [&>legend+*]:clear-both`}>
+          <legend className="float-left mb-4 w-full border-b border-border pb-3 text-lg font-medium">外观</legend>
+          <div className="setting-row">
+            <label className={fieldClass}>
+              <span>显示模式</span>
+              <Select
+                value={theme}
+                aria-describedby="theme-hint"
+                onChange={(event) => {
+                  const value = event.currentTarget.value as ThemePreference;
+                  setTheme(value);
+                  setThemeFailure(setThemePreference(value) ? null : '已切换主题，但无法保存到当前浏览器。');
+                }}
+              >
+                <option value="system">跟随系统</option>
+                <option value="light">浅色</option>
+                <option value="dark">深色</option>
+              </Select>
+            </label>
+            <p id="theme-hint" className="mt-1 text-sm text-weak">
+              即时生效，仅保存在当前浏览器。
+            </p>
+          </div>
+          <ActionResult failure={themeFailure} />
+        </fieldset>
+      </div>
       {data && (
         <form
           className="settings-form flex flex-col gap-4"

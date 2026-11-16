@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useMatches } from 'react-router';
 import TopBar from './layouts/TopBar';
 import Sidebar from './layouts/Sidebar';
+import { initializeTheme } from './theme';
 
 /** 公共路由复用页面容器，但不展示需要登录后操作的导航栏。 */
 export default function App() {
@@ -15,6 +16,8 @@ export default function App() {
   const watch = location.pathname.startsWith('/watch/');
   const drawer = mobile || watch;
   const expanded = !publicRoute && (drawer ? drawerOpen : !collapsed);
+
+  useLayoutEffect(initializeTheme, []);
 
   useEffect(() => {
     const query = window.matchMedia('(max-width: 760px)');
