@@ -4,6 +4,7 @@ import type { VideoDetail } from '@/api/types';
 import { formatCount, formatDateTime, formatDuration } from '@/shared/lib/format';
 import { remoteLabel } from '@/shared/model/video';
 import StatusBadges from '@/shared/ui/StatusBadges';
+import { tagNames } from '../model/tags';
 
 const STAT_FIELDS = [
   ['view', '播放'],
@@ -50,6 +51,8 @@ export default function VideoInfo({ video, details = false }: { video: VideoDeta
       </header>
     );
 
+  const tags = tagNames(video.tags);
+
   return (
     <div className="video-archive flex flex-col gap-4">
       {video.stat && (
@@ -69,10 +72,13 @@ export default function VideoInfo({ video, details = false }: { video: VideoDeta
           </div>
         </dl>
       )}
-      {!!video.tags?.length && (
+      {tags.length > 0 && (
         <ul className="tags flex list-none flex-wrap gap-2" aria-label="标签">
-          {video.tags.map((tag) => (
-            <li key={tag} className="tag rounded-full bg-surface-hover px-3 py-[2px] text-sm leading-[18px] text-muted">
+          {tags.map((tag, index) => (
+            <li
+              key={`${index}:${tag}`}
+              className="tag rounded-full bg-surface-hover px-3 py-[2px] text-sm leading-[18px] text-muted"
+            >
               {tag}
             </li>
           ))}

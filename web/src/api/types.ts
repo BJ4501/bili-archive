@@ -70,6 +70,8 @@ export interface StatSnapshot {
   captured_at: string;
 }
 
+export type VideoTag = string | { tag_name: string };
+
 export interface StatSeries {
   aid: string;
   bvid: string;
@@ -81,7 +83,7 @@ export interface Revision {
   id: number;
   title: string | null;
   desc: string | null;
-  tags: string[] | null;
+  tags: VideoTag[] | null;
   source: string | null;
   captured_at: string;
 }
@@ -99,7 +101,7 @@ export interface VideoDetail {
   bvid: string;
   title: string | null;
   desc: string | null;
-  tags: string[] | null;
+  tags: VideoTag[] | null;
   cover: string | null;
   url: string;
   owner: Owner;

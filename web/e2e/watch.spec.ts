@@ -32,6 +32,30 @@ test('library card opens the detail page with metadata, pages and revisions', as
   await expect(page).toHaveURL('/?up=9001');
 });
 
+test('watch renders archived Bilibili tag objects and legacy string tags as text', async ({ page, seed }) => {
+  await page.route(`**/api/videos/${seed.videos.main}`, async (route) => {
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    await route.fulfill({
+      response,
+      json: {
+        ...(await response.json()),
+        tags: [
+          { tag_id: 1, tag_name: 'B 站对象标签', cover: '', content: '' },
+          '旧版字符串标签',
+          { tag_id: 2, tag_name: seed.xss, cover: '', content: '' },
+        ],
+      },
+    });
+  });
+  await openLoggedIn(page, seed.password, `/watch/${seed.videos.main}`);
+  const tags = page.getByRole('list', { name: '标签', exact: true });
+  await expect(tags.getByRole('listitem')).toHaveText(['B 站对象标签', '旧版字符串标签', seed.xss]);
+  await expect(tags.locator('img')).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('演示视频：多P与换源');
+  await expect(page.locator('.player video')).toBeVisible();
+});
+
 test('invalid video shows the failure banner and renders injected UGC as text', async ({ page, seed }) => {
   await openLoggedIn(page, seed.password, `/watch/${seed.videos.deleted}`);
   await expect(page.locator('.invalid-banner')).toHaveText(/B 站上已失效（已删除）/);
