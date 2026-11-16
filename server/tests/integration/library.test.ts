@@ -139,7 +139,7 @@ describe('metadata and folder synchronization', () => {
     const { app, reply } = await setup();
     const info = { id: 22, mid: 123, title: '测试收藏夹', attr: 0, media_count: 2, mtime: 100 };
     reply('/x/v3/fav/folder/info?media_id=22', info);
-    await app.folders.add(22n);
+    await app.folders.add(22n, true);
     reply('/x/v3/fav/folder/info?media_id=22', info);
     reply(/^\/x\/v3\/fav\/resource\/list\?/, {
       medias: [

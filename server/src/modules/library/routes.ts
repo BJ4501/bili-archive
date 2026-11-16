@@ -106,7 +106,7 @@ export function registerLibraryRoutes(
     '/api/folders',
     {
       preHandler: admin,
-      schema: { body: Type.Object({ media_id: int64(true), monitored: Type.Boolean({ default: true }) }) },
+      schema: { body: Type.Object({ media_id: int64(true), monitored: Type.Boolean({ default: false }) }) },
     },
     async (request, reply) => {
       const result = await folders.add(integer(request.body.media_id), request.body.monitored);

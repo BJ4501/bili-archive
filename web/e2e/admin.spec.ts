@@ -166,11 +166,14 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
   const folders = page.getByRole('list', { name: '收藏夹列表' });
   const study = folders.getByRole('listitem').filter({ hasText: '学习资料' });
   await expect(folders.getByRole('listitem').filter({ hasText: '默认收藏夹' })).toBeVisible();
-  await expect(study.getByLabel('监控 学习资料')).not.toBeChecked();
+  await expect(study.getByLabel('同步 学习资料')).not.toBeChecked();
+  await expect(study.getByRole('button', { name: '立即同步' })).toBeDisabled();
+  await expect(study.getByRole('button', { name: '全量同步' })).toBeDisabled();
   expect(new Set(remoteCalls)).toEqual(new Set(['false']));
 
-  await study.getByLabel('监控 学习资料').click();
-  await expect(study.getByLabel('监控 学习资料')).toBeChecked();
+  await study.getByLabel('同步 学习资料').click();
+  await expect(study.getByLabel('同步 学习资料')).toBeChecked();
+  await expect(folders.getByLabel('同步 默认收藏夹')).not.toBeChecked();
   await expect(page.getByRole('status')).toHaveText(/^已更新「学习资料」，已加入同步任务 #\d+$/);
   await study.getByLabel('清晰度策略 学习资料').selectOption('max:720p');
   await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
@@ -189,11 +192,13 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
   await expect(page.getByRole('status')).toHaveText(/^「学习资料」已加入全量同步任务 #\d+$/);
 
   await page.reload();
-  await expect(study.getByLabel('监控 学习资料')).toBeChecked();
+  await expect(study.getByLabel('同步 学习资料')).toBeChecked();
   await expect(study.getByLabel('清晰度策略 学习资料')).toHaveValue('max:720p');
   await expect(study.getByLabel('全量评论 学习资料')).toBeChecked();
-  await study.getByLabel('监控 学习资料').click();
-  await expect(study.getByLabel('监控 学习资料')).not.toBeChecked();
+  await study.getByLabel('同步 学习资料').click();
+  await expect(study.getByLabel('同步 学习资料')).not.toBeChecked();
+  await expect(study.getByRole('button', { name: '立即同步' })).toBeDisabled();
+  await expect(study.getByRole('button', { name: '全量同步' })).toBeDisabled();
   await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
   await study.getByLabel('清晰度策略 学习资料').selectOption('');
   await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
@@ -218,21 +223,22 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
   await expect(page.getByText('已不在 B 站列表')).toHaveCount(1);
   expect(remoteCalls.slice(-1)).toEqual(['true']);
 
-  let added: unknown = null;
+  const added: { media_id: number; monitored: boolean }[] = [];
   await routeApi(
     page,
     'POST',
     (u) => u.pathname === '/api/folders',
     (route) => {
-      added = route.request().postDataJSON();
+      const values = route.request().postDataJSON() as { media_id: number; monitored: boolean };
+      added.push(values);
       return json(
         route,
         {
           ...local.folders[0],
-          media_id: 3003,
+          media_id: values.media_id,
           title: '新收藏夹',
-          monitored: true,
-          job: { id: 99, status: 'queued', priority: 0 },
+          monitored: values.monitored,
+          ...(values.monitored ? { job: { id: 99, status: 'queued', priority: 0 } } : {}),
         },
         201,
       );
@@ -240,15 +246,29 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
   );
   await page.getByRole('button', { name: '添加收藏夹', exact: true }).click();
   const addForm = page.getByRole('form', { name: '添加收藏夹' });
+  await expect(addForm.getByLabel('开启同步')).not.toBeChecked();
   await addForm.getByLabel('media_id').fill('abc');
   await addForm.getByRole('button', { name: '添加' }).click();
   await expect(page.getByRole('alert')).toHaveText('media_id 应为正整数');
   await addForm.getByLabel('media_id').fill('3003');
   await addForm.getByRole('button', { name: '添加' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '已添加' })).toHaveText('已添加「新收藏夹」');
+  expect(added).toEqual([{ media_id: 3003, monitored: false }]);
+
+  await page.getByRole('button', { name: '添加收藏夹', exact: true }).click();
+  await expect(addForm.getByLabel('开启同步')).not.toBeChecked();
+  await addForm.getByLabel('media_id').fill('3004');
+  await addForm.getByLabel('开启同步').check();
+  await addForm.getByRole('button', { name: '添加' }).click();
   await expect(page.getByRole('status').filter({ hasText: '已添加' })).toHaveText(
     '已添加「新收藏夹」，已加入同步任务 #99',
   );
-  expect(added).toEqual({ media_id: 3003, monitored: true });
+  expect(added).toEqual([
+    { media_id: 3003, monitored: false },
+    { media_id: 3004, monitored: true },
+  ]);
+  await page.getByRole('button', { name: '添加收藏夹', exact: true }).click();
+  await expect(addForm.getByLabel('开启同步')).not.toBeChecked();
 });
 
 test('settings: validation, save survives reload, reset to env', async ({ page, seed }) => {

@@ -20,7 +20,7 @@ export default function FoldersPage() {
   const action = useAction();
   const addAction = useAction();
   const [mediaId, setMediaId] = useState('');
-  const [monitorNew, setMonitorNew] = useState(true);
+  const [monitorNew, setMonitorNew] = useState(false);
   const [adding, setAdding] = useState(false);
   const [fullSync, setFullSync] = useState<AdminFolder | null>(null);
 
@@ -79,6 +79,7 @@ export default function FoldersPage() {
           variant="primary"
           onClick={() => {
             addAction.setFailure(null);
+            setMonitorNew(false);
             setAdding(true);
           }}
         >
@@ -124,7 +125,7 @@ export default function FoldersPage() {
               checked={monitorNew}
               onChange={(event) => setMonitorNew(event.currentTarget.checked)}
             />
-            立即监控
+            开启同步
           </label>
           <div className="dialog-actions">
             <Button disabled={addAction.busy} onClick={() => setAdding(false)}>
@@ -152,7 +153,9 @@ export default function FoldersPage() {
                   </h2>
                   <span className="text-sm text-muted">#{folder.media_id}</span>
                 </div>
-                <Badge tone={folder.monitored ? 'ok' : 'default'}>{folder.monitored ? '监控中' : '未监控'}</Badge>
+                <Badge tone={folder.monitored ? 'ok' : 'default'}>
+                  {folder.monitored ? '已开启同步' : '未开启同步'}
+                </Badge>
               </header>
               {folder.listed === false && <Badge tone="warn">已不在 B 站列表</Badge>}
               <dl className="folder-counts">
@@ -171,12 +174,12 @@ export default function FoldersPage() {
               </p>
               <div className="folder-options">
                 <label className="folder-toggle">
-                  <span>监控收藏夹</span>
+                  <span>开启同步</span>
                   <input
                     className="switch"
                     type="checkbox"
                     checked={folder.monitored}
-                    aria-label={`监控 ${folderName(folder)}`}
+                    aria-label={`同步 ${folderName(folder)}`}
                     disabled={action.busy}
                     onChange={(event) => update(folder, { monitored: event.currentTarget.checked })}
                   />
@@ -206,12 +209,18 @@ export default function FoldersPage() {
                 </label>
               </div>
               <footer className="folder-actions">
-                <Button variant="primary" disabled={action.busy} onClick={() => sync(folder, false)}>
+                <Button
+                  variant="primary"
+                  disabled={action.busy || !folder.monitored}
+                  title={folder.monitored ? undefined : '请先开启同步'}
+                  onClick={() => sync(folder, false)}
+                >
                   <Icon name="refresh" />
                   立即同步
                 </Button>
                 <Button
-                  disabled={action.busy}
+                  disabled={action.busy || !folder.monitored}
+                  title={folder.monitored ? undefined : '请先开启同步'}
                   onClick={() => {
                     action.setFailure(null);
                     setFullSync(folder);

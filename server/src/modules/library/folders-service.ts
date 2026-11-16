@@ -73,7 +73,9 @@ export class FoldersService {
   }
 
   enqueue(id: bigint, full = false): JsonObject {
-    if (!this.repository.get(id)) throw new DomainError('not_found', 'unknown folder');
+    const folder = this.repository.get(id);
+    if (!folder) throw new DomainError('not_found', 'unknown folder');
+    if (!folder.monitored) throw new DomainError('conflict', 'folder synchronization is disabled');
 
     const [job] = this.queue.enqueue({
       type: 'folder_sync',
@@ -86,7 +88,7 @@ export class FoldersService {
   }
 
   /** 仅主号可加入自身私密收藏夹；启用监控后排入全量同步，不在请求内完成抓取。 */
-  async add(id: bigint, monitored = true): Promise<JsonObject> {
+  async add(id: bigint, monitored = false): Promise<JsonObject> {
     const account = this.accounts.current();
     let info;
     try {
@@ -136,12 +138,9 @@ export class FoldersService {
     const folder = this.repository.get(id);
     if (!folder) throw new DomainError('not_found', 'unknown folder');
 
-    const active = this.repository.items(id).filter((row) => row.unfavorited_at === null);
-    const known = new Set(active.map((row) => `${row.resource_type}:${row.resource_id}`));
-    const info = await this.remote.info(id, signal);
     const report: SyncReport = {
       media_id: id,
-      skipped: false,
+      skipped: !folder.monitored,
       pages: 0,
       reconciled: false,
       added: [],
@@ -153,6 +152,11 @@ export class FoldersService {
       other_types: 0,
       jobs: 0,
     };
+    if (report.skipped) return report;
+
+    const active = this.repository.items(id).filter((row) => row.unfavorited_at === null);
+    const known = new Set(active.map((row) => `${row.resource_type}:${row.resource_id}`));
+    const info = await this.remote.info(id, signal);
     if (
       !full &&
       folder.last_synced_at &&
