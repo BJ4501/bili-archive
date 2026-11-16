@@ -567,7 +567,29 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 304px;
   align-items: start;
-  gap: 20px;
+  column-gap: 20px;
+}
+.watch-route,
+.watch,
+.watch-content {
+  display: contents;
+}
+.watch-route > .notice {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+.watch > .video-info {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin-bottom: 16px;
+}
+.playback-slot {
+  min-width: 0;
+}
+.watch-layout > .playback-slot:not(.mini-player) {
+  grid-column: 1;
+  grid-row: 3;
+  margin-bottom: 18px;
 }
 .watch-primary,
 .watch-details,
@@ -579,15 +601,16 @@
 }
 .watch-primary {
   grid-column: 1;
-  grid-row: 1;
+  grid-row: 4;
+  margin-bottom: 18px;
 }
 .watch-details {
   grid-column: 1;
-  grid-row: 2;
+  grid-row: 5;
 }
 .watch-panels {
   grid-column: 2;
-  grid-row: 1 / span 2;
+  grid-row: 3 / span 3;
 }
 .watch-panels .panel {
   padding: 16px;
@@ -601,6 +624,82 @@
 }
 .video-archive .stats dd {
   font-size: 18px;
+}
+.mini-player {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 20;
+  width: 360px;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.mini-player-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+}
+.mini-player-title {
+  flex: 1;
+  min-width: 0;
+}
+.mini-player-title strong,
+.mini-player-title span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mini-player-title strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.mini-player-title span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.mini-player-header .button {
+  flex-shrink: 0;
+  width: 32px;
+  padding: 0;
+  color: var(--muted);
+}
+.mini-player-header .button:hover {
+  background: var(--surface-hover);
+  color: var(--accent-ink);
+}
+.mini-player .player-wrap {
+  gap: 0;
+}
+.mini-player .player,
+.mini-player .player-video,
+.mini-player .player-controls {
+  border-radius: 0;
+}
+.mini-player .player-video {
+  max-height: 45dvh;
+}
+.mini-player .player-info,
+.mini-player .player-options,
+.mini-player .danmaku-settings {
+  display: none;
+}
+.mini-player .player-controls {
+  gap: 4px;
+  padding: 6px 8px;
+}
+.mini-player .player-controls .player-seek {
+  flex: 1 1 64px;
+  min-width: 0;
+  width: 64px;
+}
+.mini-player .notice {
+  margin: 8px 10px;
 }
 .video-archive .stats > div:last-child dd {
   font-size: 14px;
@@ -1056,12 +1155,16 @@
   .watch-primary,
   .watch-details,
   .watch-panels {
-    grid-column: auto;
-    grid-row: auto;
+    grid-column: 1;
+  }
+  .watch-details {
+    grid-row: 6;
   }
   .watch-panels {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-row: 5;
+    margin-bottom: 18px;
   }
   .metric-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1187,6 +1290,11 @@
   }
   .watch .video-heading {
     font-size: 21px;
+  }
+  .mini-player {
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: 280px;
   }
   .admin-head {
     gap: 12px;

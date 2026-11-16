@@ -108,6 +108,8 @@ test('delete asks for confirmation and removes the record and files', async ({ p
   await dialog.getByLabel('同时删除已下载的文件').check();
   await dialog.getByRole('button', { name: '确认删除' }).click();
   await expect(page).toHaveURL('/');
+  await expect(page.locator('.player video')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: '小窗播放器', exact: true })).toHaveCount(0);
   await expect(page.getByRole('article').filter({ hasText: '演示视频：多P与换源' })).toBeVisible();
   await expect(page.getByRole('article').filter({ hasText: '用于删除测试的视频' })).toHaveCount(0);
 

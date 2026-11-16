@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Outlet, useLocation, useMatches } from 'react-router';
+import { Outlet, useLocation, useMatch, useMatches } from 'react-router';
+import PlaybackProvider from '@/features/watch/player/PlaybackProvider';
+import PersistentPlayer from '@/features/watch/player/PersistentPlayer';
 import TopBar from './layouts/TopBar';
 import Sidebar from './layouts/Sidebar';
 import { initializeTheme } from './theme';
@@ -13,7 +15,7 @@ export default function App() {
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 760px)').matches);
   const toggle = useRef<HTMLButtonElement>(null);
   const sidebar = useRef<HTMLElement>(null);
-  const watch = location.pathname.startsWith('/watch/');
+  const watch = useMatch('/watch/:bvid') !== null;
   const drawer = mobile || watch;
   const expanded = !publicRoute && (drawer ? drawerOpen : !collapsed);
 
@@ -50,43 +52,51 @@ export default function App() {
   }, [drawer, expanded]);
 
   return (
-    <div
-      className="app-shell"
-      data-collapsed={collapsed}
-      data-drawer={drawer}
-      data-public={publicRoute}
-      data-watch={watch}
-    >
-      <a className="skip-link" href="#page-content">
-        跳至内容
-      </a>
-      {!publicRoute && (
-        <>
-          <TopBar
-            expanded={expanded}
-            toggleRef={toggle}
-            onToggle={() => (drawer ? setDrawerOpen((value) => !value) : setCollapsed((value) => !value))}
-          />
-          <Sidebar ref={sidebar} expanded={expanded} onNavigate={() => setDrawerOpen(false)} />
-          {drawer && expanded && (
-            <button
-              className="menu-backdrop"
-              type="button"
-              aria-label="关闭导航遮罩"
-              tabIndex={-1}
-              onClick={() => {
-                setDrawerOpen(false);
-                toggle.current?.focus();
-              }}
+    <PlaybackProvider key={publicRoute ? 'public' : 'private'}>
+      <div
+        className="app-shell"
+        data-collapsed={collapsed}
+        data-drawer={drawer}
+        data-public={publicRoute}
+        data-watch={watch}
+      >
+        <a className="skip-link" href="#page-content">
+          跳至内容
+        </a>
+        {!publicRoute && (
+          <>
+            <TopBar
+              expanded={expanded}
+              toggleRef={toggle}
+              onToggle={() => (drawer ? setDrawerOpen((value) => !value) : setCollapsed((value) => !value))}
             />
-          )}
-        </>
-      )}
-      <div className="shell-workspace">
-        <main id="page-content" className="page" tabIndex={-1} inert={drawer && expanded}>
-          <Outlet />
-        </main>
+            <Sidebar ref={sidebar} expanded={expanded} onNavigate={() => setDrawerOpen(false)} />
+            {drawer && expanded && (
+              <button
+                className="menu-backdrop"
+                type="button"
+                aria-label="关闭导航遮罩"
+                tabIndex={-1}
+                onClick={() => {
+                  setDrawerOpen(false);
+                  toggle.current?.focus();
+                }}
+              />
+            )}
+          </>
+        )}
+        <div className="shell-workspace">
+          <main
+            id="page-content"
+            className={`page${watch ? ' watch-layout' : ''}`}
+            tabIndex={-1}
+            inert={drawer && expanded}
+          >
+            <PersistentPlayer />
+            <Outlet />
+          </main>
+        </div>
       </div>
-    </div>
+    </PlaybackProvider>
   );
 }

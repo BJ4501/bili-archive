@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 import { getVideo } from '@/api/videos';
 import { useResource } from '@/shared/hooks/useResource';
@@ -7,7 +7,7 @@ import { Panel } from '@/shared/ui/primitives';
 import { groupPages } from './model/pages';
 import { parseStartTime } from './model/links';
 import { selectPage } from './player/model/tracks';
-import VideoPlayer, { type VideoPlayerHandle } from './player/VideoPlayer';
+import { usePlayback } from './player/PlaybackProvider';
 import CommentList from './components/CommentList';
 import PageList from './components/PageList';
 import RevisionList from './components/RevisionList';
@@ -20,10 +20,15 @@ export default function WatchPage() {
   const { bvid = '' } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const query = new URLSearchParams(location.search);
-  const { data, error, loading } = useResource((signal) => getVideo(bvid, signal), bvid);
-  const selection = selectPage(groupPages(data?.pages ?? []), query.get('p') ?? undefined, query.get('cid'));
-  const player = useRef<VideoPlayerHandle>(null);
+  const { setSession } = usePlayback();
+  const requested = useRef<string | null>(null);
+  const query = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const { data: loaded, error, loading } = useResource((signal) => getVideo(bvid, signal), bvid);
+  const data = loaded?.bvid === bvid ? loaded : null;
+  const selection = useMemo(
+    () => selectPage(groupPages(data?.pages ?? []), query.get('p') ?? undefined, query.get('cid')),
+    [data?.pages, query],
+  );
 
   useEffect(() => {
     if (!data || !location.hash) return;
@@ -38,49 +43,38 @@ export default function WatchPage() {
     document.getElementById(id)?.scrollIntoView();
   }, [data, location.hash]);
 
-  function seekFromQuery(): void {
+  useEffect(() => {
+    if (!data) return;
+    if (!selection) {
+      setSession((current) => (current?.bvid === bvid ? null : current));
+      return;
+    }
     const start = parseStartTime(query.get('t'));
-    if (start === null) return;
-
-    player.current?.seekTo(start);
     // t 只消费一次，避免切换清晰度再次触发元数据加载后跳回原位置。
-    const next = new URLSearchParams(query);
-    next.delete('t');
-    void navigate({ search: next.toString(), hash: location.hash }, { replace: true });
-  }
-
-  function selectVersion(cid: string): void {
-    if (!selection) return;
-
-    const next = new URLSearchParams(query);
-    next.set('p', String(selection.group.page_no));
-    if (selection.group.current?.cid === cid) next.delete('cid');
-    else next.set('cid', cid);
-    void navigate({ search: next.toString() }, { replace: true });
-  }
+    const seek = requested.current === location.key || start === null ? null : { time: start, key: location.key };
+    requested.current = location.key;
+    setSession((current) => ({
+      bvid: data.bvid,
+      title: data.title || data.bvid,
+      page: selection.page,
+      group: selection.group,
+      seek: seek ?? (current?.bvid === bvid && current.page.cid === selection.page.cid ? current.seek : null),
+    }));
+  }, [data, selection, bvid, query, location.key, setSession]);
 
   return (
-    <section>
+    <section className="watch-route">
       <StatusMessage loading={loading} error={error} />
       {data && (
-        <article className="watch flex flex-col gap-4">
+        <article className="watch">
           <VideoInfo video={data} />
-          <div className="watch-layout">
+          <div className="watch-content">
             <div className="watch-primary">
-              {selection && (
-                <VideoPlayer
-                  ref={player}
-                  key={selection.page.cid}
-                  page={selection.page}
-                  group={selection.group}
-                  onVersion={selectVersion}
-                  onLoaded={seekFromQuery}
-                />
-              )}
               <VideoActions
                 key={data.bvid}
                 video={data}
                 onDeleted={() => {
+                  setSession((current) => (current?.bvid === data.bvid ? null : current));
                   void navigate('/', { replace: true });
                 }}
               />

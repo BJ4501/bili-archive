@@ -1,4 +1,14 @@
-import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
 import { MediaPlayer, type MediaInfo, type MediaPlayerClass, type QualityChangeRenderedEvent } from 'dashjs';
 import { exportUrl, listSubtitles, manifestUrl } from '@/api/player';
 import type { PageInfo, Subtitle } from '@/api/types';
@@ -14,7 +24,7 @@ import './player.css';
 
 /** 供父页面在媒体元数据就绪后消费 URL 中的跳转时间。 */
 export interface VideoPlayerHandle {
-  seekTo: (seconds: number) => void;
+  seekTo: (seconds: number) => boolean;
 }
 
 interface Props {
@@ -22,6 +32,7 @@ interface Props {
   group: PageGroup;
   onVersion: (cid: string) => void;
   onLoaded: () => void;
+  mini?: boolean;
   ref?: Ref<VideoPlayerHandle>;
 }
 
@@ -32,7 +43,7 @@ const supports = (mime: string): boolean => typeof MediaSource !== 'undefined' &
  * 播放单个 cid 的本地 DASH 轨道，父页面通过 key 在切换版本时重建组件。
  * 媒体实例和全局监听随 effect 清理；不支持的编码保留 MP4 下载入口。
  */
-export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: Props) {
+export default function VideoPlayer({ page, group, onVersion, onLoaded, mini = false, ref }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const player = useRef<MediaPlayerClass | null>(null);
@@ -57,7 +68,7 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
   const [danmaku, setDanmaku] = useDanmakuSettings();
 
   const options = useMemo(() => qualityOptions(page.media_tracks, supports), [page.media_tracks]);
-  const initial = defaultQuality(options);
+  const initial = defaultQuality(options)?.id ?? null;
   const playable = initial !== null;
   const unsupported = options.filter((option) => !option.supported);
   const versions = pageVersions(group);
@@ -67,13 +78,13 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
   const renderedInfo = rendered ? `${rendered.label}${rendered.codecs ? ` · ${rendered.codecs}` : ''}${size}` : '';
   const pipSupported = typeof document !== 'undefined' && document.pictureInPictureEnabled;
 
-  useEffect(() => {
+  const initializePlayer = useEffectEvent(() => {
     if (!video || !initial) return;
 
     const instance = MediaPlayer().create();
     player.current = instance;
-    selected.current = initial.id;
-    setSelectedId(initial.id);
+    selected.current = initial;
+    setSelectedId(initial);
     setError(null);
 
     // 由用户选择归档轨道，禁用自动码率切换，避免 dash.js 覆盖手动选择。
@@ -102,9 +113,15 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
 
     return () => {
       player.current = null;
+      video.pause();
+      if (document.pictureInPictureElement === video) void document.exitPictureInPicture().catch(() => {});
       instance.destroy();
     };
-  }, [video, page.cid, initial]);
+  });
+
+  useEffect(() => {
+    if (video && playable) return initializePlayer();
+  }, [video, page.cid, playable]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -131,8 +148,10 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
 
   const seekTo = useCallback(
     (seconds: number) => {
+      if (!video || video.readyState === 0) return false;
       // 时长尚未就绪时保留请求位置，不能将所有跳转都限制为零。
-      if (video) video.currentTime = Math.min(Math.max(0, seconds), state.duration || seconds);
+      video.currentTime = Math.min(Math.max(0, seconds), state.duration || seconds);
+      return true;
     },
     [video, state.duration],
   );
@@ -164,7 +183,7 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
   }, []);
 
   useEffect(() => {
-    if (!video) return;
+    if (!video || mini) return;
 
     const actions: Record<PlayerAction, () => void> = {
       'toggle-play': togglePlay,
@@ -189,7 +208,11 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
     window.addEventListener('keydown', onKey);
 
     return () => window.removeEventListener('keydown', onKey);
-  }, [video, togglePlay, seekTo, setVolume, toggleFullscreen, setDanmaku]);
+  }, [video, mini, togglePlay, seekTo, setVolume, toggleFullscreen, setDanmaku]);
+
+  useEffect(() => {
+    if (mini && fullscreen) void document.exitFullscreen().catch(() => {});
+  }, [mini, fullscreen]);
 
   // 原生字幕状态不由 React 控制，轨道加载后也需重新应用当前语言选择。
   const applySubtitle = useCallback(() => {
@@ -314,90 +337,96 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
               >
                 <Icon name={state.muted ? 'muted' : 'volume'} />
               </button>
-              <input
-                className="player-volume w-20"
-                type="range"
-                aria-label="音量"
-                min={0}
-                max={1}
-                step={0.05}
-                value={state.muted ? 0 : state.volume}
-                onChange={(event) => setVolume(event.currentTarget.valueAsNumber)}
-              />
-              <select
-                aria-label="倍速"
-                value={state.rate}
-                onChange={(event) => {
-                  if (!video) return;
-                  video.defaultPlaybackRate = Number(event.currentTarget.value);
-                  video.playbackRate = Number(event.currentTarget.value);
-                  syncState();
-                }}
-              >
-                {RATES.map((rate) => (
-                  <option key={rate} value={rate}>
-                    {rate}×
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label="清晰度"
-                value={selectedId ?? ''}
-                onChange={(event) => selectQuality(event.currentTarget.value)}
-              >
-                {options.map((option) => (
-                  <option key={option.id} value={option.id} disabled={!option.supported}>
-                    {option.label}
-                    {option.supported ? '' : '（不支持）'}
-                  </option>
-                ))}
-              </select>
-              {versions.length > 1 && (
-                <select aria-label="版本" value={page.cid} onChange={(event) => onVersion(event.currentTarget.value)}>
-                  {versions.map((version) => (
-                    <option key={version.cid} value={version.cid}>
-                      {versionLabel(version, group)}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {subtitles.length > 0 && (
+              <div className="player-options contents">
+                <input
+                  className="player-volume w-20"
+                  type="range"
+                  aria-label="音量"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={state.muted ? 0 : state.volume}
+                  onChange={(event) => setVolume(event.currentTarget.valueAsNumber)}
+                />
                 <select
-                  aria-label="字幕"
-                  value={subtitleLang}
-                  onChange={(event) => setSubtitleLang(event.currentTarget.value)}
+                  aria-label="倍速"
+                  value={state.rate}
+                  onChange={(event) => {
+                    if (!video) return;
+                    video.defaultPlaybackRate = Number(event.currentTarget.value);
+                    video.playbackRate = Number(event.currentTarget.value);
+                    syncState();
+                  }}
                 >
-                  <option value="">字幕关闭</option>
-                  {subtitles.map((subtitle) => (
-                    <option key={subtitle.lang} value={subtitle.lang}>
-                      {subtitle.lang}
+                  {RATES.map((rate) => (
+                    <option key={rate} value={rate}>
+                      {rate}×
                     </option>
                   ))}
                 </select>
-              )}
-              <button
-                type="button"
-                aria-pressed={danmaku.enabled}
-                onClick={() => setDanmaku((current) => ({ ...current, enabled: !current.enabled }))}
-              >
-                弹幕
-              </button>
-              <button type="button" aria-expanded={showSettings} onClick={() => setShowSettings((current) => !current)}>
-                弹幕设置
-              </button>
-              {pipSupported && (
-                <button type="button" onClick={togglePip}>
-                  画中画
+                <select
+                  aria-label="清晰度"
+                  value={selectedId ?? ''}
+                  onChange={(event) => selectQuality(event.currentTarget.value)}
+                >
+                  {options.map((option) => (
+                    <option key={option.id} value={option.id} disabled={!option.supported}>
+                      {option.label}
+                      {option.supported ? '' : '（不支持）'}
+                    </option>
+                  ))}
+                </select>
+                {versions.length > 1 && (
+                  <select aria-label="版本" value={page.cid} onChange={(event) => onVersion(event.currentTarget.value)}>
+                    {versions.map((version) => (
+                      <option key={version.cid} value={version.cid}>
+                        {versionLabel(version, group)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {subtitles.length > 0 && (
+                  <select
+                    aria-label="字幕"
+                    value={subtitleLang}
+                    onChange={(event) => setSubtitleLang(event.currentTarget.value)}
+                  >
+                    <option value="">字幕关闭</option>
+                    {subtitles.map((subtitle) => (
+                      <option key={subtitle.lang} value={subtitle.lang}>
+                        {subtitle.lang}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  aria-pressed={danmaku.enabled}
+                  onClick={() => setDanmaku((current) => ({ ...current, enabled: !current.enabled }))}
+                >
+                  弹幕
                 </button>
-              )}
-              <button
-                type="button"
-                aria-label={fullscreen ? '退出全屏' : '全屏'}
-                title={fullscreen ? '退出全屏' : '全屏'}
-                onClick={toggleFullscreen}
-              >
-                <Icon name={fullscreen ? 'restore' : 'fullscreen'} />
-              </button>
+                <button
+                  type="button"
+                  aria-expanded={showSettings}
+                  onClick={() => setShowSettings((current) => !current)}
+                >
+                  弹幕设置
+                </button>
+                {pipSupported && (
+                  <button type="button" onClick={togglePip}>
+                    画中画
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label={fullscreen ? '退出全屏' : '全屏'}
+                  title={fullscreen ? '退出全屏' : '全屏'}
+                  onClick={toggleFullscreen}
+                >
+                  <Icon name={fullscreen ? 'restore' : 'fullscreen'} />
+                </button>
+              </div>
             </div>
             {showSettings && (
               <DanmakuSettingsPanel
