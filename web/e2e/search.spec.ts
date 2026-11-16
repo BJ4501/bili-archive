@@ -4,13 +4,14 @@ import { expect, openLoggedIn, test } from './fixtures';
 const results = (page: Page) => page.getByRole('list', { name: '搜索结果' }).getByRole('listitem');
 
 async function search(page: Page, q: string): Promise<void> {
-  await page.getByLabel('关键词').fill(q);
-  await page.getByRole('button', { name: '搜索', exact: true }).click();
+  const form = page.getByRole('search', { name: '内容搜索', exact: true });
+  await form.getByLabel('关键词', { exact: true }).fill(q);
+  await form.getByRole('button', { name: '搜索', exact: true }).click();
 }
 
-test('top bar opens search; short and long keywords find danmaku and comments', async ({ page, seed }) => {
+test('sidebar opens search; short and long keywords find danmaku and comments', async ({ page, seed }) => {
   await openLoggedIn(page, seed.password, '/');
-  await page.getByRole('banner').getByRole('link', { name: '搜索' }).click();
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '内容搜索' }).click();
   await expect(page).toHaveURL('/search');
   await expect(page.getByText('输入关键词搜索已归档的弹幕或评论')).toBeVisible();
 

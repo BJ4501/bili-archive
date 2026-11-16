@@ -6,9 +6,11 @@ import { formatDateTime } from '@/shared/lib/format';
 import ActionResult from '@/shared/ui/ActionResult';
 import Pager from '@/shared/ui/Pager';
 import StatusMessage from '@/shared/ui/StatusMessage';
+import { ConfirmDialog } from '@/shared/ui/Dialog';
+import Icon from '@/shared/ui/Icon';
 import { Button, DataTable, Input } from '@/shared/ui/primitives';
 import { unexcludedMessage } from '../model/exclusions';
-import { AdminPage, inlineFormClass, cellTitleClass, nowrapClass } from '../components/structure';
+import { AdminHeader, AdminPage, inlineFormClass, cellTitleClass, nowrapClass } from '../components/structure';
 
 const PAGE_SIZE = 30;
 
@@ -17,6 +19,7 @@ export default function ExclusionsPage() {
   const [draft, setDraft] = useState('');
   const [q, setQuery] = useState('');
   const [page, setPage] = useState(1);
+  const [removing, setRemoving] = useState<SyncExclusion | null>(null);
   const action = useAction();
   const query = { q: q || undefined, page, page_size: PAGE_SIZE };
   const { data, error, loading, reload } = useResource(
@@ -26,18 +29,22 @@ export default function ExclusionsPage() {
 
   function remove(item: SyncExclusion): void {
     const label = item.title || item.bvid;
-    if (!window.confirm(`将「${label}」移出不再同步列表？仍在监控收藏夹中时会立即重新抢救。`)) return;
-
     void action.run(async () => {
       const result = await removeSyncExclusion(item.aid);
       await reload();
+      setRemoving(null);
       return unexcludedMessage(label, result);
     });
   }
 
   return (
     <AdminPage>
-      <h1>不再同步</h1>
+      <AdminHeader>
+        <h1>
+          <Icon name="exclude" />
+          不再同步
+        </h1>
+      </AdminHeader>
       <p className="text-muted">
         手动删除的视频会记录在这里，收藏夹同步、自动下载与刷新、重建索引都会跳过它们。远端已失效的视频不会出现在此列表。
       </p>
@@ -83,7 +90,13 @@ export default function ExclusionsPage() {
                   <td className={nowrapClass}>{item.bvid}</td>
                   <td className={nowrapClass}>{formatDateTime(item.created_at)}</td>
                   <td>
-                    <Button disabled={action.busy} onClick={() => remove(item)}>
+                    <Button
+                      disabled={action.busy}
+                      onClick={() => {
+                        action.setFailure(null);
+                        setRemoving(item);
+                      }}
+                    >
                       移出
                     </Button>
                   </td>
@@ -95,6 +108,19 @@ export default function ExclusionsPage() {
           <p className="text-muted">{q ? '没有匹配的条目。' : '列表为空。'}</p>
         ))}
       {data && <Pager page={data.page} pageSize={data.page_size} total={data.total} onGo={setPage} />}
+      <ConfirmDialog
+        open={removing !== null}
+        title="恢复同步"
+        confirmLabel="确认移出"
+        busy={action.busy}
+        error={action.failure}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => {
+          if (removing) remove(removing);
+        }}
+      >
+        将「{removing?.title || removing?.bvid}」移出不再同步列表？仍在监控收藏夹中时会立即重新抢救。
+      </ConfirmDialog>
     </AdminPage>
   );
 }

@@ -4,7 +4,8 @@ import { useResource } from '@/shared/hooks/useResource';
 import { localToIso } from '@/shared/lib/format';
 import FilterSelect from '@/shared/ui/FilterSelect';
 import StatusMessage from '@/shared/ui/StatusMessage';
-import { Button, DataTable, Input, fieldClass } from '@/shared/ui/primitives';
+import { Badge, Button, DataTable, Input, fieldClass } from '@/shared/ui/primitives';
+import Icon from '@/shared/ui/Icon';
 import { AdminPage, AdminHeader, AdminFilters, cellErrorClass, nowrapClass } from '../components/structure';
 
 const LOG_LEVELS = ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'] as const;
@@ -28,8 +29,12 @@ export default function LogsPage() {
   return (
     <AdminPage>
       <AdminHeader>
-        <h1>日志</h1>
+        <h1>
+          <Icon name="log" />
+          日志
+        </h1>
         <Button disabled={loading} onClick={reload}>
+          <Icon name="refresh" />
           刷新
         </Button>
       </AdminHeader>
@@ -65,13 +70,28 @@ export default function LogsPage() {
                 <td
                   className={`log-level ${nowrapClass} ${['ERROR', 'CRITICAL'].includes(entry.level) ? 'text-danger' : entry.level === 'WARNING' ? 'text-warn' : ''}`}
                 >
-                  {entry.level}
+                  <Badge
+                    tone={
+                      ['ERROR', 'CRITICAL'].includes(entry.level)
+                        ? 'danger'
+                        : entry.level === 'WARNING'
+                          ? 'warn'
+                          : 'default'
+                    }
+                  >
+                    {entry.level}
+                  </Badge>
                 </td>
                 <td className="text-sm text-muted">{entry.logger}</td>
                 <td className={cellErrorClass}>
                   {entry.message}
-                  {entry.extra && <pre className={extraClass}>{JSON.stringify(entry.extra, null, 1)}</pre>}
-                  {entry.exc && <pre className={extraClass}>{entry.exc}</pre>}
+                  {(entry.extra || entry.exc) && (
+                    <details className="log-details">
+                      <summary>详情</summary>
+                      {entry.extra && <pre className={extraClass}>{JSON.stringify(entry.extra, null, 1)}</pre>}
+                      {entry.exc && <pre className={extraClass}>{entry.exc}</pre>}
+                    </details>
+                  )}
                 </td>
               </tr>
             ))}

@@ -1,7 +1,8 @@
 @import 'tailwindcss';
 @import './tokens.css';
+@import './ui.css';
 
-@custom-variant narrow (@media (max-width: 720px));
+@custom-variant narrow (@media (max-width: 760px));
 
 /* 将设计变量映射为 Tailwind 语义工具类，明暗主题继续由底层变量控制。 */
 @theme inline {
@@ -15,6 +16,7 @@
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
   --color-accent-hover: var(--accent-hover);
   --color-accent-active: var(--accent-active);
   --color-accent-text: var(--accent-text);
@@ -54,7 +56,7 @@
   }
 
   a {
-    color: var(--accent);
+    color: var(--accent-ink);
     text-decoration: none;
   }
 
@@ -64,7 +66,7 @@
   }
 
   h1 {
-    @apply mb-4 text-xl font-medium leading-[1.4];
+    @apply mb-4 text-xl font-semibold leading-[1.4] tracking-tight;
   }
 
   h2 {
@@ -93,6 +95,12 @@
     box-shadow: var(--focus-ring);
   }
 
+  a:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+  }
+
   input[type='checkbox'],
   input[type='radio'],
   input[type='range'] {
@@ -101,10 +109,6 @@
 }
 
 /* 品牌粉色仅作小面积点缀，主交互色沿用 accent。 */
-.brand::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--pink);
+.brand-dot {
+  fill: var(--pink);
 }

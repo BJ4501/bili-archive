@@ -1,13 +1,16 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { addFolder, listFolders, patchFolder, syncFolder, type AdminFolder, type FolderPatch } from '@/api/admin';
 import { useResource } from '@/shared/hooks/useResource';
 import { useAction } from '@/shared/hooks/useAction';
 import { formatDateTime } from '@/shared/lib/format';
 import ActionResult from '@/shared/ui/ActionResult';
 import StatusMessage from '@/shared/ui/StatusMessage';
-import { Badge, Button, DataTable, Input, fieldClass, checkClass } from '@/shared/ui/primitives';
+import { Badge, Button, Input, fieldClass, checkClass } from '@/shared/ui/primitives';
+import Dialog, { ConfirmDialog } from '@/shared/ui/Dialog';
+import Icon from '@/shared/ui/Icon';
 import QualitySelect from '../components/QualitySelect';
-import { AdminHeader, AdminPage, inlineFormClass, cellTitleClass, nowrapClass } from '../components/structure';
+import { AdminHeader, AdminPage, formClass } from '../components/structure';
 
 const folderName = (folder: AdminFolder): string => folder.title || String(folder.media_id);
 
@@ -18,6 +21,8 @@ export default function FoldersPage() {
   const addAction = useAction();
   const [mediaId, setMediaId] = useState('');
   const [monitorNew, setMonitorNew] = useState(true);
+  const [adding, setAdding] = useState(false);
+  const [fullSync, setFullSync] = useState<AdminFolder | null>(null);
 
   const refreshRemote = () =>
     action.run(async () => {
@@ -56,15 +61,29 @@ export default function FoldersPage() {
       const result = await addFolder(Number(id), monitorNew);
       setMediaId('');
       await reload();
+      setAdding(false);
       return `已添加「${folderName(result)}」${result.job ? `，已加入同步任务 #${result.job.id}` : ''}`;
     });
 
   return (
     <AdminPage>
       <AdminHeader>
-        <h1>收藏夹</h1>
+        <h1>
+          <Icon name="folder" />
+          收藏夹
+        </h1>
         <Button disabled={action.busy} onClick={refreshRemote}>
-          从 B 站刷新列表
+          <Icon name="refresh" />从 B 站刷新列表
+        </Button>
+        <Button
+          variant="primary"
+          onClick={() => {
+            addAction.setFailure(null);
+            setAdding(true);
+          }}
+        >
+          <Icon name="plus" />
+          添加收藏夹
         </Button>
       </AdminHeader>
       <StatusMessage loading={loading && !data} error={error} />
@@ -78,77 +97,92 @@ export default function FoldersPage() {
         </ul>
       )}
       <ActionResult {...action} />
-      <form
-        className={inlineFormClass}
-        aria-label="添加收藏夹"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void add();
-        }}
-      >
-        <label className={fieldClass}>
-          <span>media_id</span>
-          <Input
-            value={mediaId}
-            onChange={(event) => setMediaId(event.currentTarget.value)}
-            name="media_id"
-            inputMode="numeric"
-            placeholder="收藏夹 ID"
-          />
-        </label>
-        <label className={checkClass}>
-          <input
-            type="checkbox"
-            checked={monitorNew}
-            onChange={(event) => setMonitorNew(event.currentTarget.checked)}
-          />
-          立即监控
-        </label>
-        <Button type="submit" variant="primary" disabled={addAction.busy}>
-          添加
-        </Button>
-      </form>
-      <ActionResult {...addAction} />
+      <ActionResult message={addAction.message} />
+      <Dialog open={adding} title="添加收藏夹" busy={addAction.busy} onClose={() => setAdding(false)}>
+        <form
+          className={formClass}
+          aria-label="添加收藏夹"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void add();
+          }}
+        >
+          <label className={fieldClass}>
+            <span>media_id</span>
+            <Input
+              autoFocus
+              value={mediaId}
+              onChange={(event) => setMediaId(event.currentTarget.value)}
+              name="media_id"
+              inputMode="numeric"
+              placeholder="收藏夹 ID"
+            />
+          </label>
+          <label className={checkClass}>
+            <input
+              type="checkbox"
+              checked={monitorNew}
+              onChange={(event) => setMonitorNew(event.currentTarget.checked)}
+            />
+            立即监控
+          </label>
+          <div className="dialog-actions">
+            <Button disabled={addAction.busy} onClick={() => setAdding(false)}>
+              取消
+            </Button>
+            <Button type="submit" variant="primary" disabled={addAction.busy}>
+              添加
+            </Button>
+          </div>
+          <ActionResult failure={addAction.failure} />
+        </form>
+      </Dialog>
       {data && !data.folders.length && <p className="text-muted">还没有收藏夹。</p>}
       {!!data?.folders.length && (
-        <DataTable aria-label="收藏夹列表">
-          <thead>
-            <tr>
-              <th>收藏夹</th>
-              <th>视频</th>
-              <th>上次同步</th>
-              <th>监控</th>
-              <th>清晰度策略</th>
-              <th>全量评论</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {data.folders.map((folder) => (
-              <tr key={folder.media_id} data-media-id={folder.media_id}>
-                <th scope="row">
-                  <span className={cellTitleClass}>{folderName(folder)}</span>
-                  <span className="text-sm text-muted"> #{folder.media_id}</span>
-                  {folder.listed === false && (
-                    <Badge tone="warn" className="ml-1">
-                      已不在 B 站列表
-                    </Badge>
-                  )}
-                </th>
-                <td>
-                  {folder.items} / {folder.media_count ?? '—'}
-                </td>
-                <td className={nowrapClass}>{formatDateTime(folder.last_synced_at)}</td>
-                <td>
+        <div className="folder-grid" role="list" aria-label="收藏夹列表">
+          {data.folders.map((folder) => (
+            <article className="folder-card" role="listitem" key={folder.media_id} data-media-id={folder.media_id}>
+              <header className="folder-heading">
+                <div className="folder-symbol">
+                  <Icon name="folder" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2>
+                    <Link to={`/?folder=${folder.media_id}`}>{folderName(folder)}</Link>
+                  </h2>
+                  <span className="text-sm text-muted">#{folder.media_id}</span>
+                </div>
+                <Badge tone={folder.monitored ? 'ok' : 'default'}>{folder.monitored ? '监控中' : '未监控'}</Badge>
+              </header>
+              {folder.listed === false && <Badge tone="warn">已不在 B 站列表</Badge>}
+              <dl className="folder-counts">
+                <div>
+                  <dt>本地条目</dt>
+                  <dd>{folder.items}</dd>
+                </div>
+                <div>
+                  <dt>B 站收藏</dt>
+                  <dd>{folder.media_count ?? '—'}</dd>
+                </div>
+              </dl>
+              <p className="folder-sync">
+                <Icon name="clock" />
+                <span>上次同步：{formatDateTime(folder.last_synced_at)}</span>
+              </p>
+              <div className="folder-options">
+                <label className="folder-toggle">
+                  <span>监控收藏夹</span>
                   <input
+                    className="switch"
                     type="checkbox"
                     checked={folder.monitored}
                     aria-label={`监控 ${folderName(folder)}`}
                     disabled={action.busy}
                     onChange={(event) => update(folder, { monitored: event.currentTarget.checked })}
                   />
-                </td>
-                <td>
+                </label>
+                <label className={fieldClass}>
+                  <span>清晰度策略</span>
                   <QualitySelect
                     value={folder.quality_policy ?? ''}
                     label={`清晰度策略 ${folderName(folder)}`}
@@ -158,29 +192,54 @@ export default function FoldersPage() {
                       void update(folder, { quality_policy: value || null });
                     }}
                   />
-                </td>
-                <td>
+                </label>
+                <label className="folder-toggle">
+                  <span>全量评论</span>
                   <input
+                    className="switch"
                     type="checkbox"
                     checked={folder.full_comment_mode}
                     aria-label={`全量评论 ${folderName(folder)}`}
                     disabled={action.busy}
                     onChange={(event) => update(folder, { full_comment_mode: event.currentTarget.checked })}
                   />
-                </td>
-                <td className={nowrapClass}>
-                  <Button disabled={action.busy} onClick={() => sync(folder, false)}>
-                    立即同步
-                  </Button>
-                  <Button disabled={action.busy} onClick={() => sync(folder, true)}>
-                    全量同步
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </DataTable>
+                </label>
+              </div>
+              <footer className="folder-actions">
+                <Button variant="primary" disabled={action.busy} onClick={() => sync(folder, false)}>
+                  <Icon name="refresh" />
+                  立即同步
+                </Button>
+                <Button
+                  disabled={action.busy}
+                  onClick={() => {
+                    action.setFailure(null);
+                    setFullSync(folder);
+                  }}
+                >
+                  全量同步
+                </Button>
+              </footer>
+            </article>
+          ))}
+        </div>
       )}
+      <ConfirmDialog
+        open={fullSync !== null}
+        title="全量同步"
+        confirmLabel="开始同步"
+        busy={action.busy}
+        error={action.failure}
+        onClose={() => setFullSync(null)}
+        onConfirm={() => {
+          if (fullSync)
+            void sync(fullSync, true).then((ok) => {
+              if (ok) setFullSync(null);
+            });
+        }}
+      >
+        将为「{fullSync && folderName(fullSync)}」加入全量同步任务。
+      </ConfirmDialog>
     </AdminPage>
   );
 }

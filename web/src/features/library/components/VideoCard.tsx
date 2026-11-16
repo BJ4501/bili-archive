@@ -1,12 +1,15 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import type { VideoCard as Video } from '@/api/types';
-import { formatDate, formatDuration } from '@/shared/lib/format';
+import { formatCount, formatDate, formatDuration } from '@/shared/lib/format';
 import StatusBadges from '@/shared/ui/StatusBadges';
+import Icon from '@/shared/ui/Icon';
 
 /** 展示归档摘要；封面链接作为装饰，键盘和读屏通过标题链接进入视频。 */
 export default function VideoCard({ video }: { video: Video }) {
   const watch = `/watch/${encodeURIComponent(video.bvid)}`;
   const cover = video.cover ? `${video.cover}?w=320` : null;
+  const [failedCover, setFailedCover] = useState<string | null>(null);
 
   return (
     <article
@@ -19,7 +22,7 @@ export default function VideoCard({ video }: { video: Video }) {
         tabIndex={-1}
         aria-hidden="true"
       >
-        {cover && (
+        {cover && failedCover !== cover ? (
           <img
             src={cover}
             alt=""
@@ -28,7 +31,18 @@ export default function VideoCard({ video }: { video: Video }) {
             width={320}
             height={200}
             className="block h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            onError={() => setFailedCover(cover)}
           />
+        ) : (
+          <span className="cover-placeholder">
+            <Icon name="play" />
+          </span>
+        )}
+        {video.view !== null && (
+          <span className="absolute bottom-[6px] left-[6px] flex items-center gap-1 rounded bg-black/55 px-[6px] text-sm text-white">
+            <Icon name="play" className="h-3! w-3!" />
+            {formatCount(video.view)}
+          </span>
         )}
         <span className="cover-length absolute right-[6px] bottom-[6px] rounded-[4px] bg-black/55 px-[6px] text-sm leading-[18px] text-white tabular-nums">
           {formatDuration(video.duration)}
@@ -42,7 +56,7 @@ export default function VideoCard({ video }: { video: Video }) {
       <div className="card-body flex flex-col gap-[6px] px-1 pb-1">
         <Link
           to={watch}
-          className="video-title line-clamp-2 min-h-[3em] font-medium leading-[1.5] wrap-anywhere text-content transition-colors hover:text-accent hover:no-underline"
+          className="video-title line-clamp-2 min-h-[3em] text-[15px] font-medium leading-[1.5] wrap-anywhere text-content transition-colors hover:text-accent-ink hover:no-underline"
         >
           {video.title || video.bvid}
         </Link>

@@ -76,3 +76,67 @@
 .player-controls button[aria-expanded='true'] {
   color: var(--accent);
 }
+
+.player-toolbar {
+  position: relative;
+  flex-shrink: 0;
+}
+.player-video {
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+.player-controls {
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+.player-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+}
+.player.fullscreen {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100dvh;
+}
+.player.fullscreen .player-video {
+  flex: 1;
+  min-height: 0;
+  height: 0;
+  max-height: none;
+  border-radius: 0;
+  object-fit: contain;
+}
+.player.fullscreen .player-controls {
+  border-radius: 0;
+}
+.danmaku-settings {
+  position: absolute;
+  z-index: 5;
+  right: 12px;
+  bottom: calc(100% + 8px);
+  width: 284px;
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+}
+.player-info {
+  padding: 3px 4px;
+}
+@media (max-width: 760px) {
+  .player-controls {
+    gap: 8px 6px;
+    padding: 10px;
+  }
+  .player-controls .player-seek {
+    flex: 1 1 calc(100% - 150px);
+  }
+  .player-controls .player-volume {
+    width: 64px;
+  }
+  .danmaku-settings {
+    position: static;
+    width: auto;
+    max-height: 45dvh;
+    margin: 0 10px 10px;
+  }
+}

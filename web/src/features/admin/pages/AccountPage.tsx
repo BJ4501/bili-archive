@@ -14,9 +14,10 @@ import { useResource } from '@/shared/hooks/useResource';
 import { describeError } from '@/shared/lib/errors';
 import ActionResult from '@/shared/ui/ActionResult';
 import StatusMessage from '@/shared/ui/StatusMessage';
+import Icon from '@/shared/ui/Icon';
 import { Button, Input, Panel, Textarea, checkClass, fieldClass, panelClass } from '@/shared/ui/primitives';
 import { CIRCUIT_LABELS } from '../model/stats';
-import { AdminPage, adminGridClass, formClass, kvClass } from '../components/structure';
+import { AdminHeader, AdminPage, adminGridClass, formClass, kvClass } from '../components/structure';
 
 const QR_POLL_MS = 2000;
 const STATUS_LABELS: Record<string, string> = { logged_out: '未登录', active: '已登录', expired: '已过期' };
@@ -126,12 +127,22 @@ export default function AccountPage() {
 
   return (
     <AdminPage>
-      <h1>账号</h1>
+      <AdminHeader>
+        <h1>
+          <Icon name="account" />
+          账号
+        </h1>
+      </AdminHeader>
       <StatusMessage loading={loading && !status} error={error} />
       {status && (
-        <>
+        <div className="account-overview">
           <Panel aria-label="登录状态">
-            <h2>登录状态</h2>
+            <div className="account-heading">
+              <span className="account-avatar">
+                <Icon name="account" />
+              </span>
+              <h2>登录状态</h2>
+            </div>
             {!!status.notices.length && (
               <ul className="plain-list list-none">
                 {status.notices.map((notice) => (
@@ -208,7 +219,7 @@ export default function AccountPage() {
             </div>
             <ActionResult {...modeAction} />
           </form>
-        </>
+        </div>
       )}
       <div className={adminGridClass}>
         <Panel aria-label="扫码登录">

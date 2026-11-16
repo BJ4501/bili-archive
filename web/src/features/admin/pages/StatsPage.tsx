@@ -5,6 +5,7 @@ import { formatBytes, formatCount, formatDateTime } from '@/shared/lib/format';
 import { archiveLabel, remoteLabel } from '@/shared/model/video';
 import StatusMessage from '@/shared/ui/StatusMessage';
 import { Button, DataTable, Panel } from '@/shared/ui/primitives';
+import Icon from '@/shared/ui/Icon';
 import OpsCharts from '../components/OpsCharts';
 import { AdminHeader, AdminPage, adminGridClass, invalidBannerClass, kvClass } from '../components/structure';
 import { JOB_STATUSES, jobStatusLabel, priorityLabel } from '../model/jobs';
@@ -31,14 +32,40 @@ export default function StatsPage() {
   return (
     <AdminPage>
       <AdminHeader>
-        <h1>统计</h1>
+        <h1>
+          <Icon name="chart" />
+          统计
+        </h1>
         <Button disabled={loading} onClick={reload}>
+          <Icon name="refresh" />
           刷新
         </Button>
       </AdminHeader>
       <StatusMessage loading={loading && !data} error={error} />
       {data && (
         <>
+          <div className="metric-grid">
+            <div className="metric-card">
+              <Icon name="library" />
+              <span>归档视频</span>
+              <strong>{formatCount(data.library.videos)}</strong>
+            </div>
+            <div className="metric-card">
+              <Icon name="archive" />
+              <span>媒体占用</span>
+              <strong>{formatBytes(data.storage.media_bytes)}</strong>
+            </div>
+            <div className="metric-card">
+              <Icon name="list" />
+              <span>归档弹幕</span>
+              <strong>{formatCount(data.library.danmaku)}</strong>
+            </div>
+            <div className="metric-card">
+              <Icon name="log" />
+              <span>归档评论</span>
+              <strong>{formatCount(data.library.comments)}</strong>
+            </div>
+          </div>
           {low && (
             <p className={invalidBannerClass} role="alert">
               磁盘剩余空间不足（剩余 {formatBytes(data.storage.disk.free)} / 共 {formatBytes(data.storage.disk.total)}，

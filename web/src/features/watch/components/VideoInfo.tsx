@@ -15,40 +15,46 @@ const STAT_FIELDS = [
 ] as const;
 
 /** 展示本地元数据及采样统计；收藏夹只列仍有效的关联，不混入已取消收藏的历史记录。 */
-export default function VideoInfo({ video }: { video: VideoDetail }) {
+export default function VideoInfo({ video, details = false }: { video: VideoDetail; details?: boolean }) {
   const folders = video.folders.filter((folder) => folder.unfavorited_at === null);
 
-  return (
-    <header className="video-info flex flex-col gap-2 py-1">
-      {video.remote_status !== 'normal' && (
-        <p
-          className="notice error invalid-banner rounded-button border border-transparent border-l-[3px] border-l-danger bg-danger-soft px-3 py-2 text-danger"
-          role="status"
-        >
-          B 站上已失效（{remoteLabel(video.remote_status)}），以下为本地归档内容
-        </p>
-      )}
-      <h1 className="video-heading m-0 wrap-anywhere">{video.title || video.bvid}</h1>
-      <p className="info-line flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-weak">
-        {video.owner.mid !== null && (
-          <Link
-            to={`/?up=${video.owner.mid}`}
-            className="owner font-medium wrap-anywhere text-content hover:text-accent"
+  if (!details)
+    return (
+      <header className="video-info flex flex-col gap-2 py-1">
+        {video.remote_status !== 'normal' && (
+          <p
+            className="notice error invalid-banner rounded-button border border-transparent border-l-[3px] border-l-danger bg-danger-soft px-3 py-2 text-danger"
+            role="status"
           >
-            {video.owner.name ?? video.owner.mid}
-          </Link>
+            B 站上已失效（{remoteLabel(video.remote_status)}），以下为本地归档内容
+          </p>
         )}
-        <span>发布于 {formatDateTime(video.pubdate)}</span>
-        <span>时长 {formatDuration(video.duration)}</span>
-        <a href={video.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
-          {video.bvid} 原链接
-        </a>
-        <StatusBadges remote={video.remote_status} archive={video.archive_status} />
-      </p>
-      {video.incomplete_reason && <p className="notice text-muted">未完整归档：{video.incomplete_reason}</p>}
+        <h1 className="video-heading m-0 wrap-anywhere">{video.title || video.bvid}</h1>
+        <p className="info-line flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+          {video.owner.mid !== null && (
+            <Link
+              to={`/?up=${video.owner.mid}`}
+              className="owner font-medium wrap-anywhere text-content hover:text-accent"
+            >
+              {video.owner.name ?? video.owner.mid}
+            </Link>
+          )}
+          <span>发布于 {formatDateTime(video.pubdate)}</span>
+          <span>时长 {formatDuration(video.duration)}</span>
+          <a href={video.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+            {video.bvid} 原链接
+          </a>
+          <StatusBadges remote={video.remote_status} archive={video.archive_status} />
+        </p>
+        {video.incomplete_reason && <p className="notice text-muted">未完整归档：{video.incomplete_reason}</p>}
+      </header>
+    );
+
+  return (
+    <div className="video-archive flex flex-col gap-4">
       {video.stat && (
         <dl
-          className="stats flex flex-wrap gap-x-6 gap-y-1 text-[13px] [&_dt]:text-weak [&_dd]:text-muted [&_dd]:tabular-nums"
+          className="stats flex flex-wrap gap-x-6 gap-y-2 text-base [&_dt]:text-muted [&_dd]:font-medium [&_dd]:tabular-nums"
           title={`快照于 ${formatDateTime(video.stat.captured_at)}`}
         >
           {STAT_FIELDS.map(([key, label]) => (
@@ -84,6 +90,6 @@ export default function VideoInfo({ video }: { video: VideoDetail }) {
           ))}
         </p>
       )}
-    </header>
+    </div>
   );
 }

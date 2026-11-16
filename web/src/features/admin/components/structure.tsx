@@ -1,9 +1,10 @@
 import type { ComponentProps } from 'react';
 
-export const adminGridClass = 'admin-grid grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4';
+export const adminGridClass = 'admin-grid grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-5';
 export const formClass = 'form-grid flex flex-col gap-3 [&>h2]:mb-0';
 export const inlineFormClass = 'inline-form flex flex-wrap items-end gap-x-4 gap-y-3 [&_.check]:pb-2';
-export const kvClass = 'kv grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 [&_dt]:text-muted [&_dd]:tabular-nums';
+export const kvClass =
+  'kv grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)] gap-x-5 gap-y-3 text-base [&_dt]:text-muted [&_dd]:wrap-anywhere [&_dd]:tabular-nums';
 export const invalidBannerClass =
   'invalid-banner rounded-button border border-transparent border-l-[3px] border-l-danger bg-danger-soft px-3 py-2';
 export const nowrapClass = 'nowrap whitespace-nowrap tabular-nums';
@@ -13,7 +14,7 @@ export const cellErrorClass = 'cell-error max-w-[448px] wrap-anywhere';
 export function AdminPage({ className = '', ...props }: ComponentProps<'section'>) {
   return (
     <section
-      className={`admin-page flex min-w-0 flex-col gap-4 [&>h1]:m-0 [&_.notice]:m-0 [&>h2]:mt-2 [&>h2]:mb-0 ${className}`}
+      className={`admin-page flex min-w-0 flex-col gap-5 [&>h1]:m-0 [&_.notice]:m-0 [&>h2]:mt-2 [&>h2]:mb-0 ${className}`}
       {...props}
     />
   );

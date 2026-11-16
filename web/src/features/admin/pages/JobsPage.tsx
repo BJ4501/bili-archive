@@ -7,7 +7,8 @@ import ActionResult from '@/shared/ui/ActionResult';
 import FilterSelect from '@/shared/ui/FilterSelect';
 import Pager from '@/shared/ui/Pager';
 import StatusMessage from '@/shared/ui/StatusMessage';
-import { Button, DataTable, checkClass } from '@/shared/ui/primitives';
+import { Badge, Button, DataTable, checkClass } from '@/shared/ui/primitives';
+import Icon from '@/shared/ui/Icon';
 import { JOB_STATUSES, PRIORITIES, canCancel, canRetry, jobStatusLabel, priorityLabel } from '../model/jobs';
 import {
   AdminFilters,
@@ -79,7 +80,10 @@ export default function JobsPage() {
   return (
     <AdminPage>
       <AdminHeader>
-        <h1>任务队列</h1>
+        <h1>
+          <Icon name="download" />
+          任务队列
+        </h1>
         <label className={checkClass}>
           <input
             type="checkbox"
@@ -89,17 +93,28 @@ export default function JobsPage() {
           自动刷新
         </label>
         <Button disabled={loading} onClick={reload}>
+          <Icon name="refresh" />
           刷新
         </Button>
       </AdminHeader>
-      <ul className="plain-list queue-chips flex list-none flex-wrap gap-2" aria-label="队列概况">
+      <ul className="queue-chips" aria-label="队列概况">
         {Object.entries(data?.counts ?? {}).map(([priority, counts]) => (
-          <li
-            key={priority}
-            className="chip inline-flex items-center rounded-full border border-border bg-surface px-3 py-[2px] text-sm text-muted tabular-nums"
-          >
-            {priorityLabel(Number(priority))}：排队 {counts.queued ?? 0} · 运行 {counts.running ?? 0} · 失败{' '}
-            {counts.failed ?? 0}
+          <li key={priority} className="queue-card">
+            <span className="font-medium">{priorityLabel(Number(priority))}</span>
+            <dl>
+              <div>
+                <dt>排队</dt>
+                <dd>{counts.queued ?? 0}</dd>
+              </div>
+              <div>
+                <dt>运行</dt>
+                <dd className="text-accent-ink">{counts.running ?? 0}</dd>
+              </div>
+              <div>
+                <dt>失败</dt>
+                <dd className={counts.failed ? 'text-danger' : ''}>{counts.failed ?? 0}</dd>
+              </div>
+            </dl>
           </li>
         ))}
       </ul>
@@ -149,7 +164,19 @@ export default function JobsPage() {
                 <td className={cellTitleClass}>{String(job.payload.bvid ?? job.target)}</td>
                 <td className={nowrapClass}>{priorityLabel(job.priority)}</td>
                 <td className={nowrapClass} data-testid="job-status">
-                  {jobStatusLabel(job.status)}
+                  <Badge
+                    tone={
+                      job.status === 'succeeded'
+                        ? 'ok'
+                        : job.status === 'failed'
+                          ? 'danger'
+                          : job.status === 'running'
+                            ? 'warn'
+                            : 'default'
+                    }
+                  >
+                    {jobStatusLabel(job.status)}
+                  </Badge>
                 </td>
                 <td>{job.attempts}</td>
                 <td className={nowrapClass}>{formatDateTime(job.next_run_at)}</td>

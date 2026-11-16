@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router';
 import { getVideo } from '@/api/videos';
 import { useResource } from '@/shared/hooks/useResource';
 import StatusMessage from '@/shared/ui/StatusMessage';
+import { Panel } from '@/shared/ui/primitives';
 import { groupPages } from './model/pages';
 import { parseStartTime } from './model/links';
 import { selectPage } from './player/model/tracks';
@@ -21,7 +22,7 @@ export default function WatchPage() {
   const navigate = useNavigate();
   const query = new URLSearchParams(location.search);
   const { data, error, loading } = useResource((signal) => getVideo(bvid, signal), bvid);
-  const selection = selectPage(groupPages(data?.pages ?? []), query.get('p'), query.get('cid'));
+  const selection = selectPage(groupPages(data?.pages ?? []), query.get('p') ?? undefined, query.get('cid'));
   const player = useRef<VideoPlayerHandle>(null);
 
   useEffect(() => {
@@ -63,34 +64,44 @@ export default function WatchPage() {
       <StatusMessage loading={loading} error={error} />
       {data && (
         <article className="watch flex flex-col gap-4">
-          {selection && (
-            <VideoPlayer
-              ref={player}
-              key={selection.page.cid}
-              page={selection.page}
-              group={selection.group}
-              onVersion={selectVersion}
-              onLoaded={seekFromQuery}
-            />
-          )}
           <VideoInfo video={data} />
-          <VideoActions
-            key={data.bvid}
-            video={data}
-            onDeleted={() => {
-              void navigate('/', { replace: true });
-            }}
-          />
-          <div className="watch-panels grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] items-start gap-4">
-            <PageList
-              pages={data.pages}
-              selected={selection?.group.page_no ?? null}
-              cid={selection?.page.cid ?? null}
-            />
-            <RevisionList revisions={data.revisions} />
+          <div className="watch-layout">
+            <div className="watch-primary">
+              {selection && (
+                <VideoPlayer
+                  ref={player}
+                  key={selection.page.cid}
+                  page={selection.page}
+                  group={selection.group}
+                  onVersion={selectVersion}
+                  onLoaded={seekFromQuery}
+                />
+              )}
+              <VideoActions
+                key={data.bvid}
+                video={data}
+                onDeleted={() => {
+                  void navigate('/', { replace: true });
+                }}
+              />
+            </div>
+            <aside className="watch-panels" aria-label="视频详情">
+              <PageList
+                pages={data.pages}
+                selected={selection?.group.page_no ?? null}
+                cid={selection?.page.cid ?? null}
+              />
+              <RevisionList revisions={data.revisions} />
+            </aside>
+            <div className="watch-details">
+              <Panel aria-label="归档信息">
+                <h2>归档信息</h2>
+                <VideoInfo video={data} details />
+              </Panel>
+              <StatChart bvid={data.bvid} />
+              <CommentList bvid={data.bvid} />
+            </div>
           </div>
-          <StatChart bvid={data.bvid} />
-          <CommentList bvid={data.bvid} />
         </article>
       )}
     </section>

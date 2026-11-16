@@ -163,30 +163,42 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
     if (url.pathname === '/api/folders' && r.method() === 'GET') remoteCalls.push(url.searchParams.get('remote') ?? '');
   });
   await openLoggedIn(page, seed.password, '/admin/folders');
-  const table = page.getByRole('table', { name: '收藏夹列表' });
-  const study = table.getByRole('row', { name: /学习资料/ });
-  await expect(table.getByRole('row', { name: /默认收藏夹/ })).toBeVisible();
+  const folders = page.getByRole('list', { name: '收藏夹列表' });
+  const study = folders.getByRole('listitem').filter({ hasText: '学习资料' });
+  await expect(folders.getByRole('listitem').filter({ hasText: '默认收藏夹' })).toBeVisible();
   await expect(study.getByLabel('监控 学习资料')).not.toBeChecked();
   expect(new Set(remoteCalls)).toEqual(new Set(['false']));
 
-  await study.getByLabel('监控 学习资料').check();
+  await study.getByLabel('监控 学习资料').click();
+  await expect(study.getByLabel('监控 学习资料')).toBeChecked();
   await expect(page.getByRole('status')).toHaveText(/^已更新「学习资料」，已加入同步任务 #\d+$/);
   await study.getByLabel('清晰度策略 学习资料').selectOption('max:720p');
   await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
-  await study.getByLabel('全量评论 学习资料').check();
+  await study.getByLabel('全量评论 学习资料').click();
+  await expect(study.getByLabel('全量评论 学习资料')).toBeChecked();
   await expect(page.getByRole('status')).toHaveText(/^已更新「学习资料」，新排入 \d+ 个全量评论任务（P4）$/);
   await study.getByRole('button', { name: '立即同步' }).click();
   await expect(page.getByRole('status')).toHaveText(/^「学习资料」已加入同步任务 #\d+$/);
+  await study.getByRole('button', { name: '全量同步' }).click();
+  const fullSync = page.getByRole('dialog', { name: '全量同步' });
+  await fullSync.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(fullSync).toBeHidden();
+  await study.getByRole('button', { name: '全量同步' }).click();
+  await fullSync.getByRole('button', { name: '开始同步' }).click();
+  await expect(fullSync).toBeHidden();
+  await expect(page.getByRole('status')).toHaveText(/^「学习资料」已加入全量同步任务 #\d+$/);
 
   await page.reload();
   await expect(study.getByLabel('监控 学习资料')).toBeChecked();
   await expect(study.getByLabel('清晰度策略 学习资料')).toHaveValue('max:720p');
   await expect(study.getByLabel('全量评论 学习资料')).toBeChecked();
-  await study.getByLabel('监控 学习资料').uncheck();
+  await study.getByLabel('监控 学习资料').click();
+  await expect(study.getByLabel('监控 学习资料')).not.toBeChecked();
   await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
   await study.getByLabel('清晰度策略 学习资料').selectOption('');
   await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
-  await study.getByLabel('全量评论 学习资料').uncheck();
+  await study.getByLabel('全量评论 学习资料').click();
+  await expect(study.getByLabel('全量评论 学习资料')).not.toBeChecked();
   await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
 
   const local = await (await page.request.get('/api/folders?remote=false')).json();
@@ -226,6 +238,7 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
       );
     },
   );
+  await page.getByRole('button', { name: '添加收藏夹', exact: true }).click();
   const addForm = page.getByRole('form', { name: '添加收藏夹' });
   await addForm.getByLabel('media_id').fill('abc');
   await addForm.getByRole('button', { name: '添加' }).click();
@@ -366,8 +379,13 @@ test('tokens: create shows plaintext once, then revoke', async ({ page, seed }) 
   await expect(page.getByLabel('新 Token')).toHaveCount(0);
   await expect(page.getByText(plaintext)).toHaveCount(0);
 
-  page.once('dialog', (d) => d.accept());
   await row.getByRole('button', { name: '撤销' }).click();
+  const revoke = page.getByRole('dialog', { name: '撤销 Token' });
+  await expect(revoke).toContainText('脚本和签名链接将立即失效');
+  await revoke.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(row).toContainText('有效');
+  await row.getByRole('button', { name: '撤销' }).click();
+  await revoke.getByRole('button', { name: '确认撤销' }).click();
   await expect(page.getByRole('status')).toHaveText('已撤销「e2e 脚本」');
   await expect(row).toContainText('已撤销');
   await expect(row.getByRole('button', { name: '撤销' })).toHaveCount(0);

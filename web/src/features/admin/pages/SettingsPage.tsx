@@ -4,9 +4,10 @@ import { useAction } from '@/shared/hooks/useAction';
 import { useResource } from '@/shared/hooks/useResource';
 import ActionResult from '@/shared/ui/ActionResult';
 import StatusMessage from '@/shared/ui/StatusMessage';
+import Icon from '@/shared/ui/Icon';
 import { Badge, Button, Input, checkClass, fieldClass, panelClass } from '@/shared/ui/primitives';
 import QualitySelect from '../components/QualitySelect';
-import { AdminPage } from '../components/structure';
+import { AdminHeader, AdminPage } from '../components/structure';
 import {
   SETTING_FIELDS,
   SETTING_GROUPS,
@@ -63,8 +64,22 @@ export default function SettingsPage() {
 
   return (
     <AdminPage>
-      <h1>设置</h1>
+      <AdminHeader>
+        <h1>
+          <Icon name="settings" />
+          设置
+        </h1>
+      </AdminHeader>
       <StatusMessage loading={loading && !data} error={error} />
+      {data && (
+        <nav className="settings-nav" aria-label="设置分组">
+          {SETTING_GROUPS.map((group, index) => (
+            <a key={group} href={`#settings-${index}`}>
+              {group}
+            </a>
+          ))}
+        </nav>
+      )}
       {data && (
         <form
           className="settings-form flex flex-col gap-4"
@@ -74,8 +89,8 @@ export default function SettingsPage() {
             void save();
           }}
         >
-          {SETTING_GROUPS.map((group) => (
-            <fieldset key={group} className={`${panelClass} [&>legend+*]:clear-both`}>
+          {SETTING_GROUPS.map((group, index) => (
+            <fieldset key={group} id={`settings-${index}`} className={`${panelClass} [&>legend+*]:clear-both`}>
               {/* legend 浮动成卡片内标题，后续内容清除浮动，避免默认图例切开边框。 */}
               <legend className="float-left mb-4 w-full border-b border-border pb-3 text-lg font-medium">
                 {group}
@@ -88,6 +103,7 @@ export default function SettingsPage() {
                   {field.kind === 'bool' ? (
                     <label className={checkClass}>
                       <input
+                        className="switch"
                         type="checkbox"
                         name={field.key}
                         checked={Boolean(form[field.key])}

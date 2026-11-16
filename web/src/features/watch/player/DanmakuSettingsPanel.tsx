@@ -23,7 +23,7 @@ export default function DanmakuSettingsPanel({
 
   return (
     <form
-      className="danmaku-settings absolute right-3 bottom-[3.25rem] flex w-[268px] flex-col gap-3 rounded-panel border border-white/10 bg-[rgb(33_34_38/86%)] p-4 text-sm text-white/90 shadow-[0_4px_16px_rgb(0_0_0/24%)] backdrop-blur-[12px]"
+      className="danmaku-settings flex flex-col gap-3 rounded-panel border border-white/10 bg-[rgb(33_34_38/96%)] p-4 text-sm text-white/90 shadow-[0_4px_16px_rgb(0_0_0/24%)]"
       aria-label="弹幕设置"
       onSubmit={(event) => event.preventDefault()}
     >

@@ -9,6 +9,7 @@ import { defaultQuality, pageVersions, qualityOptions, versionLabel } from './mo
 import { useDanmakuSettings } from './hooks/useDanmakuSettings';
 import DanmakuLayer from './DanmakuLayer';
 import DanmakuSettingsPanel from './DanmakuSettingsPanel';
+import Icon from '@/shared/ui/Icon';
 import './player.css';
 
 /** 供父页面在媒体元数据就绪后消费 URL 中的跳转时间。 */
@@ -252,7 +253,7 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
       {playable ? (
         <div
           ref={container}
-          className={`player relative overflow-hidden bg-black shadow-panel ${fullscreen ? 'fullscreen rounded-none' : 'rounded-panel'}`}
+          className={`player relative bg-black shadow-panel ${fullscreen ? 'fullscreen rounded-none' : 'rounded-panel'}`}
           data-rendered={renderedId ?? ''}
         >
           <video
@@ -286,118 +287,125 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, ref }: P
             ))}
           </video>
           <DanmakuLayer cid={page.cid} duration={page.duration ?? state.duration} video={video} settings={danmaku} />
-          <div className="player-controls flex min-h-[2.75rem] flex-wrap items-center gap-x-2 gap-y-1 border-t border-white/8 bg-[rgb(33_34_38/88%)] px-3 py-1 text-[13px] text-white/90 backdrop-blur-[12px]">
-            <button type="button" aria-label={state.paused ? '播放' : '暂停'} onClick={togglePlay}>
-              {state.paused ? '▶' : '❚❚'}
-            </button>
-            <span className="player-time text-sm text-white/75 tabular-nums">
-              {formatDuration(state.currentTime)} / {formatDuration(state.duration)}
-            </span>
-            <input
-              className="player-seek flex-[1_1_160px]"
-              type="range"
-              aria-label="进度"
-              min={0}
-              max={state.duration || 0}
-              step={0.1}
-              value={state.currentTime}
-              onChange={(event) => seekTo(event.currentTarget.valueAsNumber)}
-            />
-            <button
-              type="button"
-              aria-label={state.muted ? '取消静音' : '静音'}
-              onClick={() => {
-                if (video) video.muted = !video.muted;
-              }}
-            >
-              {state.muted ? '🔇' : '🔊'}
-            </button>
-            <input
-              className="player-volume w-20"
-              type="range"
-              aria-label="音量"
-              min={0}
-              max={1}
-              step={0.05}
-              value={state.muted ? 0 : state.volume}
-              onChange={(event) => setVolume(event.currentTarget.valueAsNumber)}
-            />
-            <select
-              aria-label="倍速"
-              value={state.rate}
-              onChange={(event) => {
-                if (!video) return;
-                video.defaultPlaybackRate = Number(event.currentTarget.value);
-                video.playbackRate = Number(event.currentTarget.value);
-                syncState();
-              }}
-            >
-              {RATES.map((rate) => (
-                <option key={rate} value={rate}>
-                  {rate}×
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="清晰度"
-              value={selectedId ?? ''}
-              onChange={(event) => selectQuality(event.currentTarget.value)}
-            >
-              {options.map((option) => (
-                <option key={option.id} value={option.id} disabled={!option.supported}>
-                  {option.label}
-                  {option.supported ? '' : '（不支持）'}
-                </option>
-              ))}
-            </select>
-            {versions.length > 1 && (
-              <select aria-label="版本" value={page.cid} onChange={(event) => onVersion(event.currentTarget.value)}>
-                {versions.map((version) => (
-                  <option key={version.cid} value={version.cid}>
-                    {versionLabel(version, group)}
-                  </option>
-                ))}
-              </select>
-            )}
-            {subtitles.length > 0 && (
-              <select
-                aria-label="字幕"
-                value={subtitleLang}
-                onChange={(event) => setSubtitleLang(event.currentTarget.value)}
-              >
-                <option value="">字幕关闭</option>
-                {subtitles.map((subtitle) => (
-                  <option key={subtitle.lang} value={subtitle.lang}>
-                    {subtitle.lang}
-                  </option>
-                ))}
-              </select>
-            )}
-            <button
-              type="button"
-              aria-pressed={danmaku.enabled}
-              onClick={() => setDanmaku((current) => ({ ...current, enabled: !current.enabled }))}
-            >
-              弹幕
-            </button>
-            <button type="button" aria-expanded={showSettings} onClick={() => setShowSettings((current) => !current)}>
-              弹幕设置
-            </button>
-            {pipSupported && (
-              <button type="button" onClick={togglePip}>
-                画中画
+          <div className="player-toolbar">
+            <div className="player-controls flex min-h-[2.75rem] flex-wrap items-center gap-x-2 gap-y-2 border-t border-white/8 bg-[rgb(33_34_38/88%)] px-3 py-2 text-[13px] text-white/90 backdrop-blur-[12px]">
+              <button type="button" aria-label={state.paused ? '播放' : '暂停'} onClick={togglePlay}>
+                <Icon name={state.paused ? 'play' : 'pause'} />
               </button>
+              <span className="player-time text-sm text-white/75 tabular-nums">
+                {formatDuration(state.currentTime)} / {formatDuration(state.duration)}
+              </span>
+              <input
+                className="player-seek flex-[1_1_160px]"
+                type="range"
+                aria-label="进度"
+                min={0}
+                max={state.duration || 0}
+                step={0.1}
+                value={state.currentTime}
+                onChange={(event) => seekTo(event.currentTarget.valueAsNumber)}
+              />
+              <button
+                type="button"
+                aria-label={state.muted ? '取消静音' : '静音'}
+                onClick={() => {
+                  if (video) video.muted = !video.muted;
+                }}
+              >
+                <Icon name={state.muted ? 'muted' : 'volume'} />
+              </button>
+              <input
+                className="player-volume w-20"
+                type="range"
+                aria-label="音量"
+                min={0}
+                max={1}
+                step={0.05}
+                value={state.muted ? 0 : state.volume}
+                onChange={(event) => setVolume(event.currentTarget.valueAsNumber)}
+              />
+              <select
+                aria-label="倍速"
+                value={state.rate}
+                onChange={(event) => {
+                  if (!video) return;
+                  video.defaultPlaybackRate = Number(event.currentTarget.value);
+                  video.playbackRate = Number(event.currentTarget.value);
+                  syncState();
+                }}
+              >
+                {RATES.map((rate) => (
+                  <option key={rate} value={rate}>
+                    {rate}×
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="清晰度"
+                value={selectedId ?? ''}
+                onChange={(event) => selectQuality(event.currentTarget.value)}
+              >
+                {options.map((option) => (
+                  <option key={option.id} value={option.id} disabled={!option.supported}>
+                    {option.label}
+                    {option.supported ? '' : '（不支持）'}
+                  </option>
+                ))}
+              </select>
+              {versions.length > 1 && (
+                <select aria-label="版本" value={page.cid} onChange={(event) => onVersion(event.currentTarget.value)}>
+                  {versions.map((version) => (
+                    <option key={version.cid} value={version.cid}>
+                      {versionLabel(version, group)}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {subtitles.length > 0 && (
+                <select
+                  aria-label="字幕"
+                  value={subtitleLang}
+                  onChange={(event) => setSubtitleLang(event.currentTarget.value)}
+                >
+                  <option value="">字幕关闭</option>
+                  {subtitles.map((subtitle) => (
+                    <option key={subtitle.lang} value={subtitle.lang}>
+                      {subtitle.lang}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                aria-pressed={danmaku.enabled}
+                onClick={() => setDanmaku((current) => ({ ...current, enabled: !current.enabled }))}
+              >
+                弹幕
+              </button>
+              <button type="button" aria-expanded={showSettings} onClick={() => setShowSettings((current) => !current)}>
+                弹幕设置
+              </button>
+              {pipSupported && (
+                <button type="button" onClick={togglePip}>
+                  画中画
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label={fullscreen ? '退出全屏' : '全屏'}
+                title={fullscreen ? '退出全屏' : '全屏'}
+                onClick={toggleFullscreen}
+              >
+                <Icon name={fullscreen ? 'restore' : 'fullscreen'} />
+              </button>
+            </div>
+            {showSettings && (
+              <DanmakuSettingsPanel
+                settings={danmaku}
+                onChange={(patch) => setDanmaku((current) => ({ ...current, ...patch }))}
+              />
             )}
-            <button type="button" onClick={toggleFullscreen}>
-              {fullscreen ? '退出全屏' : '全屏'}
-            </button>
           </div>
-          {showSettings && (
-            <DanmakuSettingsPanel
-              settings={danmaku}
-              onChange={(patch) => setDanmaku((current) => ({ ...current, ...patch }))}
-            />
-          )}
         </div>
       ) : (
         <p className="notice error my-[7px] text-danger" role="alert">

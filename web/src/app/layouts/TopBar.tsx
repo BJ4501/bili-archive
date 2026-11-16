@@ -1,12 +1,50 @@
-import { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router';
+import { useLayoutEffect, useState, type Ref } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { logout } from '@/api/auth';
 import { LOGIN_PATH } from '@/features/auth/model/navigation';
 import { Button } from '@/shared/ui/primitives';
+import Brand from '@/shared/ui/Brand';
+import Icon from '@/shared/ui/Icon';
+import { DEFAULT_FILTER, parseLibraryQuery, toLibraryQuery, withFilter } from '@/features/library/model/query';
+import { parseSearchQuery, toSearchQuery } from '@/features/search/model/search';
+import { readQuery } from '@/shared/lib/query';
 
-export default function TopBar() {
+export default function TopBar({
+  expanded,
+  onToggle,
+  toggleRef,
+}: {
+  expanded: boolean;
+  onToggle: () => void;
+  toggleRef: Ref<HTMLButtonElement>;
+}) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [busy, setBusy] = useState(false);
+  const [scope, setScope] = useState<'video' | 'danmaku' | 'comment'>('video');
+  const [keyword, setKeyword] = useState('');
+
+  useLayoutEffect(() => {
+    const query = readQuery(new URLSearchParams(location.search));
+    const content = parseSearchQuery(query);
+    setScope(location.pathname === '/search' ? content.type : 'video');
+    setKeyword(
+      location.pathname === '/search' ? content.q : location.pathname === '/' ? parseLibraryQuery(query).q : '',
+    );
+  }, [location.pathname, location.search]);
+
+  function search(): void {
+    const current =
+      location.pathname === '/' ? parseLibraryQuery(readQuery(new URLSearchParams(location.search))) : DEFAULT_FILTER;
+    const params =
+      scope === 'video'
+        ? toLibraryQuery(withFilter(current, { q: keyword.trim() }))
+        : toSearchQuery({ q: keyword.trim(), type: scope, page: 1 });
+    void navigate(
+      { pathname: scope === 'video' ? '/' : '/search', search: new URLSearchParams(params).toString() },
+      { flushSync: true },
+    );
+  }
 
   async function onLogout(): Promise<void> {
     setBusy(true);
@@ -20,40 +58,62 @@ export default function TopBar() {
     }
   }
 
-  const navClass = ({ isActive }: { isActive: boolean }) =>
-    `relative flex items-center px-3 transition-colors hover:no-underline narrow:px-2 ${
-      isActive
-        ? 'active font-medium text-accent after:absolute after:-bottom-px after:left-3 after:right-3 after:h-[2px] after:rounded-[1px] after:bg-accent narrow:after:left-2 narrow:after:right-2'
-        : 'text-muted hover:text-content'
-    }`;
-
   return (
-    <header className="topbar sticky top-0 z-10 flex h-14 items-center gap-8 border-b border-border bg-surface px-8 narrow:gap-4 narrow:px-4">
-      <Link
-        to="/"
-        className="brand inline-flex items-center gap-2 text-lg font-medium tracking-[.2px] text-content hover:text-content hover:no-underline"
+    <header className="topbar">
+      <button
+        ref={toggleRef}
+        className="icon-button"
+        type="button"
+        aria-label={expanded ? '收起侧栏' : '展开侧栏'}
+        title={expanded ? '收起侧栏' : '展开侧栏'}
+        aria-controls="app-sidebar"
+        aria-expanded={expanded}
+        onClick={onToggle}
       >
-        Bili-Archive
+        <Icon name="menu" />
+      </button>
+      <Link to="/" className="brand" aria-label="Bili-Archive 首页">
+        <Brand />
       </Link>
-      <nav className="topnav flex flex-1 gap-2 self-stretch">
-        <NavLink to="/" end className={navClass}>
-          库
-        </NavLink>
-        <NavLink to="/search" className={navClass}>
-          搜索
-        </NavLink>
-        <NavLink to="/admin" className={navClass}>
-          管理
-        </NavLink>
-      </nav>
-      <Button
-        variant="link"
-        className="border-0! px-3! py-1! enabled:hover:bg-surface-hover"
-        disabled={busy}
-        onClick={onLogout}
+      <form
+        className="global-search"
+        role="search"
+        aria-label="全局搜索"
+        onSubmit={(event) => {
+          event.preventDefault();
+          search();
+        }}
       >
-        退出
-      </Button>
+        <select
+          aria-label="搜索范围"
+          value={scope}
+          onChange={(event) => setScope(event.currentTarget.value as typeof scope)}
+        >
+          <option value="video">视频</option>
+          <option value="danmaku">弹幕</option>
+          <option value="comment">评论</option>
+        </select>
+        <input
+          aria-label="全局搜索关键词"
+          type="search"
+          placeholder={scope === 'video' ? '搜索标题、UP 主或标签' : `搜索${scope === 'danmaku' ? '弹幕' : '评论'}内容`}
+          value={keyword}
+          onChange={(event) => setKeyword(event.currentTarget.value)}
+        />
+        <button className="icon-button" type="submit" aria-label="全局搜索">
+          <Icon name="search" />
+        </button>
+      </form>
+      <div className="header-tools">
+        <Link className="header-task" to="/admin/jobs" aria-label="查看任务">
+          <Icon name="download" />
+          <span>任务队列</span>
+        </Link>
+        <Button variant="link" className="px-2! enabled:hover:bg-surface-hover" disabled={busy} onClick={onLogout}>
+          <Icon name="logout" />
+          <span className="narrow:sr-only">退出</span>
+        </Button>
+      </div>
     </header>
   );
 }

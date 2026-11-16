@@ -1,16 +1,89 @@
-import { Outlet, useMatches } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { Outlet, useLocation, useMatches } from 'react-router';
 import TopBar from './layouts/TopBar';
+import Sidebar from './layouts/Sidebar';
 
 /** 公共路由复用页面容器，但不展示需要登录后操作的导航栏。 */
 export default function App() {
   const publicRoute = useMatches().some((match) => (match.handle as { public?: boolean } | undefined)?.public);
+  const location = useLocation();
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 760px)').matches);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const watch = location.pathname.startsWith('/watch/');
+  const drawer = mobile || watch;
+  const expanded = !publicRoute && (drawer ? drawerOpen : !collapsed);
+
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 760px)');
+    const change = () => {
+      setMobile(query.matches);
+      setDrawerOpen(false);
+    };
+    query.addEventListener('change', change);
+    return () => query.removeEventListener('change', change);
+  }, []);
+
+  useEffect(() => setDrawerOpen(false), [location.key]);
+  useEffect(() => {
+    if (!expanded && sidebar.current?.contains(document.activeElement)) toggle.current?.focus();
+  }, [expanded]);
+  useEffect(() => {
+    if (!drawer || !expanded) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+      setDrawerOpen(false);
+      toggle.current?.focus();
+    };
+    window.addEventListener('keydown', escape);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener('keydown', escape);
+    };
+  }, [drawer, expanded]);
 
   return (
-    <>
-      {!publicRoute && <TopBar />}
-      <main className="page mx-auto max-w-[1360px] px-8 pt-6 pb-8 narrow:p-4">
-        <Outlet />
-      </main>
-    </>
+    <div
+      className="app-shell"
+      data-collapsed={collapsed}
+      data-drawer={drawer}
+      data-public={publicRoute}
+      data-watch={watch}
+    >
+      <a className="skip-link" href="#page-content">
+        跳至内容
+      </a>
+      {!publicRoute && (
+        <>
+          <TopBar
+            expanded={expanded}
+            toggleRef={toggle}
+            onToggle={() => (drawer ? setDrawerOpen((value) => !value) : setCollapsed((value) => !value))}
+          />
+          <Sidebar ref={sidebar} expanded={expanded} onNavigate={() => setDrawerOpen(false)} />
+          {drawer && expanded && (
+            <button
+              className="menu-backdrop"
+              type="button"
+              aria-label="关闭导航遮罩"
+              tabIndex={-1}
+              onClick={() => {
+                setDrawerOpen(false);
+                toggle.current?.focus();
+              }}
+            />
+          )}
+        </>
+      )}
+      <div className="shell-workspace">
+        <main id="page-content" className="page" tabIndex={-1} inert={drawer && expanded}>
+          <Outlet />
+        </main>
+      </div>
+    </div>
   );
 }

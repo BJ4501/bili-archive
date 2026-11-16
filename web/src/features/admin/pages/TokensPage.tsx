@@ -5,8 +5,10 @@ import { useResource } from '@/shared/hooks/useResource';
 import { formatDateTime } from '@/shared/lib/format';
 import ActionResult from '@/shared/ui/ActionResult';
 import StatusMessage from '@/shared/ui/StatusMessage';
+import { ConfirmDialog } from '@/shared/ui/Dialog';
+import Icon from '@/shared/ui/Icon';
 import { Button, DataTable, Input, fieldClass, checkClass, panelClass } from '@/shared/ui/primitives';
-import { AdminPage, formClass, cellTitleClass, nowrapClass } from '../components/structure';
+import { AdminHeader, AdminPage, formClass, cellTitleClass, nowrapClass } from '../components/structure';
 
 const TOKEN_SCOPES = [
   { value: 'us:read', label: '只读（油猴脚本读取归档）' },
@@ -19,6 +21,7 @@ export default function TokensPage() {
   const [name, setName] = useState('');
   const [scopes, setScopes] = useState<string[]>(['us:read']);
   const [created, setCreated] = useState<CreatedToken | null>(null);
+  const [revoking, setRevoking] = useState<ApiToken | null>(null);
   const createAction = useAction();
   const listAction = useAction();
 
@@ -34,21 +37,25 @@ export default function TokensPage() {
     });
 
   function revoke(token: ApiToken): void {
-    if (!window.confirm(`撤销 Token「${token.name}」？使用它的脚本和签名链接将立即失效。`)) return;
-
     void listAction.run(async () => {
       await revokeToken(token.id);
       setCreated((current) => (current?.id === token.id ? null : current));
       await reload();
+      setRevoking(null);
       return `已撤销「${token.name}」`;
     });
   }
 
   return (
     <AdminPage>
-      <h1>脚本 Token</h1>
+      <AdminHeader>
+        <h1>
+          <Icon name="key" />
+          脚本 Token
+        </h1>
+      </AdminHeader>
       <form
-        className={`${panelClass} ${formClass}`}
+        className={`token-form ${panelClass} ${formClass}`}
         aria-label="创建 Token"
         onSubmit={(event) => {
           event.preventDefault();
@@ -135,7 +142,14 @@ export default function TokensPage() {
                   </td>
                   <td>
                     {token.active && (
-                      <Button variant="danger" disabled={listAction.busy} onClick={() => revoke(token)}>
+                      <Button
+                        variant="danger"
+                        disabled={listAction.busy}
+                        onClick={() => {
+                          listAction.setFailure(null);
+                          setRevoking(token);
+                        }}
+                      >
                         撤销
                       </Button>
                     )}
@@ -147,6 +161,20 @@ export default function TokensPage() {
         ) : (
           <p className="text-muted">还没有 Token。</p>
         ))}
+      <ConfirmDialog
+        open={revoking !== null}
+        title="撤销 Token"
+        confirmLabel="确认撤销"
+        danger
+        busy={listAction.busy}
+        error={listAction.failure}
+        onClose={() => setRevoking(null)}
+        onConfirm={() => {
+          if (revoking) revoke(revoking);
+        }}
+      >
+        撤销「{revoking?.name}」后，使用它的脚本和签名链接将立即失效。
+      </ConfirmDialog>
     </AdminPage>
   );
 }

@@ -35,7 +35,8 @@ test('library lists cards with lazy covers, badges and metadata', async ({ page,
 
 test('search uses FTS from 3 characters and LIKE below, synced to the URL', async ({ page, seed }) => {
   await openLoggedIn(page, seed.password, '/');
-  const search = page.getByRole('searchbox', { name: '搜索' });
+  const searchForm = page.getByRole('search', { name: '全局搜索', exact: true });
+  const search = searchForm.getByRole('searchbox');
 
   await search.fill('演示视频');
   await search.press('Enter');
@@ -44,7 +45,7 @@ test('search uses FTS from 3 characters and LIKE below, synced to the URL', asyn
   await expect(card(page, TITLES.main)).toBeVisible();
 
   await search.fill('坏U');
-  await page.getByRole('button', { name: '搜索' }).click();
+  await searchForm.getByRole('button', { name: '全局搜索', exact: true }).click();
   await expect(page.getByText('共 1 个视频')).toBeVisible();
   await expect(card(page, `已删除视频${seed.xss}`)).toBeVisible();
   await expect(card(page, `已删除视频${seed.xss}`).getByRole('link', { name: `坏UP${seed.xss}` })).toBeVisible();
@@ -69,8 +70,13 @@ test('filters for invalid videos, archive status, folder and UP', async ({ page,
   await openLoggedIn(page, seed.password, '/');
   await expect(card(page, TITLES.main)).toBeVisible();
 
+  await page.getByRole('button', { name: '筛选', exact: true }).click();
   await page.getByRole('combobox', { name: 'B 站状态' }).selectOption({ label: '失效（全部）' });
-  await expect(page).toHaveURL(/remote_status=reviewing,invisible,deleted,region_locked,/);
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get('remote_status') ===
+      'reviewing,invisible,deleted,region_locked,charge_only,paid,converted_pgc',
+  );
   await expect(cards(page)).toHaveCount(2);
   await expect(card(page, TITLES.invisible)).toBeVisible();
   await expect(card(page, `已删除视频${seed.xss}`)).toBeVisible();
@@ -80,6 +86,7 @@ test('filters for invalid videos, archive status, folder and UP', async ({ page,
   await expect(card(page, TITLES.invisible)).toBeVisible();
 
   await page.reload();
+  await page.getByRole('button', { name: '筛选', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'B 站状态' })).toHaveValue(/deleted/);
   await expect(page.getByRole('combobox', { name: '归档状态' })).toHaveValue('partial');
   await expect(cards(page)).toHaveCount(1);

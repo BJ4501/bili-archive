@@ -8,7 +8,7 @@ import {
 } from '@/shared/model/video';
 import FilterSelect, { type Option } from '@/shared/ui/FilterSelect';
 import { Button, Input, fieldClass } from '@/shared/ui/primitives';
-import type { LibraryFilter, SortField, SortOrder } from '../model/query';
+import type { LibraryFilter } from '../model/query';
 
 const ALL: Option = { value: '', label: '全部' };
 const DURATIONS = [
@@ -17,16 +17,6 @@ const DURATIONS = [
   { value: '300-1200', label: '5–20 分钟' },
   { value: '1200-3600', label: '20–60 分钟' },
   { value: '3600-', label: '1 小时以上' },
-];
-const SORTS = [
-  { value: 'fav_time', label: '收藏时间' },
-  { value: 'pubdate', label: '发布时间' },
-  { value: 'view', label: '播放量' },
-  { value: 'duration', label: '时长' },
-];
-const ORDERS = [
-  { value: 'desc', label: '降序' },
-  { value: 'asc', label: '升序' },
 ];
 const entries = (labels: Record<string, string>): Option[] =>
   Object.entries(labels).map(([value, label]) => ({ value, label }));
@@ -118,18 +108,6 @@ export default function LibraryFilters({ filter, folders, onChange, onReset }: P
           onChange={(event) => onChange({ fav_to: event.currentTarget.value })}
         />
       </label>
-      <FilterSelect
-        label="排序"
-        value={filter.sort}
-        options={SORTS}
-        onChange={(value) => onChange({ sort: value as SortField })}
-      />
-      <FilterSelect
-        label="顺序"
-        value={filter.order}
-        options={ORDERS}
-        onChange={(value) => onChange({ order: value as SortOrder })}
-      />
       <Button variant="link" className="reset h-8 px-2! py-0!" onClick={onReset}>
         清除筛选
       </Button>

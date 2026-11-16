@@ -36,7 +36,7 @@ export default function VideoActions({ video, onDeleted }: { video: VideoDetail;
   }
 
   return (
-    <div className="actions flex flex-wrap items-center gap-2 border-b border-border pb-4">
+    <div className="actions flex flex-wrap items-center gap-2 rounded-panel border border-border bg-surface p-4">
       <Button
         disabled={action.busy}
         onClick={() => action.run(async () => queued('下载', await downloadVideo(video.bvid)))}
@@ -76,7 +76,7 @@ export default function VideoActions({ video, onDeleted }: { video: VideoDetail;
       )}
       <dialog
         ref={dialog}
-        className="confirm m-auto max-w-[440px] rounded-dialog border border-border bg-surface p-6 text-content shadow-popup backdrop:bg-black/32 [&_p]:mb-3"
+        className="confirm ui-dialog [&_p]:mb-3"
         aria-labelledby="delete-title"
         onClose={() => setConfirming(false)}
       >

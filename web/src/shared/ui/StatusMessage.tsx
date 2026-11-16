@@ -16,7 +16,7 @@ export default function StatusMessage({
     : `notice my-[7px] ${error ? 'error text-danger' : 'text-muted'}`;
 
   return (
-    <p className={style} role={error ? 'alert' : undefined}>
+    <p className={style} role={error ? 'alert' : 'status'} aria-busy={Boolean(loading && !error)}>
       {error || '加载中…'}
     </p>
   );

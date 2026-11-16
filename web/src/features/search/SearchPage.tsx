@@ -8,6 +8,7 @@ import { readQuery } from '@/shared/lib/query';
 import Pager from '@/shared/ui/Pager';
 import StatusMessage from '@/shared/ui/StatusMessage';
 import { Button, Input, emptyClass } from '@/shared/ui/primitives';
+import Icon from '@/shared/ui/Icon';
 import HighlightText from './components/HighlightText';
 import {
   SEARCH_PAGE_SIZE,
@@ -23,8 +24,8 @@ const TYPES: { value: SearchType; label: string }[] = [
   { value: 'danmaku', label: '弹幕' },
   { value: 'comment', label: '评论' },
 ];
-const resultsClass = 'search-results m-0 list-none rounded-panel border border-border bg-surface px-4 shadow-panel';
-const hitClass = 'search-hit flex flex-col gap-1 border-b border-border py-3 last:border-b-0';
+const resultsClass = 'search-results m-0 list-none';
+const hitClass = 'search-hit flex min-w-0 flex-col gap-1';
 const contentClass =
   'hit-content whitespace-pre-wrap wrap-anywhere text-content hover:text-accent hover:no-underline [&_mark]:rounded-[3px] [&_mark]:bg-accent-soft [&_mark]:px-[2px] [&_mark]:font-medium [&_mark]:text-accent';
 
@@ -51,9 +52,14 @@ export default function SearchPage() {
 
   return (
     <section className="search-page">
+      <header className="search-intro">
+        <Icon name="search" />
+        <h1>内容搜索</h1>
+      </header>
       <form
         className="search mb-4 flex max-w-[720px] gap-2"
         role="search"
+        aria-label="内容搜索"
         onSubmit={(event) => {
           event.preventDefault();
           go({ ...state, q: keyword.trim(), page: 1 });
@@ -72,7 +78,7 @@ export default function SearchPage() {
           搜索
         </Button>
       </form>
-      <div className="sort-buttons search-types mb-4 ml-auto flex gap-1" role="group" aria-label="搜索类型">
+      <div className="sort-buttons search-types status-tabs mb-4" role="group" aria-label="搜索类型">
         {TYPES.map((type) => (
           <Button
             key={type.value}
