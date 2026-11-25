@@ -2,6 +2,7 @@ import type { SqlRow } from '../../infrastructure/database/database.js';
 import { integer, number, text } from '../../shared/json.js';
 import { roundEven } from '../../shared/numbers.js';
 import { epoch, optionalTime } from '../../shared/time.js';
+import { isBlocked, keepByDensity, parseRules } from './filter.js';
 
 const xmlText = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
@@ -68,6 +69,39 @@ const DEFAULT_STYLE: AssStyle = {
   area: 1,
 };
 
+/** 与网页播放器一致的筛选条件；kinds 对应滚动、顶端、底端三类开关。 */
+export interface AssFilter {
+  kinds: Record<DanmakuKind, boolean>;
+  density: number;
+  blocked: string[];
+}
+
+/** 播放器显示偏好；opacity、area、font_scale 均为小数比例。 */
+export interface AssOptions {
+  width: number;
+  height: number;
+  opacity: number;
+  area: number;
+  font_scale: number;
+}
+
+type DanmakuKind = 'scroll' | 'top' | 'bottom';
+
+const kindOf = (mode: number): DanmakuKind | null =>
+  mode === 4 ? 'bottom' : mode === 5 ? 'top' : [1, 2, 3, 6].includes(mode) ? 'scroll' : null;
+
+/** 字号按视频高度相对 1080p 缩放，默认参数在 1080p 下与 DEFAULT_STYLE 相同。 */
+export function assStyle(options: AssOptions): AssStyle {
+  return {
+    ...DEFAULT_STYLE,
+    width: options.width,
+    height: options.height,
+    scale: (DEFAULT_STYLE.scale * options.height * options.font_scale) / DEFAULT_STYLE.height,
+    alpha: Math.min(255, Math.max(0, roundEven((1 - options.opacity) * 255))),
+    area: options.area,
+  };
+}
+
 const hex = (value: number) => value.toString(16).toUpperCase().padStart(2, '0');
 
 function assTime(seconds: number): string {
@@ -98,7 +132,7 @@ function header(style: AssStyle): string[] {
 }
 
 /** ASS 仅渲染滚动、顶端、底端弹幕；轨道拥挤时丢弃渲染项，不删除归档记录。 */
-export function toAss(rows: SqlRow[], style: AssStyle = DEFAULT_STYLE): string {
+export function toAss(rows: SqlRow[], style: AssStyle = DEFAULT_STYLE, filter?: AssFilter): string {
   const rowHeight = roundEven(25 * style.scale) + 4,
     count = Math.max(1, Math.floor(Math.trunc(style.height * style.area) / rowHeight));
   const scroll = Array<number>(count).fill(0),
@@ -111,11 +145,25 @@ export function toAss(rows: SqlRow[], style: AssStyle = DEFAULT_STYLE): string {
     return row;
   };
 
-  const sorted = [...rows].sort(
-    (a, b) =>
-      number(a.progress_ms) - number(b.progress_ms) ||
-      (integer(a.dmid) < integer(b.dmid) ? -1 : integer(a.dmid) > integer(b.dmid) ? 1 : 0),
-  );
+  const rules = parseRules(filter?.blocked ?? []);
+  const shown = (dm: SqlRow) => {
+    if (!filter) return true;
+    const kind = kindOf(number(dm.mode));
+    return (
+      kind !== null &&
+      filter.kinds[kind] &&
+      keepByDensity(String(dm.dmid), filter.density) &&
+      !isBlocked(text(dm.content), rules)
+    );
+  };
+
+  const sorted = rows
+    .filter(shown)
+    .sort(
+      (a, b) =>
+        number(a.progress_ms) - number(b.progress_ms) ||
+        (integer(a.dmid) < integer(b.dmid) ? -1 : integer(a.dmid) > integer(b.dmid) ? 1 : 0),
+    );
   for (const dm of sorted) {
     const size = number(dm.fontsize) * style.scale,
       start = number(dm.progress_ms) / 1000,

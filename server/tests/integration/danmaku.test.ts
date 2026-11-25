@@ -83,6 +83,29 @@ describe('danmaku capture and APIs', () => {
     expect(ass.statusCode).toBe(200);
     expect(ass.body).toContain('[Script Info]');
     expect(ass.headers['content-disposition']).toContain(`${cid}.ass`);
+    const settings = {
+      width: 1280,
+      height: 720,
+      opacity: 0.9,
+      area: 0.5,
+      font_scale: 1,
+      density: 1,
+      scroll: true,
+      top: true,
+      bottom: true,
+      blocked: [],
+    };
+    const exportAss = (payload: object, auth: Record<string, string> = headers) =>
+      app.http.inject({ method: 'POST', url: `/api/pages/${cid}/danmaku/ass`, headers: auth, payload });
+    const styled = await exportAss(settings);
+    expect(styled.statusCode, styled.body).toBe(200);
+    expect(styled.body).toContain('PlayResX: 1280');
+    expect(styled.body.match(/^Dialogue:/gm)).toHaveLength(2);
+    expect((await exportAss({ ...settings, scroll: false, top: false, bottom: false })).body).not.toContain(
+      'Dialogue:',
+    );
+    expect((await exportAss({ ...settings, area: 0.3 })).statusCode).toBe(422);
+    expect((await exportAss(settings, {})).statusCode).toBe(401);
     expect((await app.http.inject({ url: `/api/pages/${cid}/danmaku?from=-1`, headers })).statusCode).toBe(422);
   });
   it('uses XML only for eligible failures and preserves risk-control errors', async () => {

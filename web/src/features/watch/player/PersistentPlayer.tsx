@@ -79,6 +79,7 @@ export default function PersistentPlayer() {
           ref={player}
           key={`${session.bvid}:${session.page.cid}`}
           page={session.page}
+          title={session.title}
           group={session.group}
           mini={mini}
           onLoaded={seekFromQuery}

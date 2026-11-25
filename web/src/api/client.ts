@@ -60,12 +60,9 @@ async function parseBody(response: Response): Promise<unknown> {
   return response.text();
 }
 
-/**
- * 携带同源会话请求 API；HTTP 和网络故障抛出 ApiError，取消异常保持原样。
- * 204 返回 null；泛型仅描述响应类型，不执行运行时校验。
- */
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+/** 发起同源请求并统一处理网络故障和 HTTP 错误；成功时返回未读取的响应。 */
+async function send(path: string, options: RequestOptions, accept: string): Promise<Response> {
+  const headers: Record<string, string> = { Accept: accept };
   const init: RequestInit = {
     method: options.method ?? 'GET',
     headers,
@@ -86,13 +83,25 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw new ApiError(0, '无法连接服务器');
   }
 
-  const body = await parseBody(response);
   if (!response.ok) {
     if (response.status === 401 && options.redirectOn401 !== false) onUnauthorized();
-    throw new ApiError(response.status, errorMessage(response.status, body));
+    throw new ApiError(response.status, errorMessage(response.status, await parseBody(response)));
   }
 
-  return body as T;
+  return response;
+}
+
+/**
+ * 携带同源会话请求 API；HTTP 和网络故障抛出 ApiError，取消异常保持原样。
+ * 204 返回 null；泛型仅描述响应类型，不执行运行时校验。
+ */
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return (await parseBody(await send(path, options, 'application/json'))) as T;
+}
+
+/** 下载类接口返回原始字节；失败时仍按 JSON 错误体解析提示。 */
+export async function requestBlob(path: string, options: RequestOptions = {}): Promise<Blob> {
+  return (await send(path, options, '*/*')).blob();
 }
 
 /** 各 HTTP 方法共用 request 的会话、错误处理和响应解析约定。 */

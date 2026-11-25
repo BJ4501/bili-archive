@@ -1,5 +1,5 @@
-import { api, buildUrl } from './client';
-import type { CommentPage, CommentSort, DanmakuWindow, Subtitle } from './types';
+import { api, buildUrl, requestBlob } from './client';
+import type { AssExportRequest, CommentPage, CommentSort, DanmakuWindow, Subtitle } from './types';
 
 const pagePath = (cid: string): string => `/api/pages/${encodeURIComponent(cid)}`;
 
@@ -13,6 +13,10 @@ export const exportUrl = (cid: string, qn?: number): string =>
 /** 查询以秒为单位的播放时间窗口；返回项的 progress_ms 仍以毫秒计。 */
 export const getDanmaku = (cid: string, from: number, to: number, signal?: AbortSignal) =>
   api.get<DanmakuWindow>(`${pagePath(cid)}/danmaku`, { from, to }, signal);
+
+/** 按播放器偏好生成整个分 P 的 ASS 弹幕，返回文件内容供浏览器保存。 */
+export const exportAss = (cid: string, body: AssExportRequest) =>
+  requestBlob(`${pagePath(cid)}/danmaku/ass`, { method: 'POST', body });
 
 /** 列出归档字幕及其地址；没有字幕时返回空列表。 */
 export const listSubtitles = (cid: string, signal?: AbortSignal) =>

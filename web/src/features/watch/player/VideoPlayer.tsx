@@ -10,13 +10,15 @@ import {
   type Ref,
 } from 'react';
 import { MediaPlayer, type MediaInfo, type MediaPlayerClass, type QualityChangeRenderedEvent } from 'dashjs';
-import { exportUrl, listSubtitles, manifestUrl } from '@/api/player';
+import { exportAss, exportUrl, listSubtitles, manifestUrl } from '@/api/player';
 import type { PageInfo, Subtitle } from '@/api/types';
+import { useAction } from '@/shared/hooks/useAction';
 import { formatDuration } from '@/shared/lib/format';
 import type { PageGroup } from '../model/pages';
 import { SEEK_STEP, VOLUME_STEP, clampVolume, keyAction, type PlayerAction } from './model/keys';
 import { defaultQuality, pageVersions, qualityOptions, versionLabel } from './model/tracks';
 import { useDanmakuSettings } from './hooks/useDanmakuSettings';
+import { assFilename, assRequest } from './model/danmaku/export';
 import DanmakuLayer from './DanmakuLayer';
 import DanmakuSettingsPanel from './DanmakuSettingsPanel';
 import Icon from '@/shared/ui/Icon';
@@ -29,6 +31,8 @@ export interface VideoPlayerHandle {
 
 interface Props {
   page: PageInfo;
+  /** 视频标题，用于导出文件命名。 */
+  title: string;
   group: PageGroup;
   onVersion: (cid: string) => void;
   onLoaded: () => void;
@@ -43,7 +47,7 @@ const supports = (mime: string): boolean => typeof MediaSource !== 'undefined' &
  * 播放单个 cid 的本地 DASH 轨道，父页面通过 key 在切换版本时重建组件。
  * 媒体实例和全局监听随 effect 清理；不支持的编码保留 MP4 下载入口。
  */
-export default function VideoPlayer({ page, group, onVersion, onLoaded, mini = false, ref }: Props) {
+export default function VideoPlayer({ page, title, group, onVersion, onLoaded, mini = false, ref }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const player = useRef<MediaPlayerClass | null>(null);
@@ -66,6 +70,19 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, mini = f
   const [showSettings, setShowSettings] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [danmaku, setDanmaku] = useDanmakuSettings();
+  const assExport = useAction();
+
+  // 接口需要请求体，无法直接用 <a download>；取回 Blob 后再交给浏览器保存。
+  const downloadAss = () =>
+    assExport.run(async () => {
+      const url = URL.createObjectURL(await exportAss(page.cid, assRequest(danmaku, page)));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = assFilename(title, page);
+      link.click();
+      // 部分浏览器在 click 返回后才开始读取地址，延迟释放。
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
 
   const options = useMemo(() => qualityOptions(page.media_tracks, supports), [page.media_tracks]);
   const initial = defaultQuality(options)?.id ?? null;
@@ -432,6 +449,9 @@ export default function VideoPlayer({ page, group, onVersion, onLoaded, mini = f
               <DanmakuSettingsPanel
                 settings={danmaku}
                 onChange={(patch) => setDanmaku((current) => ({ ...current, ...patch }))}
+                onExport={() => void downloadAss()}
+                exporting={assExport.busy}
+                exportError={assExport.failure}
               />
             )}
           </div>

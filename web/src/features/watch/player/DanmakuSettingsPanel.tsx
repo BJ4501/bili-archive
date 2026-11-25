@@ -11,9 +11,15 @@ const inputClass =
 export default function DanmakuSettingsPanel({
   settings,
   onChange,
+  onExport,
+  exporting = false,
+  exportError = null,
 }: {
   settings: DanmakuSettings;
   onChange: (patch: Partial<DanmakuSettings>) => void;
+  onExport?: () => void;
+  exporting?: boolean;
+  exportError?: string | null;
 }) {
   const [blocked, setBlocked] = useState(settings.blocked.join('\n'));
 
@@ -127,6 +133,24 @@ export default function DanmakuSettingsPanel({
           spellCheck={false}
         />
       </label>
+      {onExport && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="rounded-button border border-white/14 bg-white/6 px-3 py-1 text-inherit enabled:hover:border-accent disabled:opacity-60"
+            disabled={exporting}
+            onClick={onExport}
+          >
+            {exporting ? '导出中…' : '导出 ASS'}
+          </button>
+          <span className="text-white/55">按当前设置与视频分辨率导出</span>
+          {exportError && (
+            <p className="basis-full text-danger" role="alert">
+              {exportError}
+            </p>
+          )}
+        </div>
+      )}
     </form>
   );
 }

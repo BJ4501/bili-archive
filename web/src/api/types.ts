@@ -164,6 +164,20 @@ export interface DanmakuWindow {
   items: DanmakuItem[];
 }
 
+/** ASS 导出参数；比例均为小数，分辨率为视频像素，blocked 为原始屏蔽规则。 */
+export interface AssExportRequest {
+  width: number;
+  height: number;
+  opacity: number;
+  area: 0.25 | 0.5 | 1;
+  font_scale: number;
+  density: number;
+  scroll: boolean;
+  top: boolean;
+  bottom: boolean;
+  blocked: string[];
+}
+
 export interface Subtitle {
   lang: string;
   url: string;
