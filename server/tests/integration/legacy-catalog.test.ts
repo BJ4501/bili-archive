@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Database } from '../../src/infrastructure/database/database.js';
+import { migrate } from '../../src/infrastructure/database/migrations.js';
 import { CatalogRepository } from '../../src/modules/library/catalog-repository.js';
 import { parseJson, stringifyJson, type JsonObject } from '../../src/shared/json.js';
 import { fixtureJson, fixtureText, temporaryDirectory } from '../support/fixtures.js';
@@ -11,10 +12,13 @@ afterEach(() => {
   for (const db of databases.splice(0)) db.close();
 });
 async function catalog() {
-  const db = new Database(join(await temporaryDirectory(), 'app.db'));
+  const root = await temporaryDirectory(),
+    db = new Database(join(root, 'app.db'));
   databases.push(db);
   db.exec(await fixtureText('schema.sql'));
   db.exec(await fixtureText('data.sql'));
+  // 应用启动时总会先升级旧库，读模型按最新结构查询。
+  await migrate(db, join(root, 'backups'));
   return new CatalogRepository(db);
 }
 const wire = (value: unknown) => parseJson(stringifyJson(value));

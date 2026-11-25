@@ -51,8 +51,21 @@ export function moment(value: string | undefined): string | undefined {
   }
 }
 
-export type LibraryQuery = Omit<VideoFilter, 'folder' | 'up' | 'remote_status' | 'archive_status'> & {
+/** 任一来源发现的视频；time 为收藏或发布时间，仅用于同优先级内新者优先。 */
+export interface SourceVideo {
+  aid: bigint;
+  bvid: string | null;
+  owner_mid: bigint | null;
+  duration: number | null;
+  time: string | null;
+  invalid: boolean;
+  /** 详情接口不可用时的兜底元数据，字段沿用收藏列表形状。 */
+  media: JsonObject | null;
+}
+
+export type LibraryQuery = Omit<VideoFilter, 'folder' | 'subscription' | 'up' | 'remote_status' | 'archive_status'> & {
   folder?: string | number;
+  subscription?: string | number;
   up?: string | number;
   remote_status?: string;
   archive_status?: string;
@@ -75,6 +88,7 @@ export class LibraryService {
     return this.catalog.list({
       ...query,
       folder: query.folder === undefined ? undefined : integer(query.folder),
+      subscription: query.subscription === undefined ? undefined : integer(query.subscription),
       up: query.up === undefined ? undefined : integer(query.up),
       remote_status: enumList(query.remote_status, REMOTE_STATUSES, 'RemoteStatus'),
       archive_status: enumList(query.archive_status, ARCHIVE_STATUSES, 'ArchiveStatus'),
@@ -194,7 +208,7 @@ export class LibraryService {
     return this.repository.exclusions(q, page, size);
   }
 
-  /** 解除排除与可能的抢救入队共用事务；不在监控收藏夹中时仅解除排除。 */
+  /** 解除排除与可能的抢救入队共用事务；不在监控中的收藏夹或订阅内时仅解除排除。 */
   restore(aid: bigint): JsonObject {
     return this.repository.transaction(() => {
       const result = this.repository.unexclude(aid);
@@ -225,8 +239,8 @@ export class LibraryService {
     }));
   }
 
-  pendingComments(mediaId?: bigint, aids?: readonly bigint[]): JobRequest[] {
-    return this.repository.pendingComments(mediaId, aids).map((row) => ({
+  pendingComments(mediaId?: bigint, aids?: readonly bigint[], subscriptionId?: bigint): JobRequest[] {
+    return this.repository.pendingComments(mediaId, aids, subscriptionId).map((row) => ({
       type: 'comment_full',
       target: String(row.aid),
       priority: 4,
@@ -237,31 +251,42 @@ export class LibraryService {
 
   /** 接收视频类收藏项；新增或重新收藏走抢救，失效标志只触发复查而不直接确认下线。 */
   trackFavorite(media: FavoriteMedia, fresh: boolean): { excluded: boolean; invalid: boolean; jobs: number } {
-    const aid = media.resource_id,
-      invalid = [1, 9].includes(media.attr);
+    const upper = optionalObject(media.raw.upper);
+    return this.trackSource(
+      {
+        aid: media.resource_id,
+        bvid: media.bvid,
+        owner_mid: upper.mid ? integer(upper.mid) : null,
+        duration: media.raw.duration == null ? null : number(media.raw.duration),
+        time: media.fav_time,
+        invalid: [1, 9].includes(media.attr),
+        media: media.raw.title === undefined || media.raw.title === null ? null : media.raw,
+      },
+      fresh,
+    );
+  }
+
+  /** 收藏与订阅共用的入库入口：遵守不再同步列表，未归档的新条目排入抢救。 */
+  trackSource(source: SourceVideo, fresh: boolean): { excluded: boolean; invalid: boolean; jobs: number } {
+    const { aid, invalid } = source;
     if (this.excluded(aid)) return { excluded: true, invalid: false, jobs: 0 };
 
-    const upper = optionalObject(media.raw.upper),
-      now = this.clock.now();
-    const video = this.repository.ensureVideo(
-      aid,
-      media.bvid ?? av2bv(aid),
-      now,
-      upper.mid ? integer(upper.mid) : null,
-      media.raw.duration == null ? null : number(media.raw.duration),
-    );
+    const now = this.clock.now();
+    const video = this.repository.ensureVideo(aid, source.bvid ?? av2bv(aid), now, source.owner_mid, source.duration);
 
     const suspect =
       video.remote_status !== 'normal' ||
       (video.remote_status_candidate !== null && video.remote_status_candidate !== 'normal');
     const payload: JsonObject = { aid, bvid: text(video.bvid) };
+    const time = source.time ? Math.floor(epoch(source.time)) : 0;
     let type: string | null = null,
       sort = SUSPECT;
     if (fresh && video.archive_status === 'pending') {
       type = 'rescue';
       sort = invalid || suspect ? SUSPECT : NORMAL;
-      if (media.fav_time) payload.fav_time = Math.floor(epoch(media.fav_time));
-      if (media.raw.title !== undefined && media.raw.title !== null) payload.media = media.raw;
+      // 下载任务按 payload.fav_time 排序，订阅视频在此传入发布时间。
+      if (source.time) payload.fav_time = time;
+      if (source.media) payload.media = source.media;
     } else if (
       // 已有条目的失效提示一天内不反复触发复查，避免每轮收藏夹同步重复请求。
       invalid &&
@@ -271,13 +296,7 @@ export class LibraryService {
       type = 'meta_refresh';
 
     const created = type
-      ? this.queue.enqueue({
-          type,
-          target: String(aid),
-          priority: 0,
-          payload,
-          sort_key: sort - (media.fav_time ? Math.floor(epoch(media.fav_time)) : 0),
-        })[1]
+      ? this.queue.enqueue({ type, target: String(aid), priority: 0, payload, sort_key: sort - time })[1]
       : false;
     return { excluded: false, invalid, jobs: Number(created) };
   }

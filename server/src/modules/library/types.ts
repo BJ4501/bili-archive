@@ -17,6 +17,7 @@ export type ArchiveStatus = (typeof ARCHIVE_STATUSES)[number];
 export interface VideoFilter {
   q?: string;
   folder?: bigint;
+  subscription?: bigint;
   up?: bigint;
   remote_status?: readonly RemoteStatus[];
   archive_status?: readonly ArchiveStatus[];

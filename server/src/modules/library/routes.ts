@@ -5,12 +5,14 @@ import { requireAdmin } from '../auth/guards.js';
 import type { AuthService } from '../auth/service.js';
 import type { FoldersService } from './folders-service.js';
 import type { LibraryService } from './service.js';
+import type { SubscriptionsService } from './subscriptions-service.js';
 
-/** 管理端视频与收藏夹接口；入参校验和 HTTP 状态留在传输层。 */
+/** 管理端视频、收藏夹与订阅接口；入参校验和 HTTP 状态留在传输层。 */
 export function registerLibraryRoutes(
   app: HttpApp,
   library: LibraryService,
   folders: FoldersService,
+  subscriptions: SubscriptionsService,
   auth: AuthService,
 ): void {
   const admin = requireAdmin(auth),
@@ -25,6 +27,7 @@ export function registerLibraryRoutes(
         querystring: Type.Object({
           q: optionalText,
           folder: Type.Optional(int64()),
+          subscription: Type.Optional(int64()),
           up: Type.Optional(int64()),
           remote_status: optionalText,
           archive_status: optionalText,
@@ -142,6 +145,61 @@ export function registerLibraryRoutes(
     (request, reply) => {
       reply.code(202);
       return folders.enqueue(integer(request.params.media_id), request.query.full);
+    },
+  );
+
+  const optionalPolicy = Type.Optional(
+      Type.Union([Type.String({ pattern: '^(best|max:[0-9a-zA-Z+]+)$' }), Type.Null()]),
+    ),
+    subscription = Type.Object({ id: int64() });
+  app.get('/api/subscriptions', { preHandler: admin }, () => subscriptions.list());
+  app.post(
+    '/api/subscriptions',
+    {
+      preHandler: admin,
+      schema: {
+        body: Type.Object({
+          input: Type.String({ minLength: 1, maxLength: 500 }),
+          since: optionalText,
+          monitored: Type.Boolean({ default: true }),
+          quality_policy: optionalPolicy,
+          full_comment_mode: Type.Boolean({ default: false }),
+        }),
+      },
+    },
+    async (request, reply) => {
+      const { input, ...options } = request.body;
+      const result = await subscriptions.add(input, options);
+      reply.code(201);
+      return result;
+    },
+  );
+  app.patch(
+    '/api/subscriptions/:id(^.+)',
+    {
+      preHandler: admin,
+      schema: {
+        params: subscription,
+        body: Type.Object({
+          monitored: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
+          since: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+          quality_policy: optionalPolicy,
+          full_comment_mode: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
+        }),
+      },
+    },
+    (request) => subscriptions.patch(integer(request.params.id), request.body),
+  );
+  app.delete('/api/subscriptions/:id(^.+)', { preHandler: admin, schema: { params: subscription } }, (request) =>
+    subscriptions.remove(integer(request.params.id)),
+  );
+  app.post(
+    '/api/subscriptions/:id(^.+)/sync',
+    { preHandler: admin, schema: { params: subscription } },
+    (request, reply) => {
+      reply.code(202);
+      // 手动同步总是完整扫描合集与系列，不按条目总数跳过。
+      return subscriptions.enqueue(integer(request.params.id), true);
     },
   );
 }

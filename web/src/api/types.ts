@@ -95,6 +95,20 @@ export interface VideoFolder {
   unfavorited_at: string | null;
 }
 
+export type SubscriptionKind = 'uploader' | 'season' | 'series';
+
+/** 发现该视频的订阅来源。 */
+export interface VideoSubscription {
+  id: number;
+  kind: SubscriptionKind;
+  title: string;
+}
+
+/** 片库筛选所需的订阅摘要。 */
+export interface SubscriptionList {
+  subscriptions: VideoSubscription[];
+}
+
 /** 本地归档详情，包含元数据快照、收藏关系及当前和历史分 P。 */
 export interface VideoDetail {
   aid: string;
@@ -112,6 +126,8 @@ export interface VideoDetail {
   incomplete_reason: string | null;
   stat: StatSnapshot | null;
   folders: VideoFolder[];
+  /** 仅订阅发现的视频返回该字段。 */
+  subscriptions?: VideoSubscription[];
   revisions: Revision[];
   pages: PageInfo[];
 }

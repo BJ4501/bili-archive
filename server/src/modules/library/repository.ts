@@ -269,6 +269,7 @@ export class LibraryRepository {
     };
   }
 
+  /** monitored 表示仍在监控中的收藏夹或订阅内；排序时间优先取收藏时间，其次发布时间。 */
   unexclude(aid: bigint): { bvid: string; monitored: boolean; fav_time: string | null } | null {
     const row = this.db.get('SELECT * FROM sync_exclusion WHERE aid=?', [aid]);
     if (!row) return null;
@@ -279,7 +280,16 @@ export class LibraryRepository {
       JOIN favorite_folder f ON f.media_id=i.media_id WHERE f.monitored=1 AND i.resource_type=2 AND i.resource_id=? AND i.unfavorited_at IS NULL`,
       [aid],
     )!;
-    return { bvid: String(row.bvid), monitored: Boolean(favorite.count), fav_time: optionalTime(favorite.fav_time) };
+    const subscribed = this.db.get(
+      `SELECT count(*) AS count,max(i.pubdate) AS pubdate FROM subscription_item i
+      JOIN subscription s ON s.id=i.subscription_id WHERE s.monitored=1 AND i.aid=?`,
+      [aid],
+    )!;
+    return {
+      bvid: String(row.bvid),
+      monitored: Boolean(favorite.count) || Boolean(subscribed.count),
+      fav_time: optionalTime(favorite.fav_time) ?? optionalTime(subscribed.pubdate),
+    };
   }
 
   /** 先记录手动排除并标记任务取消，再清除归档索引；文件是否删除由服务层决定。 */
@@ -293,7 +303,7 @@ export class LibraryRepository {
 
     const cancelled = this.db.run(
       `UPDATE job SET status='cancelled',lease_owner=NULL,lease_expires_at=NULL
-      WHERE target=? AND type!='folder_sync' AND status IN ('queued','running')`,
+      WHERE target=? AND type NOT IN ('folder_sync','subscription_sync') AND status IN ('queued','running')`,
       [String(aid)],
     ).changes;
 
@@ -326,30 +336,43 @@ export class LibraryRepository {
     );
   }
 
-  /** 只从仍有效的监控收藏关系中选择已启用全量模式、尚未全量抓取的正常视频。 */
-  pendingComments(mediaId?: bigint, aids?: readonly bigint[]): SqlRow[] {
-    const args: SqlValue[] = [],
-      where = [
-        'f.monitored=1',
-        'f.full_comment_mode=1',
-        'v.comment_full_fetched_at IS NULL',
-        "v.remote_status='normal'",
-        'v.aid NOT IN (SELECT aid FROM sync_exclusion)',
-      ];
+  /** 只从监控中且启用全量评论的收藏夹或订阅里选择尚未全量抓取的正常视频。 */
+  pendingComments(mediaId?: bigint, aids?: readonly bigint[], subscriptionId?: bigint): SqlRow[] {
+    const args: SqlValue[] = [];
+    // 指定某个收藏夹时排除订阅分支，反之亦然。
+    const favorites = ['f.monitored=1', 'f.full_comment_mode=1', 'i.resource_type=2', 'i.unfavorited_at IS NULL'];
+    if (subscriptionId !== undefined) favorites.push('0');
     if (mediaId !== undefined) {
-      where.push('f.media_id=?');
+      favorites.push('f.media_id=?');
       args.push(mediaId);
     }
+    const subscriptions = ['s.monitored=1', 's.full_comment_mode=1'];
+    if (mediaId !== undefined) subscriptions.push('0');
+    if (subscriptionId !== undefined) {
+      subscriptions.push('s.id=?');
+      args.push(subscriptionId);
+    }
+
+    const where = [
+      'v.comment_full_fetched_at IS NULL',
+      "v.remote_status='normal'",
+      'v.aid NOT IN (SELECT aid FROM sync_exclusion)',
+    ];
     if (aids) {
       where.push(aids.length ? `v.aid IN (${aids.map(() => '?').join(',')})` : '0');
       args.push(...aids);
     }
 
     return this.db.all(
-      `SELECT v.aid,v.bvid,max(i.fav_time) AS fav_time FROM video v
-      JOIN favorite_item i ON i.resource_id=v.aid AND i.resource_type=2 AND i.unfavorited_at IS NULL
-      JOIN favorite_folder f ON f.media_id=i.media_id WHERE ${where.join(' AND ')} GROUP BY v.aid,v.bvid
-      ORDER BY max(i.fav_time) DESC NULLS LAST,v.aid`,
+      `WITH source AS (
+        SELECT i.resource_id AS aid,i.fav_time FROM favorite_item i
+        JOIN favorite_folder f ON f.media_id=i.media_id WHERE ${favorites.join(' AND ')}
+        UNION ALL
+        SELECT i.aid,NULL AS fav_time FROM subscription_item i
+        JOIN subscription s ON s.id=i.subscription_id WHERE ${subscriptions.join(' AND ')}
+      )
+      SELECT v.aid,v.bvid,max(source.fav_time) AS fav_time FROM video v JOIN source ON source.aid=v.aid
+      WHERE ${where.join(' AND ')} GROUP BY v.aid,v.bvid ORDER BY max(source.fav_time) DESC NULLS LAST,v.aid`,
       args,
     );
   }

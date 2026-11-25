@@ -1,4 +1,5 @@
 import { api, request } from './client';
+import type { SubscriptionKind } from './types';
 
 export type AccountMode = 'main' | 'alt';
 
@@ -77,6 +78,40 @@ export interface AdminFolderList {
   target_mid: number | null;
   notices: string[];
   folders: AdminFolder[];
+}
+
+export interface AdminSubscription {
+  id: number;
+  kind: SubscriptionKind;
+  mid: number;
+  remote_id: number;
+  title: string;
+  monitored: boolean;
+  since: string;
+  quality_policy: string | null;
+  full_comment_mode: boolean;
+  item_count: number | null;
+  last_synced_at: string | null;
+  created_at: string;
+  items: number;
+}
+
+export interface AdminSubscriptionList {
+  logged_in: boolean;
+  subscriptions: AdminSubscription[];
+}
+
+export interface NewSubscription {
+  input: string;
+  since: string;
+  monitored: boolean;
+}
+
+export interface SubscriptionPatch {
+  monitored?: boolean;
+  since?: string;
+  quality_policy?: string | null;
+  full_comment_mode?: boolean;
 }
 
 export interface QueuedJob {
@@ -262,6 +297,26 @@ export const patchFolder = (mediaId: number, patch: FolderPatch) => api.patch<Fo
 /** 提交同步任务，full 控制是否请求全量同步，响应不代表同步完成。 */
 export const syncFolder = (mediaId: number, full: boolean) =>
   request<QueuedJob>(`${folderPath(mediaId)}/sync`, { method: 'POST', query: { full } });
+
+const subscriptionPath = (id: number): string => `/api/subscriptions/${id}`;
+
+/** 读取订阅配置和登录状态，不触发远端请求。 */
+export const listSubscriptions = (signal?: AbortSignal) =>
+  api.get<AdminSubscriptionList>('/api/subscriptions', {}, signal);
+
+/** 添加订阅会读取一次远端名称；开启监控时响应附带同步任务。 */
+export const addSubscription = (body: NewSubscription) =>
+  api.post<AdminSubscription & { job?: QueuedJob }>('/api/subscriptions', body);
+
+/** 部分更新订阅；提前起始时间或开启监控时响应可能附带任务。 */
+export const patchSubscription = (id: number, patch: SubscriptionPatch) =>
+  api.patch<AdminSubscription & { job?: QueuedJob; full_comment_jobs?: number }>(subscriptionPath(id), patch);
+
+/** 删除订阅只停止监控，已归档视频保留。 */
+export const deleteSubscription = (id: number) => api.delete<{ deleted: boolean }>(subscriptionPath(id));
+
+/** 提交同步任务，响应不代表同步完成。 */
+export const syncSubscription = (id: number) => api.post<QueuedJob>(`${subscriptionPath(id)}/sync`);
 
 /** 一并读取生效值、覆盖项和环境默认值，供表单比较及恢复默认。 */
 export const getSettings = (signal?: AbortSignal) => api.get<SettingsState>('/api/settings', {}, signal);

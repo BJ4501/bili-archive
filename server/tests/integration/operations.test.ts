@@ -76,6 +76,7 @@ describe('operational runtime', () => {
       app.queue,
       new ScheduleRepository(app.db),
       app.folders,
+      app.subscriptions,
       app.values,
       clock,
       pino({ enabled: false }),

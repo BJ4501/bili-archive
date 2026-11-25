@@ -11,6 +11,7 @@ export const PAGE_SIZE = 30;
 export interface LibraryFilter {
   q: string;
   folder: number | null;
+  subscription: number | null;
   up: number | null;
   remote_status: string[];
   archive_status: string[];
@@ -28,6 +29,7 @@ export interface LibraryFilter {
 export const DEFAULT_FILTER: Readonly<LibraryFilter> = Object.freeze({
   q: '',
   folder: null,
+  subscription: null,
   up: null,
   remote_status: [],
   archive_status: [],
@@ -86,6 +88,7 @@ export function parseLibraryQuery(query: Query): LibraryFilter {
   return {
     q: first(query.q),
     folder: int(query.folder, 1),
+    subscription: int(query.subscription, 1),
     up: int(query.up, 1),
     remote_status: list(query.remote_status, REMOTE_STATUSES),
     archive_status: list(query.archive_status, ARCHIVE_STATUSES),
@@ -139,6 +142,7 @@ export function toApiQuery(filter: LibraryFilter): Record<string, string | numbe
   return {
     q: filter.q || null,
     folder: filter.folder,
+    subscription: filter.subscription,
     up: filter.up,
     remote_status: filter.remote_status.join(',') || null,
     archive_status: filter.archive_status.join(',') || null,

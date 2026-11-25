@@ -3,8 +3,9 @@ import { jittered } from '../jobs/policy.js';
 import type { JobQueue } from '../jobs/queue.js';
 import type { ScheduleRepository } from '../jobs/schedule-repository.js';
 import { decide } from '../jobs/schedules.js';
-import { FOLDER_SYNC, type JobView } from '../jobs/types.js';
+import { FOLDER_SYNC, SUBSCRIPTION_SYNC, type JobView } from '../jobs/types.js';
 import type { FoldersService } from '../modules/library/folders-service.js';
+import type { SubscriptionsService } from '../modules/library/subscriptions-service.js';
 import type { SettingsService } from '../modules/settings/service.js';
 import { integer, optionalObject, text, type JsonObject } from '../shared/json.js';
 import { addSeconds, epoch, optionalTime, type Clock } from '../shared/time.js';
@@ -24,15 +25,17 @@ const FULL_SYNC_KEY = 'scheduler.folder_full_sync',
   REFRESH_BATCH = 200,
   MAX_IDLE = 60;
 
-/** 收藏夹轮询与刷新调度只负责入队，API 熔断不阻止磁盘、备份和指标维护。 */
+/** 收藏夹、订阅轮询与刷新调度只负责入队，API 熔断不阻止磁盘、备份和指标维护。 */
 export class JobScheduler {
   private readonly folderDue = new Map<bigint, string>();
+  private readonly subscriptionDue = new Map<bigint, string>();
   private readonly controller = new AbortController();
 
   constructor(
     private readonly queue: JobQueue,
     private readonly schedules: ScheduleRepository,
     private readonly folders: FoldersService,
+    private readonly subscriptions: SubscriptionsService,
     private readonly values: SettingsService,
     private readonly clock: Clock,
     private readonly logger: Logger,
@@ -84,6 +87,39 @@ export class JobScheduler {
     });
   }
 
+  /** 订阅沿用收藏夹的轮询间隔与抖动；是否完整扫描由订阅服务自行判断。 */
+  pollSubscriptions(now: string): JobView[] {
+    const interval = this.values.runtime().poll_interval;
+    return this.schedules.transaction(() => {
+      const rows = this.subscriptions.monitored(),
+        monitored = new Set(rows.map((row) => integer(row.id)));
+      for (const id of this.subscriptionDue.keys()) if (!monitored.has(id)) this.subscriptionDue.delete(id);
+
+      const created: JobView[] = [];
+      for (const row of rows) {
+        const id = integer(row.id),
+          synced = optionalTime(row.last_synced_at);
+        const due =
+          this.subscriptionDue.get(id) ?? (synced === null ? now : addSeconds(synced, jittered(interval, this.random)));
+        if (epoch(due) > epoch(now)) {
+          this.subscriptionDue.set(id, due);
+          continue;
+        }
+
+        this.subscriptionDue.set(id, addSeconds(now, jittered(interval, this.random)));
+        const [job, fresh] = this.queue.enqueue({
+          type: 'subscription_sync',
+          target: String(id),
+          priority: 0,
+          sort_key: SUBSCRIPTION_SYNC,
+          payload: { subscription_id: id },
+        });
+        if (fresh) created.push(job);
+      }
+      return created;
+    });
+  }
+
   /** 每轮限制刷新计划数量，入队与推进计划原子完成，避免崩溃后漏排或重复推进。 */
   enqueueRefreshes(now: string): JobView[] {
     return this.schedules.transaction(() => {
@@ -106,7 +142,7 @@ export class JobScheduler {
   /** 周期维护串行执行且独立记错，单项失败不跳过后续本地维护。 */
   async tick(): Promise<JobView[]> {
     const now = this.clock.now(),
-      created = [...this.pollFolders(now), ...this.enqueueRefreshes(now)];
+      created = [...this.pollFolders(now), ...this.pollSubscriptions(now), ...this.enqueueRefreshes(now)];
     for (const task of this.periodic) {
       this.controller.signal.throwIfAborted();
       if ((task.next_at && epoch(now) < epoch(task.next_at)) || (task.uses_api !== false && this.apiPaused())) continue;

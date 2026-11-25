@@ -96,6 +96,17 @@ export default function VideoInfo({ video, details = false }: { video: VideoDeta
           ))}
         </p>
       )}
+      {!!video.subscriptions?.length && (
+        <p className="text-muted">
+          订阅来源：
+          {video.subscriptions.map((subscription, index) => (
+            <Fragment key={subscription.id}>
+              {index > 0 && '、'}
+              <Link to={`/?subscription=${subscription.id}`}>{subscription.title}</Link>
+            </Fragment>
+          ))}
+        </p>
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ const icons: Record<(typeof ADMIN_SECTIONS)[number]['path'], IconName> = {
   stats: 'chart',
   account: 'account',
   folders: 'folder',
+  subscriptions: 'bell',
   exclusions: 'exclude',
   jobs: 'download',
   logs: 'log',

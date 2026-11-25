@@ -91,6 +91,19 @@ CLI 创建配置目录和日志，应用工厂执行数据库迁移、加载运�
 
 依据：[accounts/service.ts](../server/src/modules/accounts/service.ts)、[library/folders-service.ts](../server/src/modules/library/folders-service.ts)。
 
+### 订阅
+
+订阅是收藏夹之外的另一种发现来源，支持 UP 主投稿、合集和系列。`subscription_sync` 任务只负责发现视频，并与收藏夹共用 `LibraryService.trackSource`：遵守「不再同步」列表，未归档的新视频创建 P0 `rescue`，之后的流程完全相同。
+
+- 发布时间早于 `since` 的视频不入库。`since` 默认为添加时刻；修改后清空同步水位并重新扫描。
+- 投稿列表按发布时间倒序，翻页到早于 `since` 的条目为止；完成过一次扫描后，遇到含已知条目的页即停止。
+- 合集按合集内顺序返回，新条目可能出现在任意位置，因此合集和系列扫描全部分页。条目总数与首页都无变化时跳过，但每天及手动同步时完整扫描。
+- 单次同步最多读取 200 页（6000 条），超出部分记录告警，不会自动续扫。
+- 扫描结果在一个事务中落库，中途请求失败不写入任何条目。
+- 清晰度策略与全量评论开关和收藏夹合并生效。订阅信息只存数据库，离线重建不能从归档文件恢复。
+
+依据：[library/subscriptions-service.ts](../server/src/modules/library/subscriptions-service.ts)、[bilibili/space.ts](../server/src/integrations/bilibili/space.ts)。
+
 ### 新视频进入系统
 
 1. 收藏夹同步登记视频和收藏关系，创建 P0 `rescue` 任务。
@@ -106,7 +119,7 @@ P1 下载在元数据任务结束后即可入队，**不会等待全部 P0 弹�
 
 | 优先级 | 当前承载的任务 |
 |---|---|
-| P0 | 收藏夹同步、元数据归档、弹幕与评论快照；界面称为「抢救」 |
+| P0 | 收藏夹与订阅同步、元数据归档、弹幕与评论快照；界面称为「抢救」 |
 | P1 | 视频下载及清晰度升级下载 |
 | P2 | 首次常规弹幕、评论抓取 |
 | P3 | 元数据、弹幕、评论周期刷新，以及清晰度探测 |
@@ -164,12 +177,13 @@ P0 弹幕快照与 P2 首次抓取调用同一完整抓取方法。P0 不更新�
 
 SQLite 使用 WAL、外键约束和 busy timeout。`better-sqlite3` 写事务通过 `BEGIN IMMEDIATE` 取得写锁；事务回调必须同步，不能跨 `await`。队列领取中的查询与更新、成功后的后续任务入队都保持在各自写事务中。
 
-SQL 迁移保留 `0001`～`0012` 及 `alembic_version` 记录，不需要 Alembic 运行时。迁移失败会回滚，升级已有数据库前创建在线备份。64 位 ID 在数据库和业务层使用 `bigint`，HTTP 边界按旧契约输出数字或十进制字符串；时间工具保留微秒，避免经 `Date` 丢失归档精度。
+SQL 迁移保留 `0001`～`0013`（`0013` 起为 Node 版新增的订阅表）及 `alembic_version` 记录，不需要 Alembic 运行时。迁移失败会回滚，升级已有数据库前创建在线备份。64 位 ID 在数据库和业务层使用 `bigint`，HTTP 边界按旧契约输出数字或十进制字符串；时间工具保留微秒，避免经 `Date` 丢失归档精度。
 
 | 数据 | 主要表 |
 |---|---|
 | 账号、设置和脚本权限 | `account`、`setting`、`api_token` |
 | 收藏关系与手动排除 | `favorite_folder`、`favorite_item`、`sync_exclusion` |
+| 订阅 | `subscription`、`subscription_item` |
 | 视频及媒体索引 | `video`、`video_revision`、`page`、`media_track` |
 | 弹幕、评论和用户 | `danmaku`、`comment`、`bili_user` |
 | 调度和运行状态 | `job`、`refresh_schedule` |

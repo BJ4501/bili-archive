@@ -52,6 +52,12 @@ export class CatalogRepository {
       where.push('f.aid IS NOT NULL');
     }
 
+    // 订阅条件放在 CTE 之后绑定，与 WHERE 中占位符顺序一致。
+    if (filter.subscription !== undefined) {
+      where.push('EXISTS (SELECT 1 FROM subscription_item s WHERE s.aid=v.aid AND s.subscription_id=?)');
+      values.push(filter.subscription);
+    }
+
     const cte = `WITH latest AS (SELECT aid,max(id) AS rid FROM video_revision GROUP BY aid),
       fav AS (SELECT resource_id AS aid,max(fav_time) AS fav_time FROM favorite_item
         WHERE resource_type=2 AND unfavorited_at IS NULL ${folder} GROUP BY resource_id)`;
@@ -108,7 +114,9 @@ export class CatalogRepository {
     const page = filter.page ?? 1,
       pageSize = filter.page_size ?? 30;
     // 排序列从固定映射取值，方向也由枚举选择，不将用户输入直接拼成 SQL。
-    const sort = { fav_time: 'f.fav_time', pubdate: 'v.pubdate', view: 'latest_view', duration: 'v.duration' }[
+    // 订阅视频没有收藏时间，按发现时间参与默认排序，避免新归档内容排到末尾。
+    const archivedAt = 'coalesce(f.fav_time,(SELECT max(first_seen_at) FROM subscription_item WHERE aid=v.aid))';
+    const sort = { fav_time: archivedAt, pubdate: 'v.pubdate', view: 'latest_view', duration: 'v.duration' }[
       filter.sort ?? 'fav_time'
     ];
     const rows = this.db.all(
@@ -161,6 +169,12 @@ export class CatalogRepository {
         [aid],
       );
 
+      const subscriptions = this.db.all(
+        `SELECT s.id,s.kind,s.title FROM subscription_item i JOIN subscription s ON s.id=i.subscription_id
+        WHERE i.aid=? ORDER BY s.id`,
+        [aid],
+      );
+
       return {
         aid: String(aid),
         bvid,
@@ -185,6 +199,16 @@ export class CatalogRepository {
           fav_time: modelTime(row.fav_time),
           unfavorited_at: modelTime(row.unfavorited_at),
         })),
+        // 仅订阅发现的视频附带该字段，其余视频保持原有响应形状。
+        ...(subscriptions.length
+          ? {
+              subscriptions: subscriptions.map((row) => ({
+                id: scalar(row.id),
+                kind: scalar(row.kind),
+                title: scalar(row.title),
+              })),
+            }
+          : {}),
         revisions: revisions.map((row) => ({
           id: scalar(row.id),
           title: scalar(row.title),

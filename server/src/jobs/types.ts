@@ -8,6 +8,7 @@ export const JOB_TYPES = [
   'meta_refresh',
   'quality_probe',
   'folder_sync',
+  'subscription_sync',
   'danmaku_history',
   'comment_full',
 ] as const;
@@ -86,6 +87,7 @@ export class PermanentJobError extends Error {}
 
 // 同优先级按来源划分负值区段，区段内可减去收藏秒数，让较新收藏先执行。
 export const FOLDER_SYNC = -4 * 10 ** 10,
+  SUBSCRIPTION_SYNC = -35 * 10 ** 9,
   MANUAL = -3 * 10 ** 10,
   SUSPECT = -2 * 10 ** 10,
   NORMAL = -(10 ** 10);

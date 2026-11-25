@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { listLocalFolders, listVideos } from '@/api/videos';
+import { listLocalFolders, listLocalSubscriptions, listVideos } from '@/api/videos';
 import { useResource } from '@/shared/hooks/useResource';
 import { readQuery } from '@/shared/lib/query';
 import Pager from '@/shared/ui/Pager';
@@ -47,11 +47,15 @@ export default function LibraryPage() {
     JSON.stringify(toLibraryQuery(filter)),
   );
   const folders = useResource(listLocalFolders);
+  const subscriptions = useResource(listLocalSubscriptions);
 
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [view, setView] = useState<'grid' | 'list'>('grid');
 
   const upName = data?.items.find((video) => video.owner.mid === filter.up)?.owner.name ?? String(filter.up);
+  const subscriptionName =
+    subscriptions.data?.subscriptions.find((item) => item.id === filter.subscription)?.title ??
+    String(filter.subscription);
   const apply = (next: LibraryFilter) => {
     void setParams(toLibraryQuery(next), { flushSync: true });
   };
@@ -178,7 +182,13 @@ export default function LibraryPage() {
         </Button>
       </div>
       <div id="library-filters" hidden={!filtersOpen}>
-        <LibraryFilters filter={filter} folders={folders.data?.folders ?? []} onChange={change} onReset={reset} />
+        <LibraryFilters
+          filter={filter}
+          folders={folders.data?.folders ?? []}
+          subscriptions={subscriptions.data?.subscriptions ?? []}
+          onChange={change}
+          onReset={reset}
+        />
       </div>
       {filter.q && <p className="mb-3 text-muted">关键词：{filter.q}</p>}
       {filter.up !== null && (
@@ -190,6 +200,21 @@ export default function LibraryPage() {
               className="rounded-full! border-0! px-[6px]! py-0! text-inherit! enabled:hover:text-accent-active!"
               aria-label="取消 UP 主筛选"
               onClick={() => change({ up: null })}
+            >
+              ✕
+            </Button>
+          </span>
+        </p>
+      )}
+      {filter.subscription !== null && (
+        <p className="chips mb-3">
+          <span className="chip inline-flex items-center gap-1 rounded-full border border-transparent bg-accent-soft py-[2px] pr-1 pl-3 text-sm wrap-anywhere text-accent">
+            订阅：{subscriptionName}
+            <Button
+              variant="link"
+              className="rounded-full! border-0! px-[6px]! py-0! text-inherit! enabled:hover:text-accent-active!"
+              aria-label="取消订阅筛选"
+              onClick={() => change({ subscription: null })}
             >
               ✕
             </Button>

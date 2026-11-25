@@ -22,6 +22,7 @@ describe('parseLibraryQuery', () => {
       parseLibraryQuery({
         q: ' 演示 ',
         folder: '1001',
+        subscription: '5',
         up: '9001',
         remote_status: 'deleted,invisible',
         archive_status: 'complete',
@@ -38,6 +39,7 @@ describe('parseLibraryQuery', () => {
     ).toEqual({
       q: '演示',
       folder: 1001,
+      subscription: 5,
       up: 9001,
       remote_status: ['invisible', 'deleted'],
       archive_status: ['complete'],

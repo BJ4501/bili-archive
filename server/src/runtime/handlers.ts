@@ -10,6 +10,7 @@ import type { DownloadService } from '../modules/download/service.js';
 import type { FoldersService } from '../modules/library/folders-service.js';
 import type { MetadataService, MetadataResult } from '../modules/library/metadata.js';
 import type { LibraryService } from '../modules/library/service.js';
+import type { SubscriptionsService } from '../modules/library/subscriptions-service.js';
 import type { SettingsService } from '../modules/settings/service.js';
 import { DomainError } from '../shared/errors.js';
 import { array, integer, object, text } from '../shared/json.js';
@@ -18,6 +19,7 @@ interface HandlerDependencies {
   library: LibraryService;
   metadata: MetadataService;
   folders: FoldersService;
+  subscriptions: SubscriptionsService;
   downloads: DownloadService;
   danmaku: DanmakuService;
   comments: CommentsService;
@@ -132,6 +134,28 @@ export function defaultRegistry(deps: HandlerDependencies): JobRegistry {
         } catch (error) {
           if (error instanceof DomainError && error.kind === 'not_found')
             throw new PermanentJobError(`folder ${id} not found`);
+          throw error;
+        }
+      },
+    },
+    {
+      type: 'subscription_sync',
+      priority: 0,
+      handler: async (context) => {
+        const id = integer(context.job.payload.subscription_id || context.job.target);
+        try {
+          await deps.subscriptions.sync(
+            id,
+            Boolean(context.job.payload.full),
+            async () => {
+              context.heartbeat();
+              context.signal.throwIfAborted();
+            },
+            context.signal,
+          );
+        } catch (error) {
+          if (error instanceof DomainError && error.kind === 'not_found')
+            throw new PermanentJobError(`subscription ${id} not found`);
           throw error;
         }
       },

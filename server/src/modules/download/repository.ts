@@ -60,8 +60,10 @@ export class DownloadRepository {
     const policies = this.db
       .all(
         `SELECT f.quality_policy FROM favorite_folder f JOIN favorite_item i ON i.media_id=f.media_id
-      WHERE i.resource_type=2 AND i.resource_id=? AND i.unfavorited_at IS NULL`,
-        [aid],
+      WHERE i.resource_type=2 AND i.resource_id=? AND i.unfavorited_at IS NULL
+      UNION ALL SELECT s.quality_policy FROM subscription s JOIN subscription_item i ON i.subscription_id=s.id
+      WHERE i.aid=?`,
+        [aid, aid],
       )
       .map((row) => (row.quality_policy === null ? null : text(row.quality_policy)));
     return { video, pages, interactive, policies };

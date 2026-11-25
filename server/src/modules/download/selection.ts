@@ -27,7 +27,7 @@ export function policyCap(policy: string): number | null {
   return LABELS[label];
 }
 
-/** 只在非空收藏夹覆盖中取最高要求，均未指定时才采用全局策略。 */
+/** 只在非空的收藏夹或订阅覆盖中取最高要求，均未指定时才采用全局策略。 */
 export function strongestPolicy(base: string, overrides: (string | null)[]): string {
   return (
     overrides

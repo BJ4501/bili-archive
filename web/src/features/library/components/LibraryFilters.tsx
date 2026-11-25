@@ -1,4 +1,4 @@
-import type { Folder } from '@/api/types';
+import type { Folder, VideoSubscription } from '@/api/types';
 import {
   ARCHIVE_STATUS_LABELS,
   CODEC_LABELS,
@@ -35,16 +35,18 @@ const splitList = (value: string): string[] => (value ? value.split(',') : []);
 interface Props {
   filter: LibraryFilter;
   folders: Folder[];
+  subscriptions: VideoSubscription[];
   onChange: (patch: Partial<LibraryFilter>) => void;
   onReset: () => void;
 }
 
 /** 将控件值转换为局部筛选更新；URL 和页码由父页面管理。 */
-export default function LibraryFilters({ filter, folders, onChange, onReset }: Props) {
+export default function LibraryFilters({ filter, folders, subscriptions, onChange, onReset }: Props) {
   const folderOptions = [
     ALL,
     ...folders.map((folder) => ({ value: String(folder.media_id), label: folder.title || String(folder.media_id) })),
   ];
+  const subscriptionOptions = [ALL, ...subscriptions.map((item) => ({ value: String(item.id), label: item.title }))];
   const duration =
     filter.dur_min === null && filter.dur_max === null ? '' : `${filter.dur_min ?? ''}-${filter.dur_max ?? ''}`;
 
@@ -65,6 +67,14 @@ export default function LibraryFilters({ filter, folders, onChange, onReset }: P
         options={folderOptions}
         onChange={(value) => onChange({ folder: optionalInt(value) })}
       />
+      {(subscriptions.length > 0 || filter.subscription !== null) && (
+        <FilterSelect
+          label="订阅"
+          value={filter.subscription === null ? '' : String(filter.subscription)}
+          options={subscriptionOptions}
+          onChange={(value) => onChange({ subscription: optionalInt(value) })}
+        />
+      )}
       <FilterSelect
         label="B 站状态"
         value={filter.remote_status.join(',')}

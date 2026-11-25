@@ -37,6 +37,9 @@ import { LibraryRepository } from '../modules/library/repository.js';
 import { LibraryService } from '../modules/library/service.js';
 import { FoldersRepository } from '../modules/library/folders-repository.js';
 import { FoldersService } from '../modules/library/folders-service.js';
+import { SubscriptionsRepository } from '../modules/library/subscriptions-repository.js';
+import { SubscriptionsService } from '../modules/library/subscriptions-service.js';
+import { SpaceApi } from '../integrations/bilibili/space.js';
 import { MetadataService } from '../modules/library/metadata.js';
 import { DownloadRepository } from '../modules/download/repository.js';
 import { DownloadService } from '../modules/download/service.js';
@@ -164,6 +167,15 @@ export async function createApp(
       clock,
       logger,
     );
+    const subscriptions = new SubscriptionsService(
+      new SubscriptionsRepository(db),
+      library,
+      accounts,
+      new SpaceApi(client),
+      queue,
+      clock,
+      logger,
+    );
     const jobs = new JobsService(queue);
 
     const tools = new MediaTools(),
@@ -206,6 +218,7 @@ export async function createApp(
         library,
         metadata,
         folders,
+        subscriptions,
         downloads,
         danmaku,
         comments,
@@ -234,6 +247,7 @@ export async function createApp(
       queue,
       schedules,
       folders,
+      subscriptions,
       values,
       clock,
       logger,
@@ -293,7 +307,7 @@ export async function createApp(
     registerAuthRoutes(http, auth);
     registerAccountRoutes(http, accounts, auth);
     registerSettingsRoutes(http, values, auth);
-    registerLibraryRoutes(http, library, folders, auth);
+    registerLibraryRoutes(http, library, folders, subscriptions, auth);
     registerJobRoutes(http, jobs, auth);
     registerOperationsRoutes(http, operations, auth);
     registerMediaRoutes(http, media, auth, storage.root);
@@ -324,6 +338,7 @@ export async function createApp(
       library,
       metadata,
       folders,
+      subscriptions,
       jobs,
       downloads,
       media,

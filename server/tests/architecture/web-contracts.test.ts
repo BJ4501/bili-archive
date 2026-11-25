@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
+import { SUBSCRIPTION_KINDS } from '../../src/integrations/bilibili/space.js';
 import type { TrackKind } from '../../src/integrations/bilibili/streams.js';
 import { JOB_STATUSES } from '../../src/jobs/types.js';
 import type { AccountMode } from '../../src/modules/accounts/repository.js';
@@ -22,6 +23,7 @@ describe('web and backend enum contracts', () => {
   it.each([
     ['types.ts', 'RemoteStatus', REMOTE_STATUSES],
     ['types.ts', 'ArchiveStatus', ARCHIVE_STATUSES],
+    ['types.ts', 'SubscriptionKind', SUBSCRIPTION_KINDS],
     ['admin.ts', 'JobStatus', JOB_STATUSES],
     ['admin.ts', 'AccountMode', Object.keys(modes)],
   ] as const)('keeps %s %s aligned', async (file, name, values) => {

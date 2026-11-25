@@ -3,6 +3,7 @@ export const ADMIN_SECTIONS = [
   { path: 'stats', title: '统计', load: () => import('@/features/admin/pages/StatsPage') },
   { path: 'account', title: '账号', load: () => import('@/features/admin/pages/AccountPage') },
   { path: 'folders', title: '收藏夹', load: () => import('@/features/admin/pages/FoldersPage') },
+  { path: 'subscriptions', title: '订阅', load: () => import('@/features/admin/pages/SubscriptionsPage') },
   { path: 'exclusions', title: '不再同步', load: () => import('@/features/admin/pages/ExclusionsPage') },
   { path: 'jobs', title: '任务队列', load: () => import('@/features/admin/pages/JobsPage') },
   { path: 'logs', title: '日志', load: () => import('@/features/admin/pages/LogsPage') },

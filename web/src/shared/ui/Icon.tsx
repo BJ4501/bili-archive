@@ -31,6 +31,7 @@ const paths = {
   muted: 'M3 9h4l5-5v16l-5-5H3zM17 9l5 6m0-6-5 6',
   fullscreen: 'M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5',
   restore: 'M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
   alert: 'M12 3 2 21h20zM12 9v5m0 3v1',
 } as const;
 
