@@ -6,28 +6,92 @@
 
 ## 部署（Docker Compose）
 
-需要 Docker Compose。Dockerfile 使用 Node.js 24，内置 ffmpeg/ffprobe。构建脚本支持 `linux/amd64` 和 `linux/arm64`，当前已完成本机 `linux/arm64` 的构建与隔离容器验收；`linux/amd64` 和真实 NAS 环境仍待验证。
+需要 Docker 与 Docker Compose。镜像基于 Node.js 24，内置 ffmpeg/ffprobe。CI 自动发布 `linux/amd64` 镜像至 GHCR（`ghcr.io/bj4501/bili-archive`）；如需在 `linux/arm64` 上运行，请使用「方式二」从源码本地构建。
 
-替换现有部署前，备份 `config/`、`data/` 和 `APP_SECRET_KEY`。已有凭证依赖原密钥，不要重新生成密钥。
+替换现有部署前，请备份 `config/`、`data/` 和 `APP_SECRET_KEY`。已有凭证依赖原密钥，不要重新生成密钥。
 
-首次部署时，在仓库根目录复制配置：
+### 方式一：拉取预构建镜像（推荐，`linux/amd64`）
+
+无需克隆源码，在 NAS 上新建部署目录并创建 `docker-compose.yml`：
+
+```yaml
+services:
+  bili-archive:
+    # 预构建镜像（由 CI 自动发布 linux/amd64 版本）
+    image: ghcr.io/bj4501/bili-archive:latest
+    container_name: bili-archive
+    restart: unless-stopped
+    ports:
+      # 宿主机端口:容器端口，可根据需要修改左侧端口
+      - "8686:8686"
+    environment:
+      - TZ=Asia/Shanghai
+      # 将以下两项改为 NAS 上挂载目录属主的 UID / GID（可通过 `id` 命令查看）
+      - PUID=1000
+      - PGID=1000
+      # [必填] 加密密钥，请使用 `openssl rand -hex 32` 生成并妥善保管，切勿随意更换
+      - APP_SECRET_KEY=请替换为_openssl_rand_-hex_32_生成的密钥
+      # [首次部署必填] 管理员登录密码；数据库已有密码哈希后可省略或留空
+      - ADMIN_PASSWORD=请替换为管理员密码
+      # 以下为可选运行参数（后台「设置」中的修改优先级高于环境变量）
+      # - POLL_INTERVAL=30m        # 收藏夹与订阅轮询间隔
+      # - DOWNLOAD_INTERVAL=10m    # 单个视频下载间隔
+      # - DOWNLOAD_CONCURRENCY=1   # 下载并发数（不建议调高，避免触发风控）
+      # - BANDWIDTH_LIMIT=0        # 下载限速，0 表示不限速（支持 K/M 单位，如 5M）
+      # - QUIET_HOURS=             # 静默时段，如 01:00-07:00
+      # - RATE_LIMIT_RPS=0.5       # B 站 API 请求速率上限
+      # - PUBLIC_BASE_URL=         # 外部访问地址（使用反代或油猴脚本时建议填写）
+      # - WEBHOOK_URL=             # 异常与风控告警 Webhook 地址
+      # - DISK_MIN_FREE_RATIO=0.10 # 剩余空间比例低于 10% 时暂停新下载并告警
+      # - DISK_MIN_FREE_BYTES=50G  # 剩余空间低于 50 GiB 时暂停新下载并告警
+    volumes:
+      # 持久化数据库、自动备份与运行日志
+      - ./config:/config
+      # 持久化归档的视频、弹幕、评论与封面
+      - ./data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8686/api/health"]
+      interval: 60s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+```
+
+在 `docker-compose.yml` 所在目录启动并查看日志：
+
+```sh
+docker compose up -d
+docker compose logs -f
+```
+
+后续更新镜像：
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+### 方式二：从源码本地构建
+
+克隆仓库后，在仓库根目录复制环境配置文件：
 
 ```sh
 cp .env.example .env
 ```
 
-编辑 `.env`，用 `openssl rand -hex 32` 生成并填写 `APP_SECRET_KEY`，设置 `ADMIN_PASSWORD`，将 `PUID`、`PGID` 设为 NAS 数据目录属主的 UID、GID。然后构建并启动：
+编辑 `.env`，用 `openssl rand -hex 32` 生成并填写 `APP_SECRET_KEY`，设置 `ADMIN_PASSWORD`，将 `PUID`、`PGID` 设为宿主机数据目录属主的 UID、GID。然后构建并启动：
 
 ```sh
 docker compose up -d --build
 docker compose logs -f
 ```
 
-访问 `http://<NAS 地址>:8686`。数据库没有管理员密码哈希时，必须提供 `ADMIN_PASSWORD`；程序不会生成或输出随机密码。已保存密码哈希时可省略该变量，环境密码仍优先于数据库密码。
+### 部署说明
 
+- 访问 `http://<NAS 地址>:8686`。数据库没有管理员密码哈希时，必须提供 `ADMIN_PASSWORD`；程序不会生成或输出随机密码。已保存密码哈希时可省略该变量，环境密码仍优先于数据库密码。
 - 数据卷：`./config`（数据库、备份、日志）和 `./data`（媒体、弹幕、评论归档）。容器以 root 启动，按 `PUID`/`PGID` 修正这两个目录的属主后降权运行。
 - 启动时自动迁移数据库（迁移前自动备份到 `config/backups`）；健康检查：`GET /api/health`。
-- 常用配置见 [.env.example](.env.example)，后台设置优先于环境变量。
+- 完整环境变量说明见 [.env.example](.env.example)，后台设置优先于环境变量。
 - HTTPS、反向代理、域名等网络接入需自行部署；使用油猴脚本或外部访问时请设置 `PUBLIC_BASE_URL`。
 
 ## 订阅监控

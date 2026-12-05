@@ -1,66 +1,137 @@
 name: CI
 
 on:
+  # 推送到主分支或发起 PR 时触发检查；仅在推送到 master 分支时构建并推送镜像。
   push:
     branches: [master, main]
   pull_request:
     branches: [master, main]
 
+# 遵循最小权限原则，默认仅授予仓库只读权限。
 permissions:
   contents: read
 
 jobs:
+  # 后端：格式、Lint、类型检查、单元测试与编译
   server:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: 检出代码
+        uses: actions/checkout@v4
+      - name: 安装 Node.js 并启用 npm 缓存
+        uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: server/package-lock.json
-      - run: npm ci
-      - run: npm run format:check
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+      - name: 安装依赖
+        run: npm ci
+      - name: 检查代码格式
+        run: npm run format:check
+      - name: 运行 ESLint
+        run: npm run lint
+      - name: 运行 TypeScript 类型检查
+        run: npm run typecheck
+      - name: 运行测试
+        run: npm test
+      - name: 编译后端产物
+        run: npm run build
 
+  # Web 前端：格式、Lint、类型检查、单元测试与构建
   web:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: 检出代码
+        uses: actions/checkout@v4
+      - name: 安装 Node.js 并启用 npm 缓存
+        uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - run: npm run format:check
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+      - name: 安装依赖
+        run: npm ci
+      - name: 检查代码格式
+        run: npm run format:check
+      - name: 运行 ESLint
+        run: npm run lint
+      - name: 运行 TypeScript 类型检查
+        run: npm run typecheck
+      - name: 运行测试
+        run: npm test
+      - name: 构建前端静态资源
+        run: npm run build
 
+  # 油猴脚本：类型检查、单元测试与打包
   userscript:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: userscript
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: 检出代码
+        uses: actions/checkout@v4
+      - name: 安装 Node.js 并启用 npm 缓存
+        uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: userscript/package-lock.json
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
+      - name: 安装依赖
+        run: npm ci
+      - name: 运行 TypeScript 类型检查
+        run: npm run typecheck
+      - name: 运行测试
+        run: npm test
+      - name: 构建脚本产物
+        run: npm run build
+
+  # 容器镜像：仅在全部检查通过且推送/合并到 master 分支时构建 linux/amd64 并推送到 GHCR
+  docker:
+    needs: [server, web, userscript]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # 仅此 job 需要写入 GHCR package 权限
+      packages: write
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: 登录 GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 生成镜像标签与 OCI 元数据
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=sha-
+
+      - name: 构建并推送镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # 使用 GitHub Actions 缓存加速后续构建
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
