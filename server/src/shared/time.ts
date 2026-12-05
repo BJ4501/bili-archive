@@ -37,6 +37,17 @@ export function utc(value: Moment = new Date()): string {
   return `${date.toISOString().slice(0, 19)}${fraction === '000000' ? '' : `.${fraction}`}+00:00`;
 }
 
+export const EPOCH_TIME = '1970-01-01T00:00:00+00:00';
+
+/** 接受 Unix 秒、日期或日期时间；未带时区时按 UTC 解释，非法值抛出 RangeError。 */
+export function parseTime(value: string): string {
+  const input = value.trim();
+  if (!input) throw new RangeError('empty datetime');
+  if (/^\d+$/.test(input)) return utc(new Date(Number(input) * 1000));
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(input) ? `${input}T00:00:00` : input.replace(' ', 'T');
+  return utc(/(?:Z|[+-]\d{2}:\d{2})$/.test(date) ? date : `${date}+00:00`);
+}
+
 /** 数据库固定使用无时区后缀的 UTC 文本，并补齐六位小数以保持时间排序。 */
 export function dbTime(value: Moment = new Date()): string {
   const result = utc(value).replace('T', ' ').replace('+00:00', '');

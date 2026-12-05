@@ -4,11 +4,12 @@ import { scalar } from '../../infrastructure/database/codec.js';
 import { number, type JsonObject } from '../../shared/json.js';
 import { apiTime, dbTime } from '../../shared/time.js';
 
-/** 布尔字段的 null 视为不改，quality_policy 的 null 清空独立策略并恢复继承。 */
+/** 布尔字段的 null 视为不改，quality_policy 和 since 的 null 分别恢复继承全局策略和全局起点。 */
 export type FolderPatch = {
   monitored?: boolean | null;
   quality_policy?: string | null;
   full_comment_mode?: boolean | null;
+  since?: string | null;
 };
 
 /** 收藏夹配置和资源关系写模型；取消收藏只打时间标记，不删除视频归档。 */
@@ -31,7 +32,11 @@ export class FoldersRepository {
     return this.db.all('SELECT * FROM favorite_folder WHERE monitored=1');
   }
 
-  describe(row: SqlRow, listed: boolean | null = null): JsonObject {
+  inheritingMonitored(): SqlRow[] {
+    return this.db.all('SELECT * FROM favorite_folder WHERE monitored=1 AND since IS NULL');
+  }
+
+  describe(row: SqlRow, listed: boolean | null = null, effectiveSince: string | null = null): JsonObject {
     return {
       media_id: scalar(row.media_id),
       title: scalar(row.title),
@@ -39,6 +44,8 @@ export class FoldersRepository {
       monitored: Boolean(row.monitored),
       quality_policy: scalar(row.quality_policy),
       full_comment_mode: Boolean(row.full_comment_mode),
+      since: apiTime(row.since),
+      effective_since: effectiveSince,
       media_count: scalar(row.media_count),
       mtime: apiTime(row.mtime),
       last_synced_at: apiTime(row.last_synced_at),
@@ -46,6 +53,14 @@ export class FoldersRepository {
         this.db.get('SELECT count(*) AS count FROM favorite_item WHERE media_id=? AND unfavorited_at IS NULL', [
           row.media_id!,
         ])?.count,
+      ),
+      archived_items: number(
+        this.db.get(
+          `SELECT count(*) AS count FROM favorite_item i
+          JOIN video v ON v.aid = i.resource_id
+          WHERE i.media_id=? AND i.resource_type=2 AND i.unfavorited_at IS NULL`,
+          [row.media_id!],
+        )?.count,
       ),
       listed,
     };
@@ -70,10 +85,31 @@ export class FoldersRepository {
         id,
       ]);
     }
+    if (changes.since !== undefined) {
+      this.db.run('UPDATE favorite_folder SET since=? WHERE media_id=?', [
+        changes.since === null ? null : dbTime(changes.since),
+        id,
+      ]);
+    }
     return this.get(id)!;
   }
 
-  finish(info: FolderInfo, now: string): void {
+  finish(info: FolderInfo, now: string, syncedSince?: string): void {
+    if (syncedSince !== undefined) {
+      this.db.run(
+        'UPDATE favorite_folder SET title=?,owner_mid=?,media_count=?,mtime=?,last_synced_at=?,synced_since=? WHERE media_id=?',
+        [
+          info.title,
+          info.owner_mid,
+          info.media_count,
+          info.mtime ? dbTime(info.mtime) : null,
+          dbTime(now),
+          dbTime(syncedSince),
+          info.media_id,
+        ],
+      );
+      return;
+    }
     this.db.run(
       'UPDATE favorite_folder SET title=?,owner_mid=?,media_count=?,mtime=?,last_synced_at=? WHERE media_id=?',
       [

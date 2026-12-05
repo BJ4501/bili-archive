@@ -8,6 +8,16 @@ export function localToIso(value: string): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
+/** datetime-local 控件使用浏览器本地时间且不带时区；无效时间返回空字符串。 */
+export function toLocalInput(value: string | Date | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '';
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 /** 按 1024 进位展示容量；缺失、负数或非有限值显示占位符，不当作零。 */
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return '—';

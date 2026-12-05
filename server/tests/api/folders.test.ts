@@ -144,4 +144,92 @@ describe('folder synchronization opt-in', () => {
     expect(reads).toBe(0);
     expect(app.queue.list()).toHaveLength(1);
   });
+
+  it('supports since on POST/PATCH, inherits global on null, rejects bad time, and enqueues only on expansion', async () => {
+    const { app, api, json, headers } = await testApplication();
+    api.intercept({ path: '/x/v3/fav/folder/info?media_id=22' }).reply(200, { code: 0, data: folder }, json);
+
+    const created = await app.http.inject({
+      method: 'POST',
+      url: '/api/folders',
+      headers,
+      payload: { media_id: 22, monitored: true, since: '2026-11-01T00:00:00Z' },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    expect(created.json()).toMatchObject({
+      since: '2026-11-01T00:00:00Z',
+      effective_since: '2026-11-01T00:00:00Z',
+      archived_items: 0,
+    });
+
+    // 模拟已完成一次同步，水位落在 2026-11-01。
+    app.db.run(
+      "UPDATE favorite_folder SET last_synced_at='2026-11-02 00:00:00.000000', synced_since='2026-11-01 00:00:00.000000' WHERE media_id=22",
+    );
+    app.db.run('DELETE FROM job');
+
+    // 非法时间返回 422。
+    const bad = await app.http.inject({
+      method: 'PATCH',
+      url: '/api/folders/22',
+      headers,
+      payload: { since: 'not-a-date' },
+    });
+    expect(bad.statusCode, bad.body).toBe(422);
+
+    // 后移起点（缩小范围）不排新任务。
+    const narrowed = await app.http.inject({
+      method: 'PATCH',
+      url: '/api/folders/22',
+      headers,
+      payload: { since: '2026-11-15T00:00:00Z' },
+    });
+    expect(narrowed.statusCode, narrowed.body).toBe(200);
+    expect(narrowed.json().since).toBe('2026-11-15T00:00:00Z');
+    expect(narrowed.json().job).toBeUndefined();
+    expect(app.queue.list()).toHaveLength(0);
+
+    // 前移起点（早于 synced_since）自动排入同步任务。
+    const expanded = await app.http.inject({
+      method: 'PATCH',
+      url: '/api/folders/22',
+      headers,
+      payload: { since: '2026-10-01T00:00:00Z' },
+    });
+    expect(expanded.statusCode, expanded.body).toBe(200);
+    expect(expanded.json().job).toMatchObject({ status: 'queued' });
+    expect(app.queue.list()).toHaveLength(1);
+
+    // since: null 恢复跟随全局默认值；全局前移时自动为继承全局的收藏夹补排同步。
+    await app.http.inject({
+      method: 'PUT',
+      url: '/api/settings',
+      headers,
+      payload: { favorite_since: '2026-11-20T00:00:00Z' },
+    });
+    app.db.run('DELETE FROM job');
+
+    const inherited = await app.http.inject({
+      method: 'PATCH',
+      url: '/api/folders/22',
+      headers,
+      payload: { since: null },
+    });
+    expect(inherited.statusCode, inherited.body).toBe(200);
+    expect(inherited.json()).toMatchObject({
+      since: null,
+      effective_since: '2026-11-20T00:00:00Z',
+    });
+    expect(inherited.json().job).toBeUndefined();
+
+    const movedGlobal = await app.http.inject({
+      method: 'PUT',
+      url: '/api/settings',
+      headers,
+      payload: { favorite_since: '2026-09-01T00:00:00Z' },
+    });
+    expect(movedGlobal.statusCode, movedGlobal.body).toBe(200);
+    expect(app.queue.list()).toHaveLength(1);
+    expect(app.queue.list()[0]).toMatchObject({ type: 'folder_sync', target: '22' });
+  });
 });

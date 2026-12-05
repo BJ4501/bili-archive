@@ -49,7 +49,34 @@ describe('legacy HTTP fixtures', () => {
     const { app, headers } = await setup();
     const response = await app.http.inject({ url: path, headers });
     expect(response.statusCode, response.body).toBe(200);
-    expect(parseJson(response.body)).toEqual(samples[path]);
+    const body = parseJson(response.body) as Record<string, unknown>;
+    if (path === '/api/settings') {
+      // Node 版新增的全局收藏起点默认空串，其余字段须与旧接口完全一致。
+      const effective = { ...(body.effective as Record<string, unknown>) };
+      const env = { ...(body.env as Record<string, unknown>) };
+      expect(effective.favorite_since).toBe('');
+      expect(env.favorite_since).toBe('');
+      delete effective.favorite_since;
+      delete env.favorite_since;
+      expect({ ...body, effective, env }).toEqual(samples[path]);
+      return;
+    }
+    if (path === '/api/folders?remote=false') {
+      // Node 版新增的收藏夹起点与归档计数单独校验，其余字段须与旧接口完全一致。
+      const folders = (body.folders as Record<string, unknown>[]).map(
+        ({ since, effective_since, archived_items, ...rest }) => {
+          expect({ since, effective_since, archived_items }).toEqual({
+            since: null,
+            effective_since: null,
+            archived_items: 1,
+          });
+          return rest;
+        },
+      );
+      expect({ ...body, folders }).toEqual(samples[path]);
+      return;
+    }
+    expect(body).toEqual(samples[path]);
   });
   it.each(Object.entries(textSamples))('keeps legacy export %s', async (path, sample) => {
     const { app, headers } = await setup();

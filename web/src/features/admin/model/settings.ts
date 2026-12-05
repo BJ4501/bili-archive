@@ -1,3 +1,5 @@
+import { localToIso, toLocalInput } from '@/shared/lib/format';
+
 /** 表单校验结果；预期的输入错误通过 error 返回，不中断其他字段校验。 */
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -182,7 +184,7 @@ function parseUrl(text: string): Parsed<string> {
 }
 
 export type FieldKind =
-  'duration' | 'integer' | 'rate' | 'size' | 'ratio' | 'quiet' | 'quality' | 'codecs' | 'bool' | 'url';
+  'duration' | 'integer' | 'rate' | 'size' | 'ratio' | 'quiet' | 'quality' | 'codecs' | 'bool' | 'url' | 'datetime';
 
 /** 表单展示与解析共用的字段定义，避免 UI 和提交格式各自维护规则。 */
 export interface SettingField {
@@ -228,6 +230,13 @@ export const SETTING_FIELDS: SettingField[] = [
     hint: '不少于 10m',
     minSeconds: 600,
   },
+  {
+    key: 'favorite_since',
+    label: '收藏夹默认归档起点',
+    kind: 'datetime',
+    group: '刷新策略',
+    hint: '只自动归档此时间之后收藏的视频；留空不限制。前移起点会为跟随全局的收藏夹补录',
+  },
   { key: 'history_danmaku_enabled', label: '回填历史弹幕（P4，需登录）', kind: 'bool', group: '刷新策略' },
   {
     key: 'disk_min_free_ratio',
@@ -255,6 +264,8 @@ export function toFormValue(field: SettingField, raw: unknown): FormValue {
       return formatSize(Number(raw) || 0);
     case 'ratio':
       return formatRatio(Number(raw) || 0);
+    case 'datetime':
+      return raw ? toLocalInput(String(raw)) : '';
     default:
       return raw === null || raw === undefined ? '' : String(raw);
   }
@@ -294,6 +305,12 @@ export function parseField(field: SettingField, value: FormValue): Parsed<unknow
       return parseCodecs(text);
     case 'url':
       return parseUrl(text);
+    case 'datetime': {
+      const trimmed = text.trim();
+      if (!trimmed) return ok('');
+      const iso = localToIso(trimmed);
+      return iso ? ok(iso) : fail('请选择有效的日期时间或留空');
+    }
   }
 }
 

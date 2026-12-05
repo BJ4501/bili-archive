@@ -109,10 +109,16 @@ export function registerLibraryRoutes(
     '/api/folders',
     {
       preHandler: admin,
-      schema: { body: Type.Object({ media_id: int64(true), monitored: Type.Boolean({ default: false }) }) },
+      schema: {
+        body: Type.Object({
+          media_id: int64(true),
+          monitored: Type.Boolean({ default: false }),
+          since: optionalText,
+        }),
+      },
     },
     async (request, reply) => {
-      const result = await folders.add(integer(request.body.media_id), request.body.monitored);
+      const result = await folders.add(integer(request.body.media_id), request.body.monitored, request.body.since);
       reply.code(201);
       return result;
     },
@@ -131,6 +137,7 @@ export function registerLibraryRoutes(
             Type.Union([Type.String({ pattern: '^(best|max:[0-9a-zA-Z+]+)$' }), Type.Null()]),
           ),
           full_comment_mode: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
+          since: Type.Optional(Type.Union([Type.String(), Type.Null()])),
         }),
       },
     },

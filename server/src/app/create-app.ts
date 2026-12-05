@@ -64,7 +64,7 @@ import { SettingsRepository } from '../modules/settings/repository.js';
 import { registerSettingsRoutes } from '../modules/settings/routes.js';
 import { SettingsService } from '../modules/settings/service.js';
 import { object, parseJson, text } from '../shared/json.js';
-import { epoch, systemClock, type Clock } from '../shared/time.js';
+import { epoch, parseTime, systemClock, type Clock } from '../shared/time.js';
 import { Mutex } from '../shared/async.js';
 import { defaultRegistry } from '../runtime/handlers.js';
 import { JobScheduler } from '../runtime/scheduler.js';
@@ -164,6 +164,7 @@ export async function createApp(
       accounts,
       new FavoritesApi(client),
       queue,
+      values,
       clock,
       logger,
     );
@@ -292,12 +293,18 @@ export async function createApp(
     runtime = new JobSystem(worker, scheduler, queue, library, values, schedules, logger);
 
     let historyEnabled = values.runtime().history_danmaku_enabled;
+    let favoriteSince = values.runtime().favorite_since;
     values.onChange = (updated) => {
       client!.limiter.setRate(updated.rate_limit_rps);
       fetcher.limiter.rate = updated.bandwidth_limit;
       // 只在历史弹幕功能从关闭变为开启时补扫，普通配置更新不重复遍历视频库。
       if (runtime!.started && updated.history_danmaku_enabled && !historyEnabled) runtime!.sweepHistory();
       historyEnabled = updated.history_danmaku_enabled;
+      // 全局收藏起点前移（含改为不限制）时，立即为继承全局的监控收藏夹排入同步任务。
+      const prevEpoch = favoriteSince ? epoch(parseTime(favoriteSince)) : 0;
+      const nextEpoch = updated.favorite_since ? epoch(parseTime(updated.favorite_since)) : 0;
+      if (nextEpoch < prevEpoch) folders.resyncInheriting();
+      favoriteSince = updated.favorite_since;
       worker.wake();
     };
 

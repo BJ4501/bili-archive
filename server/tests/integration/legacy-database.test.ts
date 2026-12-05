@@ -28,9 +28,16 @@ describe('SQLite migration and persisted data compatibility', () => {
     expect(await migrate(current, join(root, 'backups'))).toBeNull();
     const legacy = open(join(root, 'legacy.db'));
     legacy.exec(await fixtureText('schema.sql'));
-    // 订阅表是 Node 版新增的结构，其余部分仍须与旧库一致。
-    expect(schema(current).filter((row) => !row.name.includes('subscription'))).toEqual(schema(legacy));
-    expect(current.get<{ version_num: string }>('SELECT version_num FROM alembic_version')?.version_num).toBe('0013');
+    // 订阅表和收藏夹起始时间列是 Node 版新增的结构，其余部分仍须与旧库一致。
+    const normalized = schema(current)
+      .filter((row) => !row.name.includes('subscription'))
+      .map((row) =>
+        row.name === 'favorite_folder'
+          ? { ...row, sql: row.sql.replace(', since DATETIME, synced_since DATETIME', '') }
+          : row,
+      );
+    expect(normalized).toEqual(schema(legacy));
+    expect(current.get<{ version_num: string }>('SELECT version_num FROM alembic_version')?.version_num).toBe('0014');
     expect(current.get<{ journal_mode: string }>('PRAGMA journal_mode')?.journal_mode).toBe('wal');
     expect(current.get<{ foreign_keys: bigint }>('PRAGMA foreign_keys')?.foreign_keys).toBe(1n);
   });
@@ -68,9 +75,9 @@ describe('SQLite migration and persisted data compatibility', () => {
       '2026-10-21 01:02:03.456789',
     ]);
     const backup = await migrate(db, join(root, 'backups'));
-    expect(db.get<{ version_num: string }>('SELECT version_num FROM alembic_version')?.version_num).toBe('0013');
+    expect(db.get<{ version_num: string }>('SELECT version_num FROM alembic_version')?.version_num).toBe('0014');
     expect(db.get<{ mid: bigint }>('SELECT mid FROM bili_user')?.mid).toBe(9007199254740993n);
-    if (revision === '0013') {
+    if (revision === '0014') {
       expect(backup).toBeNull();
     } else {
       expect(backup).not.toBeNull();

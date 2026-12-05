@@ -152,6 +152,7 @@ export default function SettingsPage() {
                         />
                       ) : (
                         <Input
+                          type={field.kind === 'datetime' ? 'datetime-local' : undefined}
                           value={String(form[field.key] ?? '')}
                           onChange={(event) => edit(field.key, event.currentTarget.value)}
                           name={field.key}

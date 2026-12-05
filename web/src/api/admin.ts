@@ -65,10 +65,13 @@ export interface AdminFolder {
   monitored: boolean;
   quality_policy: string | null;
   full_comment_mode: boolean;
+  since: string | null;
+  effective_since: string | null;
   media_count: number | null;
   mtime: string | null;
   last_synced_at: string | null;
   items: number;
+  archived_items: number;
   listed: boolean | null;
 }
 
@@ -127,6 +130,7 @@ export interface FolderPatch {
   monitored?: boolean;
   quality_policy?: string | null;
   full_comment_mode?: boolean;
+  since?: string | null;
 }
 
 export type SettingsValues = Record<string, unknown>;
@@ -288,8 +292,8 @@ export const listFolders = (remote: boolean, signal?: AbortSignal) =>
   api.get<AdminFolderList>('/api/folders', { remote }, signal);
 
 /** 添加收藏夹；启用监控时响应可能附带同步任务。 */
-export const addFolder = (mediaId: number, monitored: boolean) =>
-  api.post<FolderResult>('/api/folders', { media_id: mediaId, monitored });
+export const addFolder = (mediaId: number, monitored: boolean, since?: string) =>
+  api.post<FolderResult>('/api/folders', { media_id: mediaId, monitored, ...(since ? { since } : {}) });
 
 /** 部分更新收藏夹配置；quality_policy 为 null 时跟随全局策略。 */
 export const patchFolder = (mediaId: number, patch: FolderPatch) => api.patch<FolderResult>(folderPath(mediaId), patch);

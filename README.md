@@ -42,6 +42,7 @@ services:
       # - RATE_LIMIT_RPS=0.5       # B 站 API 请求速率上限
       # - PUBLIC_BASE_URL=         # 外部访问地址（使用反代或油猴脚本时建议填写）
       # - WEBHOOK_URL=             # 异常与风控告警 Webhook 地址
+      # - FAVORITE_SINCE=          # 收藏夹默认归档起点（UTC 时间或日期，留空不限制）
       # - DISK_MIN_FREE_RATIO=0.10 # 剩余空间比例低于 10% 时暂停新下载并告警
       # - DISK_MIN_FREE_BYTES=50G  # 剩余空间低于 50 GiB 时暂停新下载并告警
     volumes:

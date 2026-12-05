@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { backupDatabase } from './backup.js';
 import type { Database } from './database.js';
 
-export const revisions = Array.from({ length: 13 }, (_, index) => String(index + 1).padStart(4, '0'));
-export const HEAD_REVISION = '0013';
+export const revisions = Array.from({ length: 14 }, (_, index) => String(index + 1).padStart(4, '0'));
+export const HEAD_REVISION = '0014';
 
 /** 沿用旧库的 Alembic 版本表；无版本返回 null，多分支版本拒绝自动升级。 */
 export function currentRevision(db: Database): string | null {

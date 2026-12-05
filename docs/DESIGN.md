@@ -73,6 +73,7 @@ CLI 创建配置目录和日志，应用工厂执行数据库迁移、加载运�
 | `RATE_LIMIT_RPS`、`BANDWIDTH_LIMIT` | B 站 API 每秒 0.5 次；媒体下载默认不限带宽 |
 | `QUALITY_POLICY`、`CODEC_PREFERENCE` | `max:1080p`；依次偏好 `avc`、`hevc`、`av1` |
 | `HISTORY_DANMAKU_ENABLED` | 默认开启历史弹幕回填 |
+| `FAVORITE_SINCE` | 收藏夹默认归档起点（UTC 时间或日期），留空表示不限制 |
 | `DISK_MIN_FREE_RATIO`、`DISK_MIN_FREE_BYTES` | 10%、50 GiB；任一阈值不足即视为低磁盘空间 |
 | `PUBLIC_BASE_URL` | 浏览器可访问的 NAS 地址，用于脚本更新地址等响应 |
 | `OPS_SNAPSHOT_INTERVAL` | 默认 30 分钟，最小 1 分钟；运维采样保留 180 天 |
@@ -88,6 +89,10 @@ CLI 创建配置目录和日志，应用工厂执行数据库迁移、加载运�
 系统支持主号、小号两种模式，同一时间只有一个当前 B 站账号。支持扫码登录和 Cookie 导入；Cookie 缺少 `refresh_token` 时无法自动刷新。凭证与设备指纹加密存入数据库，风控状态也会保存并在启动时恢复。
 
 收藏夹同步比较远端条目数和修改时间，按需分页读取并核对成员。普通视频资源（`type=2`）进入视频归档流程；其他资源类型只登记收藏关系。取消收藏会更新关系上的 `unfavorited_at`，不会自动删除本地视频。
+
+- 归档起点支持全局默认（`FAVORITE_SINCE`）与单收藏夹覆盖（`favorite_folder.since`）；覆盖值为 `NULL` 时继承全局，设为 `1970-01-01T00:00:00Z` 表示本收藏夹显式不限制。
+- 收藏时间早于生效起点的视频只登记收藏关系，不创建视频记录与任务，因此范围外视频在 B 站失效时无法自动抢救；已有视频记录的旧条目照常复查。
+- `synced_since` 记录上次成功同步的生效起点；起点前移时进入回填模式，忽略快速跳过与已知条目提前停止，补录新纳入区间的视频；起点后移保留已归档和已入队内容。
 
 依据：[accounts/service.ts](../server/src/modules/accounts/service.ts)、[library/folders-service.ts](../server/src/modules/library/folders-service.ts)。
 

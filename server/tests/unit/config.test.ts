@@ -66,4 +66,12 @@ describe('existing settings and environment behavior', () => {
     expect(loadSettings({ ...base, NODE_ENV: 'production' }).api_docs_enabled).toBe(false);
     expect(loadSettings({ ...base, NODE_ENV: 'production', API_DOCS_ENABLED: 'true' }).api_docs_enabled).toBe(true);
   });
+
+  it('parses and validates favorite_since', () => {
+    expect(parseRuntime({}).favorite_since).toBe('');
+    expect(parseRuntime({ favorite_since: '2026-11-05' }).favorite_since).toBe('2026-11-05T00:00:00Z');
+    expect(parseRuntime({ favorite_since: '2026-11-05T08:00:00+08:00' }).favorite_since).toBe('2026-11-05T00:00:00Z');
+    expect(parseRuntime({ favorite_since: '   ' }).favorite_since).toBe('');
+    expect(() => parseRuntime({ favorite_since: 'not-a-date' })).toThrow('favorite_since');
+  });
 });

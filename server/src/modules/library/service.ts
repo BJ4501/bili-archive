@@ -8,7 +8,7 @@ import { MANUAL, NORMAL, SUSPECT, type JobRequest } from '../../jobs/types.js';
 import type { JobQueue } from '../../jobs/queue.js';
 import { DomainError } from '../../shared/errors.js';
 import { integer, number, optionalObject, text, type JsonObject } from '../../shared/json.js';
-import { epoch, optionalTime, utc, type Clock } from '../../shared/time.js';
+import { epoch, optionalTime, parseTime, type Clock } from '../../shared/time.js';
 import type { Mutex } from '../../shared/async.js';
 import type { SettingsService } from '../settings/service.js';
 import type { CatalogRepository } from './catalog-repository.js';
@@ -43,9 +43,7 @@ export function moment(value: string | undefined): string | undefined {
   if (!value) return undefined;
 
   try {
-    if (/^\d+$/.test(value)) return utc(new Date(Number(value) * 1000));
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value.replace(' ', 'T');
-    return utc(/(?:Z|[+-]\d{2}:\d{2})$/.test(date) ? date : `${date}+00:00`);
+    return parseTime(value);
   } catch {
     throw new DomainError('invalid', `bad time '${value}'`);
   }

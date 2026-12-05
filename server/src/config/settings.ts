@@ -1,5 +1,6 @@
 import { join, resolve } from 'node:path';
 import type { JsonObject } from '../shared/json.js';
+import { apiTime, parseTime } from '../shared/time.js';
 
 /** 一天内的秒数区间，start 大于 end 时跨午夜，端点按左闭右开处理。 */
 export type QuietWindow = {
@@ -22,6 +23,7 @@ export interface RuntimeSettings {
   hdr: boolean;
   extra_audio: boolean;
   history_danmaku_enabled: boolean;
+  favorite_since: string;
   disk_min_free_ratio: number;
   disk_min_free_bytes: number;
 }
@@ -63,6 +65,7 @@ export const RUNTIME_DEFAULTS: RuntimeSettings = {
   hdr: false,
   extra_audio: false,
   history_danmaku_enabled: true,
+  favorite_since: '',
   disk_min_free_ratio: 0.1,
   disk_min_free_bytes: 50 * 1024 ** 3,
 };
@@ -224,6 +227,17 @@ export function qualityPolicy(value: unknown): string {
   return result;
 }
 
+/** 空串表示不限制；非空值规范为 UTC Z 时间串，非法值抛出 TypeError。 */
+export function parseFavoriteSince(value: unknown): string {
+  const input = strip(string(value));
+  if (!input) return '';
+  try {
+    return apiTime(parseTime(input))!;
+  } catch {
+    throw new TypeError(`invalid favorite_since '${input}'`);
+  }
+}
+
 /** 为缺失字段补默认值后统一校验；任一字段失败即拒绝整套运行参数。 */
 export function parseRuntime(input: Record<string, unknown>): RuntimeSettings {
   const value = (key: keyof RuntimeSettings) => (input[key] === undefined ? RUNTIME_DEFAULTS[key] : input[key]);
@@ -241,6 +255,7 @@ export function parseRuntime(input: Record<string, unknown>): RuntimeSettings {
     hdr: parseBoolean(value('hdr')),
     extra_audio: parseBoolean(value('extra_audio')),
     history_danmaku_enabled: parseBoolean(value('history_danmaku_enabled')),
+    favorite_since: parseFavoriteSince(value('favorite_since')),
     disk_min_free_ratio: numeric(value('disk_min_free_ratio')),
     disk_min_free_bytes: parseSize(value('disk_min_free_bytes')),
   };
