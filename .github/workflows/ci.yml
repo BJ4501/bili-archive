@@ -27,6 +27,8 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: server/package-lock.json
+      - name: 安装 ffmpeg（服务端媒体测试依赖）
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: 安装依赖
         run: npm ci
       - name: 检查代码格式
