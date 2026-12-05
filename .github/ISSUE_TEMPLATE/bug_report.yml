@@ -1,0 +1,36 @@
+name: 问题反馈 (Bug Report)
+description: 报告程序缺陷、部署异常或与预期不符的行为
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 清晰描述发生了什么问题，以及预期行为是什么。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 列出复现该问题的操作步骤。
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 填写部署方式与版本信息。
+      value: |
+        - 部署方式：Docker Compose / 本地开发
+        - 架构：linux/amd64 / linux/arm64
+        - 浏览器（如涉及 Web 或油猴脚本）：
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志
+      description: 粘贴相关日志输出（请注意自行脱敏 Cookie、Token、APP_SECRET_KEY 与管理员密码）。
+      render: text

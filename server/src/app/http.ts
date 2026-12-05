@@ -54,16 +54,19 @@ export async function createHttp(settings: Settings, logger: FastifyBaseLogger, 
     });
   }
 
-  await app.register(swagger, { openapi: { info: { title: 'Bili-Archive', version } } });
-  await app.register(swaggerUi, { routePrefix: '/docs' });
-  app.get('/openapi.json', { schema: { hide: true }, exposeHeadRoute: true }, () => app.swagger());
-  app.get('/redoc', { schema: { hide: true }, exposeHeadRoute: true }, (_request, reply) =>
-    reply.type('text/html').send(`<!doctype html>
+  // 仅在非生产环境或显式开启时暴露 API 文档，避免生产实例对外公开接口结构。
+  if (settings.api_docs_enabled) {
+    await app.register(swagger, { openapi: { info: { title: 'Bili-Archive', version } } });
+    await app.register(swaggerUi, { routePrefix: '/docs' });
+    app.get('/openapi.json', { schema: { hide: true }, exposeHeadRoute: true }, () => app.swagger());
+    app.get('/redoc', { schema: { hide: true }, exposeHeadRoute: true }, (_request, reply) =>
+      reply.type('text/html').send(`<!doctype html>
 <html><head><title>Bili-Archive - ReDoc</title><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body { margin: 0; padding: 0; }</style></head>
 <body><redoc spec-url="/openapi.json"></redoc>
 <script src="https://cdn.jsdelivr.net/npm/redoc@2/bundles/redoc.standalone.js"></script></body></html>`),
-  );
+    );
+  }
 
   const web = registerWeb(app, settings.web_dist_dir);
   // 已知错误保留公开契约，未知异常只记服务端日志，不把内部错误详情返回客户端。

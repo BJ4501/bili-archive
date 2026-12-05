@@ -12,7 +12,7 @@ const INDEX = '<!doctype html><div id="root">测试页面</div>',
 afterEach(async () => {
   for (const app of applications.splice(0)) await app.close();
 });
-async function web(mode: 'built' | 'missing' | 'none' = 'built') {
+async function web(mode: 'built' | 'missing' | 'none' = 'built', overrides: Record<string, unknown> = {}) {
   const root = await temporaryDirectory(),
     dist = join(root, 'dist'),
     dispatcher = new MockAgent();
@@ -35,6 +35,7 @@ async function web(mode: 'built' | 'missing' | 'none' = 'built') {
         config_dir: join(root, 'config'),
         data_dir: join(root, 'data'),
         web_dist_dir: mode === 'none' ? null : dist,
+        ...overrides,
       },
     ),
   });
@@ -127,6 +128,12 @@ describe('legacy Web hosting contract', () => {
     for (const path of ['/openapi.json', '/redoc']) {
       const head = await app.inject({ method: 'HEAD', url: path });
       expect([head.statusCode, head.body]).toEqual([200, '']);
+    }
+  });
+  it('hides OpenAPI, Swagger and ReDoc in production', async () => {
+    const app = await web('built', { node_env: 'production' });
+    for (const path of ['/openapi.json', '/docs/', '/redoc']) {
+      expect((await app.inject(path)).statusCode).toBe(404);
     }
   });
   it('reports an unbuilt configured Web UI without preventing API startup', async () => {

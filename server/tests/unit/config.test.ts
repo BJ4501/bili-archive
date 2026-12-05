@@ -59,4 +59,11 @@ describe('existing settings and environment behavior', () => {
     expect(parseQuietHours('')).toEqual([]);
     expect(() => parseQuietHours('25:00-00:00')).toThrow();
   });
+
+  it('disables API docs by default in production unless explicitly enabled', () => {
+    const base = { APP_SECRET_KEY: '0123456789abcdef' };
+    expect(loadSettings(base).api_docs_enabled).toBe(true);
+    expect(loadSettings({ ...base, NODE_ENV: 'production' }).api_docs_enabled).toBe(false);
+    expect(loadSettings({ ...base, NODE_ENV: 'production', API_DOCS_ENABLED: 'true' }).api_docs_enabled).toBe(true);
+  });
 });

@@ -42,6 +42,7 @@ export interface Settings extends RuntimeSettings {
   userscript_path: string | null;
   host: string;
   port: number;
+  api_docs_enabled: boolean;
   db_path: string;
   backup_dir: string;
   log_dir: string;
@@ -316,6 +317,10 @@ export function loadSettings(
     userscript_path: input.userscript_path ? resolve(string(input.userscript_path)) : null,
     host: string(input.host ?? '0.0.0.0'),
     port: whole(input.port ?? 8686),
+    api_docs_enabled:
+      input.api_docs_enabled !== undefined && input.api_docs_enabled !== ''
+        ? parseBoolean(input.api_docs_enabled)
+        : strip(string(input.node_env ?? 'development')).toLowerCase() !== 'production',
     db_path: join(config, 'app.db'),
     backup_dir: join(config, 'backups'),
     log_dir: join(config, 'logs'),
