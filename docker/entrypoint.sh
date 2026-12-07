@@ -34,4 +34,4 @@ if [ "$(stat -c %u:%g "$DATA_DIR")" != "$PUID:$PGID" ]; then
     chown -R app:app "$DATA_DIR"
 fi
 
-exec gosu app "$@"
+exec su-exec app "$@"

@@ -78,7 +78,7 @@ CLI 创建配置目录和日志，应用工厂执行数据库迁移、加载运�
 | `PUBLIC_BASE_URL` | 浏览器可访问的 NAS 地址，用于脚本更新地址等响应 |
 | `OPS_SNAPSHOT_INTERVAL` | 默认 30 分钟，最小 1 分钟；运维采样保留 180 天 |
 
-容器默认以 root 运行入口脚本，按 `PUID`、`PGID` 调整目录属主，再通过 `gosu` 降权。媒体下载、格式检查、封面缩放和导出依赖 ffmpeg/ffprobe；在容器外运行时需自行安装。
+容器默认以 root 运行入口脚本，按 `PUID`、`PGID` 调整目录属主，再通过 `su-exec` 降权。媒体下载、格式检查、封面缩放和导出依赖 ffmpeg/ffprobe；在容器外运行时需自行安装。
 
 依据：[config/settings.ts](../server/src/config/settings.ts)、[settings/service.ts](../server/src/modules/settings/service.ts)、[entrypoint.sh](../docker/entrypoint.sh)、[operations/service.ts](../server/src/modules/operations/service.ts)。
 
