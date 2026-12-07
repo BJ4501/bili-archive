@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MockAgent } from 'undici';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -5,11 +6,13 @@ import { createApp, type Application } from '../../src/app/create-app.js';
 import { loadSettings } from '../../src/config/settings.js';
 import { Database } from '../../src/infrastructure/database/database.js';
 import { bv2av } from '../../src/integrations/bilibili/identity.js';
-import { object, parseJson, type JsonObject } from '../../src/shared/json.js';
+import { object, parseJson, text, type JsonObject } from '../../src/shared/json.js';
 import { copyLegacyArchives, fixtureJson, fixtureText, temporaryDirectory } from '../support/fixtures.js';
 
 const samples = await fixtureJson<Record<string, JsonObject>>('api.json');
 const textSamples = await fixtureJson<Record<string, { body: string; content_type: string }>>('api-text.json');
+const pkg = object(parseJson(await readFile(new URL('../../package.json', import.meta.url), 'utf8')));
+const version = text(pkg.version);
 const applications: Application[] = [];
 afterEach(async () => {
   for (const app of applications.splice(0)) await app.close();
@@ -76,6 +79,11 @@ describe('legacy HTTP fixtures', () => {
       expect({ ...body, folders }).toEqual(samples[path]);
       return;
     }
+    if (path === '/api/health') {
+      // 版本号随 package.json 演进，其余健康检查字段须与旧接口完全一致。
+      expect(body).toEqual({ ...samples[path], version });
+      return;
+    }
     expect(body).toEqual(samples[path]);
   });
   it.each(Object.entries(textSamples))('keeps legacy export %s', async (path, sample) => {
@@ -83,6 +91,10 @@ describe('legacy HTTP fixtures', () => {
     const response = await app.http.inject({ url: path, headers });
     expect(response.statusCode, response.body).toBe(200);
     expect(response.headers['content-type']).toBe(sample.content_type);
+    if (path === '/metrics') {
+      expect(response.body).toBe(sample.body.replace('version="0.1.0"', `version="${version}"`));
+      return;
+    }
     expect(response.body).toBe(sample.body);
   });
 });
