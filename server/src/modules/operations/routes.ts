@@ -17,6 +17,8 @@ export function registerJobRoutes(app: HttpApp, jobs: JobsService, auth: AuthSer
       preHandler: admin,
       schema: {
         querystring: Type.Object({
+          q: Type.Optional(Type.String({ maxLength: 200 })),
+          include_video: Type.Optional(Type.Boolean()),
           status: Type.Optional(Type.String()),
           priority: Type.Optional(Type.Integer({ minimum: 0, maximum: 4 })),
           type: Type.Optional(Type.String()),

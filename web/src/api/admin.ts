@@ -146,6 +146,8 @@ export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancell
 
 /** 后台任务快照；运行状态和租约由服务端维护，前端只提交重试或取消请求。 */
 export interface Job {
+  video_title?: string;
+  video_bvid?: string;
   id: number;
   type: string;
   target: string;

@@ -26,3 +26,23 @@ export const jobStatusLabel = (s: string): string => JOB_STATUS_LABELS[s as JobS
 
 export const canRetry = (s: JobStatus): boolean => s === 'failed' || s === 'cancelled';
 export const canCancel = (s: JobStatus): boolean => s === 'queued' || s === 'running';
+
+const types: Record<string, string> = {
+  rescue: '视频抢救',
+  download: '视频下载',
+  danmaku: '弹幕抓取',
+  comment: '评论抓取',
+  meta_refresh: '元数据刷新',
+  quality_probe: '画质检测',
+  folder_sync: '收藏夹同步',
+  subscription_sync: '订阅同步',
+  danmaku_history: '历史弹幕回填',
+  comment_full: '完整评论抓取',
+};
+export const jobTypeLabel = (type: string) => (Object.hasOwn(types, type) ? types[type] : type);
+
+export function jobErrorSummary(error: string) {
+  if (/^bilibili error -404\b/i.test(error)) return 'B 站未找到目标（-404）';
+  if (/^(HTTP )?503\b/i.test(error)) return '服务暂时不可用（503）';
+  return error;
+}

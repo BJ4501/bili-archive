@@ -31,6 +31,8 @@ export interface JobRequest {
 /** 持久化任务状态，attempts 在领取时递增，租约 owner 用于校验执行者的结算权限。 */
 export type JobView = {
   id: bigint;
+  video_title?: string;
+  video_bvid?: string;
   type: string;
   target: string;
   dedup_key: string;
@@ -50,6 +52,8 @@ export interface JobFilter {
   statuses?: readonly JobStatus[];
   priority?: number;
   job_type?: string;
+  q?: string;
+  include_video?: boolean;
   limit?: number;
   offset?: number;
 }

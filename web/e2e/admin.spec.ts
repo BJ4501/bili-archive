@@ -325,20 +325,49 @@ test('settings: validation, save survives reload, reset to env', async ({ page, 
   await expect(pollRow.getByText('已覆盖')).toHaveCount(0);
 });
 
+test('jobs: responsive queue and details', async ({ page, seed }) => {
+  await openLoggedIn(page, seed.password, '/admin/jobs');
+  const table = page.getByRole('table', { name: '任务列表' });
+  await expect(table.getByText('元数据刷新').first()).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [1440, 963, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 940 });
+    expect(await table.evaluate((t) => t.scrollWidth <= t.clientWidth + 2)).toBeTruthy();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (width === 1440 || width === 390)
+      await page.screenshot({ path: 'test-results/jobs-' + width + '.jpg', quality: 93, animations: 'disabled' });
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await table.getByText('元数据刷新').first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.screenshot({ path: 'test-results/jobs-detail.jpg', quality: 93, animations: 'disabled' });
+});
+
 test('jobs: filter, retry and cancel', async ({ page, seed }) => {
   await openLoggedIn(page, seed.password, '/admin/jobs');
   const table = page.getByRole('table', { name: '任务列表' });
-  await expect(table.getByText(`bilibili error -404 ${seed.xss}`)).toBeVisible();
-
-  await page.getByLabel('状态').selectOption('failed');
+  const tabs = page.getByRole('group', { name: '任务状态' });
+  const keyword = page.getByLabel('任务关键词');
+  await keyword.fill('多P与换源');
+  await keyword.press('Enter');
+  await expect(table.locator('tbody tr')).toHaveCount(3);
+  await page.reload();
+  await expect(keyword).toHaveValue('多P与换源');
+  await page.getByRole('button', { name: '重置筛选' }).click();
+  await tabs.getByText('失败', { exact: true }).click();
   await expect(table.getByTestId('job-status')).toHaveText(['失败', '失败']);
-  await page.getByLabel('状态').selectOption('');
-  await page.getByLabel('优先级').selectOption('1');
+  await table.getByText('元数据刷新').first().click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer).toContainText(`bilibili error -404 ${seed.xss}`);
+  await page.keyboard.press('Escape');
+  await tabs.getByText('全部', { exact: true }).click();
+  await expect(tabs.getByText('全部', { exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('优先级', { exact: true }).selectOption('1');
   await expect(table.locator('tbody tr').filter({ hasNotText: 'P1 下载' })).toHaveCount(0);
   await expect(table.locator('tbody tr').filter({ hasText: seed.videos.pending })).toHaveCount(1);
-  await page.getByLabel('优先级').selectOption('');
+  await page.getByLabel('优先级', { exact: true }).selectOption('');
 
-  const failed = table.getByRole('row').filter({ hasText: 'meta_refresh' }).filter({ hasText: seed.videos.deleted });
+  const failed = table.getByRole('row').filter({ hasText: '元数据刷新' }).filter({ hasText: seed.videos.deleted });
   await expect(failed.getByTestId('job-status')).toHaveText('失败');
   await failed.getByRole('button', { name: '重试' }).click();
   await expect(page.getByRole('status')).toHaveText(/^任务 #\d+ 已重新排队$/);
@@ -346,11 +375,12 @@ test('jobs: filter, retry and cancel', async ({ page, seed }) => {
   await expect(failed.getByRole('button', { name: '重试' })).toHaveCount(0);
 
   await failed.getByRole('button', { name: '取消' }).click();
+  await page.getByRole('button', { name: '确认取消' }).click();
   await expect(page.getByRole('status')).toHaveText(/^任务 #\d+ 已取消$/);
   await expect(failed.getByTestId('job-status')).toHaveText('已取消');
   await expect(failed.getByRole('button', { name: '重试' })).toBeVisible();
 
-  await page.getByLabel('状态').selectOption('cancelled');
+  await tabs.getByText('已取消', { exact: true }).click();
   await expect(table.getByRole('row').filter({ hasText: seed.videos.deleted })).toHaveCount(1);
 });
 

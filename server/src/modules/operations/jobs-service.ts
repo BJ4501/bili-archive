@@ -10,11 +10,21 @@ export class JobsService {
   constructor(private readonly queue: JobQueue) {}
 
   /** items 和 total 按筛选条件计算，counts 保持全队列统计，供优先级总览使用。 */
-  list(query: { status?: string; priority?: number; type?: string; page: number; page_size: number }): JsonObject {
+  list(query: {
+    q?: string;
+    include_video?: boolean;
+    status?: string;
+    priority?: number;
+    type?: string;
+    page: number;
+    page_size: number;
+  }): JsonObject {
     const filter = {
       statuses: enumList(query.status, JOB_STATUSES, 'JobStatus'),
       priority: query.priority,
       job_type: query.type,
+      q: query.q?.trim(),
+      include_video: query.include_video,
     };
     const counts = this.queue.counts();
     return {

@@ -7,6 +7,8 @@ import type { ClaimOptions, JobFilter, JobRequest, JobStatus, JobView } from './
 function view(row: SqlRow): JobView {
   return {
     id: integer(row.id),
+    ...(typeof row.video_title === 'string' ? { video_title: row.video_title } : {}),
+    ...(typeof row.video_bvid === 'string' ? { video_bvid: row.video_bvid } : {}),
     type: text(row.type),
     target: text(row.target),
     dedup_key: text(row.dedup_key),
@@ -38,6 +40,9 @@ type Patch = Partial<
   >
 >;
 
+const videoJoin = `LEFT JOIN video v ON v.aid=job.target AND job.type NOT IN ('folder_sync','subscription_sync')
+ LEFT JOIN video_revision r ON r.id=(SELECT max(id) FROM video_revision WHERE aid=v.aid)`;
+
 function filters(filter: JobFilter): { sql: string; values: SqlValue[] } {
   const where: string[] = [],
     values: SqlValue[] = [];
@@ -54,6 +59,12 @@ function filters(filter: JobFilter): { sql: string; values: SqlValue[] } {
     values.push(filter.job_type);
   }
 
+  if (filter.q) {
+    where.push(
+      `(instr(lower(v.bvid),lower(?)) OR instr(lower(r.title),lower(?)) OR instr(lower(job.target),lower(?)) OR CAST(job.id AS TEXT)=?)`,
+    );
+    values.push(filter.q, filter.q, filter.q, filter.q.replace(/^#/, ''));
+  }
   return { sql: where.length ? `WHERE ${where.join(' AND ')}` : '', values };
 }
 
@@ -151,17 +162,18 @@ export class JobRepository {
   list(filter: JobFilter = {}): JobView[] {
     const { sql, values } = filters(filter);
     return this.db
-      .all(`SELECT * FROM job ${sql} ORDER BY priority,sort_key,next_run_at,id LIMIT ? OFFSET ?`, [
-        ...values,
-        filter.limit ?? 100,
-        filter.offset ?? 0,
-      ])
+      .all(
+        `SELECT job.* ${filter.include_video ? ',v.bvid AS video_bvid,r.title AS video_title' : ''}
+ FROM job ${filter.include_video || filter.q ? videoJoin : ''} ${sql}
+ ORDER BY priority,sort_key,next_run_at,job.id LIMIT ? OFFSET ?`,
+        [...values, filter.limit ?? 100, filter.offset ?? 0],
+      )
       .map(view);
   }
 
   count(filter: JobFilter = {}): number {
     const { sql, values } = filters(filter);
-    return number(this.db.get(`SELECT count(*) AS count FROM job ${sql}`, values)?.count);
+    return number(this.db.get(`SELECT count(*) AS count FROM job ${filter.q ? videoJoin : ''} ${sql}`, values)?.count);
   }
 
   counts(): JsonObject {

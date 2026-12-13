@@ -1,0 +1,528 @@
+.jobs-view {
+  container: jobs / inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.jobs-view .admin-head h1 {
+  width: auto;
+}
+.jq-updated,
+.jq-auto,
+.jq-filters > span,
+.jq-table small,
+.jq-priority,
+.jq-time,
+.jq-overview summary,
+.jq-empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+.jq-auto,
+.jq-metrics button,
+.jq-overview summary,
+.jq-filters,
+.jq-tabs,
+.jq-actions div,
+.jq-link,
+.jq-task button:first-child,
+.jq-drawer header,
+.jq-video div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.jq-auto {
+  cursor: pointer;
+  color: var(--text);
+}
+.jq-auto input {
+  appearance: none;
+  width: 32px;
+  height: 18px;
+  border-radius: 20px;
+  background: var(--border-strong);
+  padding: 3px;
+  cursor: pointer;
+}
+.jq-auto input:checked {
+  background: var(--accent-ink);
+}
+.jq-auto input:after {
+  content: '';
+  display: block;
+  width: 12px;
+  height: 12px;
+  background: white;
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+.jq-auto input:checked:after {
+  transform: translateX(14px);
+}
+.jq-overview,
+.jq-list {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+}
+.jq-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+.jq-metrics button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  text-align: left;
+  column-gap: 14px;
+  row-gap: 2px;
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--muted);
+}
+.jq-metrics button:hover,
+.jq-tabs button:hover,
+.jq-table tbody tr:hover,
+.jq-overview summary:hover {
+  background: var(--surface-hover);
+}
+.jq-metrics button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.jq-metrics strong {
+  color: var(--text);
+  font-size: 26px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.jobs-view .jq-metrics .icon {
+  grid-row: span 2;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  padding: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+}
+.jq-metrics button:nth-child(2) .icon {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+.jq-metrics button:nth-child(3) .icon {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+.jq-metrics button:last-child .icon {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.jq-metrics button:last-child strong,
+.jq-table .jq-error {
+  color: var(--danger);
+}
+.jq-overview summary {
+  padding: 10px 20px;
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+  list-style: none;
+}
+.jq-overview summary::-webkit-details-marker {
+  display: none;
+}
+.jq-overview details[open] .icon {
+  transform: rotate(180deg);
+}
+.jq-overview table,
+.jq-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.jq-overview :is(th, td) {
+  text-align: center;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+}
+.jq-overview th,
+.jq-table th {
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--surface-hover);
+}
+.jq-overview small {
+  margin-left: 5px;
+  font-size: 12px;
+}
+.jq-toolbar {
+  padding: 0 20px;
+}
+.jq-tabs {
+  gap: 18px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.jq-tabs button {
+  padding: 14px 2px 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+}
+.jq-tabs button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.jq-filters {
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 0;
+}
+.jq-filters form,
+.jq-filters label {
+  position: relative;
+}
+.jq-filters form {
+  width: min(300px, 100%);
+}
+.jq-filters input,
+.jq-filters select {
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  padding: 0 34px 0 12px;
+  width: 100%;
+  font-size: 13px;
+  appearance: none;
+}
+.jq-filters select {
+  cursor: pointer;
+  min-width: 128px;
+}
+.jq-filters form button,
+.jq-filters label .icon {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.jq-filters label .icon {
+  pointer-events: none;
+  padding: 10px;
+}
+.jq-filters > span {
+  margin-left: auto;
+}
+.jq-link {
+  color: var(--accent-ink);
+  font-size: 13px;
+  gap: 2px;
+}
+.jq-link:hover,
+.jq-task button:hover,
+.jq-target a:hover {
+  text-decoration: underline;
+}
+.jq-table :is(td, th) {
+  padding: 13px 12px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+.jq-table th {
+  padding-block: 10px;
+}
+.jq-table :is(td, th):first-child {
+  padding-left: 20px;
+  width: 22%;
+}
+.jq-table :is(td, th):nth-child(3) {
+  width: 112px;
+}
+.jq-table :is(td, th):nth-child(4) {
+  width: 88px;
+}
+.jq-table :is(td, th):nth-child(5) {
+  width: 152px;
+}
+.jq-table :is(td, th):last-child {
+  width: 146px;
+  text-align: right;
+  padding-right: 20px;
+}
+.jq-task button:first-child {
+  font-weight: 600;
+  font-size: 14px;
+}
+.jq-task .icon,
+.jq-link .icon,
+.jq-overview .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--accent-ink);
+}
+.jq-table small,
+.jq-error {
+  display: block;
+  margin-top: 4px;
+  text-align: left;
+}
+.jq-task small {
+  padding-left: 24px;
+}
+.jq-error,
+.jq-target a,
+.jq-target span {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jq-target a {
+  font-size: 14px;
+  color: var(--text);
+}
+.jq-target a:hover {
+  color: var(--accent-ink);
+}
+.jq-target small,
+.jq-time,
+.jq-priority {
+  white-space: nowrap;
+}
+.jq-time small {
+  margin: 0 0 2px;
+}
+.jq-actions div {
+  justify-content: flex-end;
+  gap: 12px;
+}
+.jq-actions button,
+.jq-drawer footer button {
+  min-height: 34px;
+}
+.jq-retry,
+.jq-cancel {
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
+.jq-cancel {
+  color: var(--muted);
+  background: transparent;
+}
+.jq-retry:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.jq-cancel:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.jq-empty {
+  text-align: center;
+  padding: 42px 12px;
+  border-top: 1px solid var(--border);
+}
+.jq-empty .icon {
+  margin: auto;
+  width: 30px;
+  height: 30px;
+}
+.jq-empty p {
+  margin: 10px 0 16px;
+}
+.jq-drawer .ui-dialog {
+  margin: 0 0 0 auto;
+  width: min(440px, 100%);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 16px 0 0 16px;
+  overflow-wrap: anywhere;
+}
+.jq-drawer header,
+.jq-video div {
+  justify-content: space-between;
+}
+.jq-video,
+.jq-drawer pre {
+  margin-top: 16px;
+  border-radius: 10px;
+  padding: 14px;
+  background: var(--surface-hover);
+}
+.jq-video div {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.jq-drawer dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  margin: 22px 0;
+  padding-block: 18px;
+  border-block: 1px solid var(--border);
+}
+.jq-drawer dt {
+  color: var(--muted);
+}
+.jq-drawer dd,
+.jq-drawer footer {
+  text-align: right;
+}
+.jq-drawer pre {
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+.jq-drawer footer {
+  margin-top: 22px;
+}
+@container jobs (max-width: 880px) {
+  .jq-table :is(td, th):nth-child(5) {
+    display: none;
+  }
+  .jq-table :is(td, th):first-child {
+    width: 24%;
+  }
+  .jq-metrics {
+    gap: 4px;
+    padding: 10px;
+  }
+  .jq-metrics button {
+    padding: 8px;
+    column-gap: 8px;
+  }
+  .jobs-view .jq-metrics .icon {
+    width: 34px;
+    height: 34px;
+    padding: 7px;
+  }
+}
+@container jobs (max-width: 680px) {
+  .jobs-view .admin-head {
+    gap: 8px;
+  }
+  .jobs-view .admin-head h1 {
+    font-size: 21px;
+    gap: 5px;
+  }
+  .jq-updated {
+    display: none;
+  }
+  .jq-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .jq-metrics button {
+    column-gap: 12px;
+  }
+  .jq-metrics strong {
+    font-size: 21px;
+  }
+  .jq-overview small {
+    display: block;
+    margin: 0;
+    font-size: 11px;
+  }
+  .jq-toolbar {
+    padding: 0 12px;
+  }
+  .jq-tabs {
+    column-gap: 12px;
+    font-size: 13px;
+  }
+  .jq-tabs button {
+    padding: 10px 0 8px;
+  }
+  .jq-filters {
+    gap: 8px;
+    padding: 12px 0;
+  }
+  .jq-filters form {
+    width: 100%;
+  }
+  .jq-filters select {
+    min-width: 116px;
+  }
+  .jq-table,
+  .jq-table tbody {
+    display: block;
+  }
+  .jq-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    display: block;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .jq-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+    padding: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .jq-table tbody tr td:nth-child(n) {
+    padding: 0;
+    width: auto;
+    border: 0;
+    min-width: 0;
+  }
+  .jq-status {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .jq-target {
+    grid-column: 1/-1;
+  }
+  .jq-priority {
+    grid-column: 1;
+  }
+  .jq-actions {
+    grid-column: 2;
+  }
+  .jq-actions div {
+    gap: 6px;
+  }
+  .jq-time {
+    display: none;
+  }
+  .jq-task small {
+    padding: 0;
+  }
+  .jq-table .jq-error {
+    margin-top: 5px;
+  }
+  .jq-drawer .ui-dialog {
+    padding: 18px;
+  }
+}
+@container jobs (max-width: 460px) {
+  .jq-tabs {
+    justify-content: space-between;
+    column-gap: 4px;
+  }
+  .jq-tabs button:nth-child(3),
+  .jq-tabs button:nth-child(4) {
+    display: none;
+  }
+  .jq-filters > span {
+    font-size: 12px;
+  }
+}

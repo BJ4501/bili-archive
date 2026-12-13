@@ -1,204 +1,231 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { cancelJob, listJobs, retryJob, type Job } from '@/api/admin';
-import { useAction } from '@/shared/hooks/useAction';
 import { useResource } from '@/shared/hooks/useResource';
-import { formatDateTime } from '@/shared/lib/format';
+import { describeError } from '@/shared/lib/errors';
 import ActionResult from '@/shared/ui/ActionResult';
-import FilterSelect from '@/shared/ui/FilterSelect';
 import Pager from '@/shared/ui/Pager';
 import StatusMessage from '@/shared/ui/StatusMessage';
-import { Badge, Button, DataTable, checkClass } from '@/shared/ui/primitives';
+import { Button } from '@/shared/ui/primitives';
+import { ConfirmDialog } from '@/shared/ui/Dialog';
 import Icon from '@/shared/ui/Icon';
-import { JOB_STATUSES, PRIORITIES, canCancel, canRetry, jobStatusLabel, priorityLabel } from '../model/jobs';
-import {
-  AdminFilters,
-  AdminHeader,
-  AdminPage,
-  cellTitleClass,
-  cellErrorClass,
-  nowrapClass,
-} from '../components/structure';
+import { JOB_STATUSES, PRIORITIES, canRetry, jobStatusLabel, jobTypeLabel, priorityLabel } from '../model/jobs';
+import { AdminHeader, AdminPage } from '../components/structure';
+import JobOverview, { activeStatus } from '../components/JobOverview';
+import JobDetails, { JobRow } from '../components/JobDetails';
+import './jobs.css';
 
-const PAGE_SIZE = 50;
-const REFRESH_MS = 5000;
-const statusOptions = [
-  { value: '', label: '全部' },
-  { value: 'queued,running', label: '进行中' },
-  ...JOB_STATUSES.map((status) => ({ value: status, label: jobStatusLabel(status) })),
-];
-const priorityOptions = [
-  { value: '', label: '全部' },
-  ...PRIORITIES.map((priority) => ({ value: String(priority), label: priorityLabel(priority) })),
-];
+const statuses = ['', activeStatus, ...JOB_STATUSES];
+const pageSize = 50;
+const refreshMs = 5000;
 
-/** 按条件查看任务；重试或取消期间跳过定时刷新，完成后主动重载。 */
 export default function JobsPage() {
-  const [status, setStatus] = useState('');
-  const [priority, setPriority] = useState('');
-  const [page, setPage] = useState(1);
-  const [autoRefresh, setAutoRefresh] = useState(true);
-  const action = useAction();
-  const busy = useRef(action.busy);
-
-  useLayoutEffect(() => {
-    busy.current = action.busy;
-  }, [action.busy]);
-
+  const [params, setParams] = useSearchParams();
+  const status = statuses.find((s) => s === params.get('status')) ?? '';
+  const priority = PRIORITIES.find((p) => String(p) === params.get('priority'));
+  const q = params.get('q')?.trim().slice(0, 200) ?? '';
+  const requested = Number(params.get('page'));
+  const page = Number.isSafeInteger(requested) && requested > 0 && requested < 1e8 ? requested : 1;
+  const [auto, setAuto] = useState(true);
+  const [detail, setDetail] = useState<Job | null>(null);
+  const [cancel, setCancel] = useState<Job | null>(null);
+  const pending = useRef(new Set<number>());
+  const [working, setWorking] = useState<number[]>([]);
+  const [result, setResult] = useState<{ message?: string; failure?: string }>({});
   const query = {
     status: status || undefined,
-    priority: priority === '' ? undefined : Number(priority),
+    priority,
+    q: q || undefined,
     page,
-    page_size: PAGE_SIZE,
+    page_size: pageSize,
+    include_video: 'true',
   };
-  const { data, error, loading, reload } = useResource((signal) => listJobs(query, signal), JSON.stringify(query));
-
+  const key = JSON.stringify(query);
+  const { data, error, loading, reload } = useResource(
+    async (signal) => ({ list: await listJobs(query, signal), updated: new Date(), key }),
+    key,
+  );
+  const list = data?.key === key ? data.list : null;
+  const last = list ? Math.max(1, Math.ceil(list.total / pageSize)) : null;
+  function filter(changes: Record<string, string>) {
+    const next = new URLSearchParams(params);
+    next.delete('page');
+    for (const [name, value] of Object.entries(changes)) {
+      if (value) next.set(name, value);
+      else next.delete(name);
+    }
+    setParams(next);
+  }
   useEffect(() => {
-    if (!autoRefresh) return;
+    if (last !== null && page > last) {
+      const next = new URLSearchParams(params);
+      if (last === 1) next.delete('page');
+      else next.set('page', String(last));
+      setParams(next, { replace: true });
+    }
+  }, [last, page, params, setParams]);
+  useEffect(() => {
+    if (!auto || loading || working.length || detail || cancel) return;
+    const timer = setTimeout(() => void reload(), refreshMs);
+    return () => clearTimeout(timer);
+  }, [auto, loading, working, detail, cancel, reload]);
 
-    // 定时器读取最新操作状态，无需随按钮状态变化反复重建。
-    const timer = setInterval(() => {
-      if (!busy.current) void reload();
-    }, REFRESH_MS);
-
-    return () => clearInterval(timer);
-  }, [autoRefresh, reload]);
-
-  const retry = (job: Job) =>
-    action.run(async () => {
-      await retryJob(job.id);
+  async function execute(job: Job) {
+    if (pending.current.has(job.id)) return;
+    pending.current.add(job.id);
+    setWorking([...pending.current]);
+    setResult({});
+    try {
+      const retry = canRetry(job.status);
+      await (retry ? retryJob : cancelJob)(job.id);
+      setResult({ message: '任务 #' + job.id + (retry ? ' 已重新排队' : ' 已取消') });
       await reload();
-      return `任务 #${job.id} 已重新排队`;
-    });
-
-  const cancel = (job: Job) =>
-    action.run(async () => {
-      await cancelJob(job.id);
-      await reload();
-      return `任务 #${job.id} 已取消`;
-    });
-
+    } catch (err) {
+      setResult({ failure: '任务 #' + job.id + ' 操作失败：' + describeError(err) });
+    } finally {
+      pending.current.delete(job.id);
+      setWorking([...pending.current]);
+    }
+  }
+  function act(job: Job) {
+    setDetail(null);
+    if (canRetry(job.status)) void execute(job);
+    else setCancel(job);
+  }
+  const filtered = !!status || priority !== undefined || !!q;
+  const reset = () => setParams({});
   return (
-    <AdminPage>
+    <AdminPage className="jobs-view">
       <AdminHeader>
         <h1>
           <Icon name="download" />
           任务队列
         </h1>
-        <label className={checkClass}>
-          <input
-            type="checkbox"
-            checked={autoRefresh}
-            onChange={(event) => setAutoRefresh(event.currentTarget.checked)}
-          />
+        <span className="jq-updated">
+          {data && '更新于 ' + data.updated.toLocaleTimeString('zh-CN', { hour12: false })}
+        </span>
+        <label className="jq-auto" title="每 5 秒刷新，查看详情或操作时暂停">
+          <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.currentTarget.checked)} />
           自动刷新
         </label>
         <Button disabled={loading} onClick={reload}>
-          <Icon name="refresh" />
+          <Icon className={loading ? 'motion-safe:animate-spin' : ''} name="refresh" />
           刷新
         </Button>
       </AdminHeader>
-      <ul className="queue-chips" aria-label="队列概况">
-        {Object.entries(data?.counts ?? {}).map(([priority, counts]) => (
-          <li key={priority} className="queue-card">
-            <span className="font-medium">{priorityLabel(Number(priority))}</span>
-            <dl>
-              <div>
-                <dt>排队</dt>
-                <dd>{counts.queued ?? 0}</dd>
-              </div>
-              <div>
-                <dt>运行</dt>
-                <dd className="text-accent-ink">{counts.running ?? 0}</dd>
-              </div>
-              <div>
-                <dt>失败</dt>
-                <dd className={counts.failed ? 'text-danger' : ''}>{counts.failed ?? 0}</dd>
-              </div>
-            </dl>
-          </li>
-        ))}
-      </ul>
-      <AdminFilters>
-        <FilterSelect
-          value={status}
-          label="状态"
-          options={statusOptions}
-          onChange={(value) => {
-            setStatus(value);
-            setPage(1);
-          }}
-        />
-        <FilterSelect
-          value={priority}
-          label="优先级"
-          options={priorityOptions}
-          onChange={(value) => {
-            setPriority(value);
-            setPage(1);
-          }}
-        />
-      </AdminFilters>
-      <StatusMessage loading={loading && !data} error={error} />
-      <ActionResult {...action} />
-      {data && !data.items.length && <p className="text-muted">没有符合条件的任务。</p>}
-      {!!data?.items.length && (
-        <DataTable aria-label="任务列表">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>类型</th>
-              <th>目标</th>
-              <th>优先级</th>
-              <th>状态</th>
-              <th>尝试</th>
-              <th>下次运行</th>
-              <th>错误</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((job) => (
-              <tr key={job.id} data-job-id={job.id}>
-                <td>{job.id}</td>
-                <td>{job.type}</td>
-                <td className={cellTitleClass}>{String(job.payload.bvid ?? job.target)}</td>
-                <td className={nowrapClass}>{priorityLabel(job.priority)}</td>
-                <td className={nowrapClass} data-testid="job-status">
-                  <Badge
-                    tone={
-                      job.status === 'succeeded'
-                        ? 'ok'
-                        : job.status === 'failed'
-                          ? 'danger'
-                          : job.status === 'running'
-                            ? 'warn'
-                            : 'default'
-                    }
-                  >
-                    {jobStatusLabel(job.status)}
-                  </Badge>
-                </td>
-                <td>{job.attempts}</td>
-                <td className={nowrapClass}>{formatDateTime(job.next_run_at)}</td>
-                <td className={cellErrorClass}>{job.error ?? ''}</td>
-                <td className={nowrapClass}>
-                  {canRetry(job.status) && (
-                    <Button disabled={action.busy} onClick={() => retry(job)}>
-                      重试
-                    </Button>
-                  )}
-                  {canCancel(job.status) && (
-                    <Button variant="danger" disabled={action.busy} onClick={() => cancel(job)}>
-                      取消
-                    </Button>
-                  )}
-                </td>
-              </tr>
+      <JobOverview counts={data?.list.counts} status={status} onSelect={(value) => filter({ status: value })} />
+      <ActionResult {...result} />
+      <section className="jq-list">
+        <div className="jq-toolbar">
+          <div className="jq-tabs" role="group" aria-label="任务状态">
+            {statuses.map((s) => (
+              <button key={s} aria-pressed={s === status} onClick={() => filter({ status: s })}>
+                {!s ? '全部' : s === activeStatus ? '进行中' : jobStatusLabel(s)}
+              </button>
             ))}
-          </tbody>
-        </DataTable>
+          </div>
+          <div className="jq-filters">
+            <form
+              key={q}
+              role="search"
+              aria-label="搜索任务"
+              onSubmit={(event) => {
+                event.preventDefault();
+                filter({ q: String(new FormData(event.currentTarget).get('q') ?? '').trim() });
+              }}
+            >
+              <input
+                type="search"
+                aria-label="任务关键词"
+                placeholder="视频标题、BV 号或任务编号"
+                name="q"
+                maxLength={200}
+                defaultValue={q}
+                onChange={(e) => {
+                  if (!e.target.value && q) filter({ q: '' });
+                }}
+              />
+              <button type="submit" aria-label="搜索任务">
+                <Icon name="search" />
+              </button>
+            </form>
+            <label>
+              <select
+                aria-label="优先级"
+                value={priority ?? ''}
+                onChange={(e) => filter({ priority: e.currentTarget.value })}
+              >
+                <option value="">全部优先级</option>
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {priorityLabel(p)}
+                  </option>
+                ))}
+              </select>
+              <Icon name="down" />
+            </label>
+            {filtered && (
+              <button className="jq-link" onClick={reset}>
+                重置筛选
+              </button>
+            )}
+            <span>{list && '共 ' + list.total + ' 条任务'}</span>
+          </div>
+        </div>
+        <StatusMessage loading={loading && !list} error={error} />
+        {list && !list.items.length && (
+          <div className="jq-empty">
+            <Icon name="list" />
+            <p>{filtered ? '没有符合条件的任务。' : '暂无任务'}</p>
+            {filtered && <Button onClick={reset}>查看全部任务</Button>}
+          </div>
+        )}
+        {!!list?.items.length && (
+          <table className="jq-table" aria-label="任务列表">
+            <thead>
+              <tr>
+                {['任务', '目标', '优先级', '状态', '时间', '操作'].map((label) => (
+                  <th key={label}>{label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {list.items.map((job) => (
+                <JobRow key={job.id} job={job} busy={working.includes(job.id)} onAction={act} onDetails={setDetail} />
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+      {list && (
+        <Pager
+          page={list.page}
+          pageSize={pageSize}
+          total={list.total}
+          onGo={(n) => filter({ page: n === 1 ? '' : String(n) })}
+        />
       )}
-      {data && <Pager page={data.page} pageSize={data.page_size} total={data.total} onGo={setPage} />}
+      {detail && (
+        <JobDetails job={detail} busy={working.includes(detail.id)} onAction={act} onClose={() => setDetail(null)} />
+      )}
+      <ConfirmDialog
+        open={!!cancel}
+        title="取消任务"
+        danger
+        confirmLabel="确认取消"
+        onClose={() => setCancel(null)}
+        onConfirm={() => {
+          if (cancel) void execute(cancel);
+          setCancel(null);
+        }}
+      >
+        {cancel && (
+          <>
+            确定取消任务 #{cancel.id}「{jobTypeLabel(cancel.type)}」？
+            <p>{cancel.video_title || cancel.video_bvid || cancel.target}</p>
+          </>
+        )}
+      </ConfirmDialog>
     </AdminPage>
   );
 }

@@ -103,6 +103,12 @@ describe('Node demo tools and web/userscript API regressions', () => {
         .items.map((token: { revoked_at: string | null }) => token.revoked_at === null)
         .sort(),
     ).toEqual([false, true, true]);
+    const matches = (
+      await get('/api/jobs?include_video=true&q=' + encodeURIComponent('多P与换源') + '&page_size=1')
+    ).json();
+    expect(matches.total).toBe(3);
+    expect(matches.items).toMatchObject([{ video_title: '演示视频：多P与换源', video_bvid: info.videos.main }]);
+    expect((await get('/api/jobs?q=' + info.videos.main + '&priority=4&status=queued')).json().total).toBe(2);
     expect((await get('/api/folders?remote=false')).json().folders).toHaveLength(2);
     expect((await get(`/api/videos/${info.videos.main}/stats/series`)).json().items.length).toBeGreaterThanOrEqual(10);
     expect((await get('/api/stats/series?metrics=videos')).json().items.length).toBeGreaterThanOrEqual(10);

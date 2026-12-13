@@ -84,10 +84,10 @@ async function shootTrends(page: Page, file: string): Promise<void> {
 
 async function shootBackfillJobs(page: Page, file: string): Promise<void> {
   await page.goto('/admin/jobs');
-  await page.getByLabel('优先级').selectOption('4');
+  await page.getByLabel('优先级', { exact: true }).selectOption('4');
   const rows = page.getByRole('table', { name: '任务列表' }).locator('tbody tr');
-  await expect(rows.filter({ hasText: 'comment_full' })).toHaveCount(1);
-  await expect(rows.filter({ hasText: 'danmaku_history' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: '完整评论抓取' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: '历史弹幕回填' })).toHaveCount(1);
   await page.waitForLoadState('networkidle');
   await page.screenshot({ path: file });
 }
