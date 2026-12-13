@@ -40,8 +40,8 @@ test('sidebar navigation and UGC rendered as text', async ({ page, seed }) => {
   await page.getByRole('button', { name: '展开侧栏' }).click();
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '统计', exact: true }).click();
   await expect(page).toHaveURL('/admin/stats');
-  await expect(page.getByRole('heading', { name: '统计' })).toBeVisible();
-  await page.getByRole('link', { name: '任务队列' }).click();
+  await expect(page.getByRole('heading', { name: '统计', exact: true })).toBeVisible();
+  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '任务队列', exact: true }).click();
   await expect(page).toHaveURL('/admin/jobs');
   await expect(page.getByRole('heading', { name: '任务队列' })).toBeVisible();
 

@@ -204,7 +204,7 @@ test('opening another video replaces the player and logout clears playback', asy
   expect(await replacement.evaluate((v) => v.paused && !v.isConnected)).toBe(true);
   await page.getByLabel('管理员密码').fill(seed.password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '我的收藏', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '视频库', exact: true })).toBeVisible();
   await expect(video).toHaveCount(0);
 });
 

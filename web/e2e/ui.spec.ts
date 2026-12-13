@@ -186,10 +186,10 @@ test('appearance persists across navigation, reload and login without changing s
 
   const navigation = page.getByRole('navigation', { name: '主导航' });
   await navigation.getByRole('link', { name: '视频库', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '我的收藏', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '视频库', exact: true })).toBeVisible();
   await expect(root).toHaveCSS('color-scheme', 'dark');
   await page.reload();
-  await expect(page.getByRole('heading', { name: '我的收藏', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '视频库', exact: true })).toBeVisible();
   await expect(root).toHaveCSS('color-scheme', 'dark');
   await navigation.getByRole('link', { name: '设置', exact: true }).click();
   await expect(mode).toHaveValue('dark');
