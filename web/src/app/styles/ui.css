@@ -1112,6 +1112,28 @@
   border: 0;
   box-shadow: none;
 }
+.login .login-brand {
+  display: none;
+}
+.login .primary {
+  --accent: #00769f;
+  --accent-hover: #00658a;
+  --accent-active: #005576;
+  color: white;
+}
+.password-toggle {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 1px 1px 1px auto;
+  width: 44px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.password-toggle:hover {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+}
 .login-heading {
   margin-bottom: 12px;
 }
@@ -1358,7 +1380,17 @@
     display: block;
     width: min(440px, 100%);
     min-height: auto;
-    margin-top: 8vh;
+    margin-top: clamp(16px, calc(44svh - 200px), 22svh);
+  }
+  .login .login-brand {
+    display: inline-flex;
+    margin-bottom: 8px;
+  }
+  .login-icon {
+    display: none;
+  }
+  .login input {
+    font-size: 16px;
   }
   .login-illustration {
     display: none;

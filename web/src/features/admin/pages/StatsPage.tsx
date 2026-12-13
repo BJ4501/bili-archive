@@ -1,4 +1,5 @@
-import { Fragment } from 'react';
+import { Link } from 'react-router';
+import './stats.css';
 import { getStats } from '@/api/admin';
 import { useResource } from '@/shared/hooks/useResource';
 import { formatBytes, formatCount, formatDateTime } from '@/shared/lib/format';
@@ -15,39 +16,63 @@ const rateColors: Record<string, string> = { danger: 'text-danger', warn: 'text-
 
 /** 展示即时运维状态并挂载独立的历史趋势；缺失计数显示占位符，不当作零。 */
 export default function StatsPage() {
-  const { data, error, loading, reload } = useResource(getStats);
+  const {
+    data: snapshot,
+    error,
+    loading,
+    reload,
+  } = useResource(async (signal) => ({
+    stats: await getStats(signal),
+    updated: new Date().toISOString(),
+  }));
+  const data = snapshot?.stats;
   const low = data?.storage.disk.low ?? false;
   const endpoints = Object.entries(data?.endpoints ?? {});
   const queue = Object.entries(data?.queue.by_priority ?? {});
-  const counts = data
-    ? ([
-        ['视频', data.library.videos],
-        ['分 P', data.library.pages],
-        ['媒体轨', data.library.tracks],
-        ['弹幕', data.library.danmaku],
-        ['评论', data.library.comments],
-      ] as const)
-    : [];
+  const failed = queue.reduce((sum, [, row]) => sum + (row.failed ?? 0), 0);
+  const disk = data?.storage.disk;
+  const used = disk?.total && disk.free != null ? Math.max(0, disk.total - disk.free) : null;
+  const videos = data?.library.videos;
+  const complete = data?.library.archive_status.complete;
+  const archive = Object.entries(data?.library.archive_status ?? {}).sort(
+    ([a], [b]) => Number(b === 'complete') - Number(a === 'complete'),
+  );
 
   return (
-    <AdminPage>
+    <AdminPage className="stats-page">
       <AdminHeader>
         <h1>
           <Icon name="chart" />
           统计
         </h1>
+        {snapshot && (
+          <span className="text-sm text-muted" title={formatDateTime(snapshot.updated)}>
+            更新于 {new Date(snapshot.updated).toLocaleTimeString('zh-CN', { hour12: false })}
+          </span>
+        )}
         <Button disabled={loading} onClick={reload}>
           <Icon name="refresh" />
-          刷新
+          {loading ? '刷新中…' : '刷新'}
         </Button>
       </AdminHeader>
       <StatusMessage loading={loading && !data} error={error} />
       {data && (
         <>
+          {failed > 0 && (
+            <Link className="stats-alert" to="/admin/jobs">
+              <span>
+                有 <b>{failed}</b> 个任务失败
+              </span>
+              <span className="flex items-center">
+                查看任务队列
+                <Icon name="right" />
+              </span>
+            </Link>
+          )}
           <div className="metric-grid">
             <div className="metric-card">
               <Icon name="library" />
-              <span>归档视频</span>
+              <span>视频总数</span>
               <strong>{formatCount(data.library.videos)}</strong>
             </div>
             <div className="metric-card">
@@ -80,35 +105,81 @@ export default function StatsPage() {
             </p>
           )}
           <div className={adminGridClass}>
-            <Panel aria-label="存储">
-              <h2>存储</h2>
-              <dl className={kvClass}>
-                <dt>媒体占用</dt>
-                <dd>{formatBytes(data.storage.media_bytes)}</dd>
-                <dt>磁盘剩余</dt>
-                <dd>
-                  <span className={low ? 'text-danger' : ''}>{formatBytes(data.storage.disk.free)}</span> /{' '}
-                  {formatBytes(data.storage.disk.total)}
-                </dd>
-                {counts.map(([label, value]) => (
-                  <Fragment key={label}>
-                    <dt>{label}</dt>
-                    <dd>{formatCount(value)}</dd>
-                  </Fragment>
+            <Panel aria-label="归档状态">
+              <h2>
+                归档完成率 <strong>{formatRate(videos && complete != null ? complete / videos : null)}</strong>
+              </h2>
+              <div className="stats-bar" aria-hidden="true">
+                {archive.map(([status, count]) => (
+                  <span
+                    key={status}
+                    data-status={status}
+                    style={{ width: videos ? (count / videos) * 100 + '%' : '0%' }}
+                  />
                 ))}
+              </div>
+              <div className="archive-links">
+                {archive.map(([status, count]) => (
+                  <Link key={status} to={'/?archive_status=' + encodeURIComponent(status)}>
+                    <i data-status={status} />
+                    {archiveLabel(status)} <b>{formatCount(count)}</b>
+                  </Link>
+                ))}
+              </div>
+              <div className="remote-links">
+                B 站状态
+                {Object.entries(data.library.remote_status)
+                  .filter(([, count]) => count)
+                  .map(([status, count]) => (
+                    <Link key={status} to={'/?remote_status=' + encodeURIComponent(status)}>
+                      {remoteLabel(status)} {formatCount(count)}
+                    </Link>
+                  ))}
+              </div>
+            </Panel>
+            <Panel aria-label="存储">
+              <h2>
+                磁盘使用率{' '}
+                <strong className={low ? 'text-danger' : ''}>
+                  {formatRate(used != null && disk?.total ? used / disk.total : null)}
+                </strong>
+              </h2>
+              <div className="stats-bar" aria-hidden="true">
+                <span
+                  style={{
+                    width: used != null && disk?.total ? (used / disk.total) * 100 + '%' : '0%',
+                    background: low ? 'var(--danger)' : 'var(--series-1)',
+                  }}
+                />
+              </div>
+              <dl className={kvClass}>
+                <dt>剩余 / 总容量</dt>
+                <dd>
+                  {formatBytes(disk?.free)} / {formatBytes(disk?.total)}
+                </dd>
+                <dt>归档媒体占用</dt>
+                <dd>{formatBytes(data.storage.media_bytes)}</dd>
+                <dt>分 P / 媒体轨</dt>
+                <dd>
+                  {formatCount(data.library.pages)} / {formatCount(data.library.tracks)}
+                </dd>
               </dl>
             </Panel>
-            <Panel aria-label="熔断与限流">
-              <h2>熔断与限流</h2>
+            <Panel aria-label="运行状态">
+              <h2>
+                运行状态{' '}
+                <span className={data.circuit.state === 'closed' ? 'text-ok' : 'text-danger'}>
+                  熔断器 ·{' '}
+                  <span data-testid="circuit-state">{CIRCUIT_LABELS[data.circuit.state] ?? data.circuit.state}</span>
+                </span>
+              </h2>
               <dl className={kvClass}>
-                <dt>熔断状态</dt>
-                <dd data-testid="circuit-state">{CIRCUIT_LABELS[data.circuit.state] ?? data.circuit.state}</dd>
+                <dt>请求速率上限</dt>
+                <dd>{data.rate_limit.rps} 次/秒</dd>
+                <dt>等待请求</dt>
+                <dd>{data.rate_limit.waiting}</dd>
                 <dt>累计熔断</dt>
                 <dd>{data.circuit.trips} 次</dd>
-                <dt>令牌桶速率</dt>
-                <dd>
-                  {data.rate_limit.rps} 次/秒（等待 {data.rate_limit.waiting}）
-                </dd>
                 <dt>连续失败</dt>
                 <dd>{data.jobs.failure_streak}</dd>
                 {!!data.queue.worker?.paused.length && (
@@ -119,29 +190,10 @@ export default function StatsPage() {
                 )}
               </dl>
             </Panel>
-            <Panel aria-label="归档状态">
-              <h2>归档状态</h2>
-              <dl className={kvClass}>
-                {Object.entries(data.library.archive_status).map(([status, count]) => (
-                  <Fragment key={status}>
-                    <dt>{archiveLabel(status)}</dt>
-                    <dd>{count}</dd>
-                  </Fragment>
-                ))}
-                {Object.entries(data.library.remote_status)
-                  .filter(([, count]) => count)
-                  .map(([status, count]) => (
-                    <Fragment key={status}>
-                      <dt>B 站{remoteLabel(status)}</dt>
-                      <dd>{count}</dd>
-                    </Fragment>
-                  ))}
-              </dl>
-            </Panel>
           </div>
-          <OpsCharts endpoints={endpoints.map(([name]) => name)} />
-          <h2>队列长度</h2>
-          <DataTable aria-label="队列长度">
+          <OpsCharts updated={snapshot.updated} endpoints={endpoints.map(([name]) => name)} />
+          <h2>任务队列</h2>
+          <DataTable className="stats-queue" aria-label="队列长度">
             <thead>
               <tr>
                 <th>优先级</th>
@@ -155,15 +207,17 @@ export default function StatsPage() {
                 <tr key={priority}>
                   <th scope="row">{priorityLabel(Number(priority))}</th>
                   {JOB_STATUSES.map((status) => (
-                    <td key={status}>{row[status] ?? 0}</td>
+                    <td key={status} className={status === 'failed' && row[status] ? 'text-danger font-semibold' : ''}>
+                      {row[status] ?? 0}
+                    </td>
                   ))}
                 </tr>
               ))}
             </tbody>
           </DataTable>
-          <h2>接口成功率</h2>
+          <h2>本次运行接口统计</h2>
           {!endpoints.length ? (
-            <p className="text-muted">暂无接口调用。</p>
+            <p className="text-muted">本次服务启动后暂无接口调用。</p>
           ) : (
             <DataTable aria-label="接口成功率">
               <thead>

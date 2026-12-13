@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent } from 'react';
 import { formatDateTime } from '@/shared/lib/format';
 import { DataTable } from '../primitives';
 import {
@@ -21,13 +21,30 @@ interface Props {
   height?: number;
   format?: (value: number) => string;
   empty?: string;
+  interactiveLegend?: boolean;
+  caption?: ReactNode;
+  renderTable?: (series: Series[], times: number[]) => ReactNode;
 }
 
 const MARGIN = { top: 8, right: 12, bottom: 22, left: 56 };
 const markerClass = 'mr-1 inline-block h-[2px] w-3 rounded-[1px] align-middle';
 
 /** 自适应采样曲线及数据表；缺失值断线，孤立采样绘点，全无有效值时展示空态。 */
-export default function LineChart({ title, series, height = 160, format = String, empty = '暂无数据' }: Props) {
+export default function LineChart({
+  title,
+  series: allSeries,
+  interactiveLegend = false,
+  caption,
+  renderTable,
+  height = 160,
+  format = String,
+  empty = '暂无数据',
+}: Props) {
+  const [hidden, setHidden] = useState<string[]>([]);
+  const series = useMemo(
+    () => (interactiveLegend ? allSeries.filter((item) => !hidden.includes(item.key)) : allSeries),
+    [allSeries, interactiveLegend, hidden],
+  );
   const root = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(600);
   const [hover, setHover] = useState<number | null>(null);
@@ -57,13 +74,13 @@ export default function LineChart({ title, series, height = 160, format = String
         }))
       : [];
 
-    const lines = series.map((item, index) => {
+    const lines = series.map((item) => {
       const runs = segments(item.points);
 
       return {
         key: item.key,
         label: item.label,
-        color: `var(--series-${index + 1})`,
+        color: `var(--series-${allSeries.indexOf(item) + 1})`,
         paths: runs.filter((run) => run.length > 1).map((run) => linePath(run, x, y)),
         // 单点路径没有可见线段，另绘圆点以保留孤立采样。
         dots: runs.flatMap((run) => (run.length === 1 ? run : [])).map((point) => ({ cx: x(point.t), cy: y(point.v) })),
@@ -71,7 +88,7 @@ export default function LineChart({ title, series, height = 160, format = String
     });
 
     return { bounds, yTicks, plot, x, y, xTicks, lines, times: timeline(series) };
-  }, [series, width, height]);
+  }, [series, allSeries, width, height]);
 
   const time = hover === null ? undefined : times[hover];
   const hovered =
@@ -80,11 +97,11 @@ export default function LineChart({ title, series, height = 160, format = String
       : {
           t: time,
           left: x(time),
-          rows: series.map((item, index) => ({
+          rows: series.map((item) => ({
             key: item.key,
             label: item.label,
             value: valueAt(item, time),
-            color: `var(--series-${index + 1})`,
+            color: `var(--series-${allSeries.indexOf(item) + 1})`,
           })),
         };
 
@@ -104,15 +121,35 @@ export default function LineChart({ title, series, height = 160, format = String
   return (
     <figure ref={root} className="line-chart min-w-0" aria-label={title}>
       <figcaption className="line-chart-head mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <span className="line-chart-title font-semibold">{title}</span>
-        {series.length > 1 && (
+        <span className="line-chart-title font-semibold">{caption ?? title}</span>
+        {allSeries.length > 1 && (
           <span className="line-chart-legend flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-muted">
-            {lines.map((line) => (
-              <span key={line.key} className="line-chart-key">
-                <i className={markerClass} style={{ background: line.color }} />
-                {line.label}
-              </span>
-            ))}
+            {interactiveLegend
+              ? allSeries.map((item, index) => {
+                  const shown = !hidden.includes(item.key);
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      className="line-chart-key"
+                      aria-pressed={shown}
+                      disabled={shown && series.length === 1}
+                      onClick={() => {
+                        setHover(null);
+                        setHidden(shown ? [...hidden, item.key] : hidden.filter((k) => k !== item.key));
+                      }}
+                    >
+                      <i className={markerClass} style={{ background: 'var(--series-' + (index + 1) + ')' }} />
+                      {item.label}
+                    </button>
+                  );
+                })
+              : lines.map((line) => (
+                  <span key={line.key} className="line-chart-key">
+                    <i className={markerClass} style={{ background: line.color }} />
+                    {line.label}
+                  </span>
+                ))}
           </span>
         )}
       </figcaption>
@@ -225,29 +262,33 @@ export default function LineChart({ title, series, height = 160, format = String
           )}
         </div>
       )}
-      <details className="line-chart-table">
-        <summary className="cursor-pointer text-[13px] text-muted">数据表</summary>
-        <DataTable>
-          <thead>
-            <tr>
-              <th>时间</th>
-              {series.map((item) => (
-                <th key={item.key}>{item.label}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {times.map((time) => (
-              <tr key={time}>
-                <th scope="row">{formatDateTime(new Date(time).toISOString())}</th>
+      {renderTable ? (
+        renderTable(series, times)
+      ) : (
+        <details className="line-chart-table">
+          <summary className="cursor-pointer text-[13px] text-muted">数据表</summary>
+          <DataTable>
+            <thead>
+              <tr>
+                <th>时间</th>
                 {series.map((item) => (
-                  <td key={item.key}>{show(valueAt(item, time))}</td>
+                  <th key={item.key}>{item.label}</th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </DataTable>
-      </details>
+            </thead>
+            <tbody>
+              {times.map((time) => (
+                <tr key={time}>
+                  <th scope="row">{formatDateTime(new Date(time).toISOString())}</th>
+                  {series.map((item) => (
+                    <td key={item.key}>{show(valueAt(item, time))}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        </details>
+      )}
     </figure>
   );
 }
