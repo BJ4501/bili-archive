@@ -2,22 +2,23 @@ import { expect, openLoggedIn, test } from './fixtures';
 
 test('watch page draws the stat curve with a gap for a missing count', async ({ page, seed }) => {
   await openLoggedIn(page, seed.password, `/watch/${seed.videos.main}`);
+  await page.getByRole('button', { name: '数据趋势' }).click();
   const panel = page.getByRole('region', { name: '统计曲线' });
   await expect(panel.getByRole('img', { name: '播放（12 次采样）' })).toBeVisible();
   await expect(panel.locator('path.line-chart-line')).toHaveCount(1);
 
-  await panel.getByLabel('指标').selectOption('like');
+  await panel.getByRole('button', { name: '点赞' }).click();
   await expect(panel.getByRole('img', { name: '点赞（12 次采样）' })).toBeVisible();
   await expect(panel.locator('path.line-chart-line')).toHaveCount(2);
 
-  const svg = panel.locator('svg');
+  const svg = panel.getByRole('img');
   const box = (await svg.boundingBox())!;
   await svg.hover({ position: { x: box.width - 14, y: box.height / 2 } });
   await expect(panel.getByRole('status')).toContainText('点赞 88');
 
-  await panel.getByText('数据表').click();
+  await panel.getByRole('button', { name: '查看数据表' }).click();
   const table = panel.getByRole('table');
-  await expect(table.getByRole('row')).toHaveCount(13);
+  await expect(table.getByRole('row')).toHaveCount(11);
   await expect(table.getByRole('cell', { name: '—' })).toHaveCount(1);
   await page.screenshot({ path: 'test-results/charts-watch.png', fullPage: true });
 });

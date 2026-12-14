@@ -1,0 +1,426 @@
+.watch-heading {
+  grid-row: 2;
+  grid-column: 1/-1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  min-width: 0;
+}
+.watch-heading .video-info {
+  min-width: 0;
+}
+.watch-heading .info-line {
+  gap: 6px 14px;
+}
+.watch-heading .owner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.watch-heading .owner b {
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.watch-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: end;
+}
+.watch-actions [role='status'] {
+  font-size: 13px;
+  color: var(--muted);
+}
+.watch-menu {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.watch-menu a {
+  align-self: center;
+  text-align: center;
+}
+.watch-menu .danger {
+  grid-column: 1/-1;
+  margin-top: 10px;
+}
+.watch-layout .watch-panels {
+  gap: 14px;
+}
+.watch-panels .watch-summary {
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  font-size: 14px;
+  color: var(--muted);
+}
+.watch-summary h2 {
+  color: var(--content);
+}
+.watch-summary .desc {
+  line-height: 1.75;
+}
+.desc[data-open='false'] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.watch-summary button,
+.all-parts {
+  color: var(--accent-ink);
+  font-size: 13px;
+}
+.watch-summary .tags {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.episodes header,
+.episodes h2,
+.episodes label,
+.all-parts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.episodes header {
+  margin-bottom: 12px;
+}
+.episodes header h2 {
+  margin: 0;
+  margin-right: auto;
+}
+.episodes small,
+.episodes label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.episodes input {
+  appearance: none;
+  width: 30px;
+  height: 18px;
+  background: var(--border-strong);
+  border-radius: 12px;
+  padding: 3px;
+  cursor: pointer;
+}
+.episodes input:before {
+  content: '';
+  display: block;
+  background: white;
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+}
+.episodes input:checked {
+  background: var(--accent);
+}
+.episodes input:checked:before {
+  transform: translateX(12px);
+}
+.episodes .all-parts {
+  display: none;
+}
+.episodes .page-list {
+  position: relative;
+  max-height: 355px;
+  overflow: auto;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.episodes li {
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.episodes li:hover {
+  background: var(--surface-hover);
+}
+.episodes li.active {
+  background: var(--accent-soft);
+}
+.episodes a {
+  display: block;
+  color: inherit;
+  font-size: 14px;
+}
+.episodes a[aria-current],
+.episodes a:hover {
+  color: var(--accent-ink);
+  text-decoration: none;
+}
+.episodes strong {
+  font-weight: 550;
+}
+.episodes strong span {
+  margin-right: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.episodes small {
+  display: block;
+  margin-top: 4px;
+}
+.episodes time {
+  float: right;
+}
+.episodes details {
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.episodes details a {
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.watch-layout .watch-details {
+  gap: 12px;
+}
+.watch-tabs,
+.watch-metrics,
+.watch-range,
+.watch-range [role='group'],
+.stat-chart .trend-details,
+.stat-chart .trend-pages {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+}
+.watch-tabs {
+  border-bottom: 1px solid var(--border);
+  gap: 28px;
+}
+.watch-tabs button {
+  padding: 10px 0;
+  border-bottom: 3px solid transparent;
+  font-weight: 550;
+  color: var(--muted);
+}
+.watch-tabs button[aria-pressed='true'] {
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.watch-tabs small {
+  margin-left: 6px;
+  font-size: 12px;
+}
+.watch-tabs button:hover,
+.watch-metrics button:hover,
+.watch-range button:hover {
+  color: var(--accent-ink);
+}
+.coverage {
+  font-size: 13px;
+  color: var(--muted);
+}
+.coverage summary {
+  list-style: none;
+  cursor: pointer;
+}
+.coverage span {
+  display: block;
+  padding: 8px 0;
+}
+.watch .comments-head {
+  align-items: center;
+}
+.watch .comment-content {
+  font-size: 15px;
+}
+.watch .comment-foot {
+  margin-top: 4px;
+}
+.watch-metrics,
+.watch-range {
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.watch-metrics button,
+.watch-range button {
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.watch-metrics button[aria-pressed='true'],
+.watch-range button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.watch-range strong {
+  font-size: 24px;
+}
+.watch-range span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.watch-range [role='group'] {
+  margin-left: auto;
+  gap: 0;
+}
+.stat-chart .trend-pages {
+  justify-content: space-between;
+}
+.watch-search.icon-button {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .watch-layout .watch-panels {
+    display: flex;
+    grid-row: 4;
+    margin-bottom: 10px;
+  }
+  .episodes .all-parts {
+    display: flex;
+  }
+  .episodes[data-expanded='false'] .page-list {
+    flex-direction: row;
+    gap: 8px;
+  }
+  .episodes[data-expanded='false'] li {
+    flex: none;
+    width: min(205px, 80%);
+    background: var(--surface-hover);
+  }
+  .episodes[data-expanded='false'] li.active {
+    background: var(--accent-soft);
+  }
+  .episodes[data-expanded='false'] strong {
+    display: block;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .watch-layout .watch-summary {
+    padding: 0 4px;
+    border: 0;
+    background: none;
+  }
+  .watch-summary h2 {
+    display: none;
+  }
+  .watch-summary .tags {
+    margin-top: 6px;
+  }
+}
+@media (max-width: 760px) {
+  .app-shell[data-watch='true']:not(:has(.watch-search[aria-expanded='true'])) {
+    --header-height: 52px;
+  }
+  .app-shell[data-watch='true'] .topbar {
+    grid-template-columns: 34px 1fr 36px auto;
+    gap: 0 4px;
+  }
+  .app-shell[data-watch='true'] .topbar:has(.watch-search[aria-expanded='false']) {
+    grid-template-rows: 52px;
+    padding-bottom: 0;
+  }
+  .watch-search.icon-button {
+    display: flex;
+  }
+  .watch-search[aria-expanded='false'] + .global-search {
+    display: none;
+  }
+  .app-shell[data-watch='true'] .header-tools {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .app-shell[data-watch='true'] .page {
+    padding-top: 0;
+  }
+  .watch-layout > .playback-slot:not(.mini-player) {
+    grid-row: 2;
+    margin: 0 -14px 12px;
+  }
+  .watch-layout .player,
+  .watch-layout .player-toolbar {
+    border-radius: 0;
+  }
+  .watch-heading {
+    grid-row: 3;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .watch-heading .video-info {
+    display: contents;
+  }
+  .watch-heading .info-line,
+  .watch-heading .notice {
+    grid-column: 1/-1;
+    font-size: 12px;
+    gap: 6px 10px;
+  }
+  .watch-heading .watch-actions {
+    grid-area: 1/2;
+  }
+  .watch-heading .video-heading {
+    grid-area: 1/1;
+    font-size: 18px;
+    line-height: 1.4;
+  }
+  .watch-heading .watch-actions button {
+    padding-inline: 9px;
+  }
+  .watch-layout .episodes {
+    padding: 12px;
+  }
+  .watch-tabs {
+    gap: 0;
+    justify-content: space-between;
+    font-size: 14px;
+  }
+  .watch-metrics {
+    justify-content: space-between;
+    gap: 0;
+  }
+  .watch-metrics button {
+    padding: 7px 4px;
+  }
+  .watch .comments {
+    padding: 12px;
+  }
+  .watch .comment {
+    gap: 10px;
+  }
+  .watch-range button {
+    padding: 6px;
+  }
+}
+.watch-tabs #comments-title {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+  scroll-margin-top: calc(var(--header-height) + 12px);
+}
+.watch-layout .watch-details {
+  grid-row: 5;
+}
+@media (max-width: 760px) {
+  .episodes[data-expanded='false'] li {
+    width: calc(50% - 4px);
+  }
+  .episodes li {
+    padding: 9px;
+  }
+  .episodes time {
+    font-size: 11px;
+  }
+}

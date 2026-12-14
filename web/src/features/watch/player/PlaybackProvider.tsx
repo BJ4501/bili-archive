@@ -15,10 +15,14 @@ export interface PlaybackSession {
   title: string;
   page: PageInfo;
   group: PageGroup;
+  next?: number;
+  autoStart: boolean;
   seek: { time: number; key: string } | null;
 }
 
 interface PlaybackState {
+  continuous: boolean;
+  setContinuous: (value: boolean) => void;
   session: PlaybackSession | null;
   setSession: Dispatch<SetStateAction<PlaybackSession | null>>;
 }
@@ -33,6 +37,7 @@ export function usePlayback(): PlaybackState {
 
 export default function PlaybackProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<PlaybackSession | null>(null);
-  const value = useMemo(() => ({ session, setSession }), [session]);
+  const [continuous, setContinuous] = useState(false);
+  const value = useMemo(() => ({ session, setSession, continuous, setContinuous }), [session, continuous]);
   return <PlaybackContext.Provider value={value}>{children}</PlaybackContext.Provider>;
 }

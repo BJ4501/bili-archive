@@ -4,7 +4,7 @@ import { useResource } from '@/shared/hooks/useResource';
 import { formatCount, formatDateTime } from '@/shared/lib/format';
 import Icon from '@/shared/ui/Icon';
 import type { Series } from '@/shared/ui/charts/model';
-import TrendDetails from './TrendDetails';
+import TrendDetails from '@/shared/ui/charts/TrendDetails';
 import StatusMessage from '@/shared/ui/StatusMessage';
 import LineChart from '@/shared/ui/charts/LineChart';
 import { RANGES, rangeFrom } from '@/shared/ui/charts/series';

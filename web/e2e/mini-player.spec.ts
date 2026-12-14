@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { VideoDetail } from '../src/api/types';
-import { expect, expectLoginRedirect, loginAs, openLoggedIn, test } from './fixtures';
+import { disableHevc, expect, expectLoginRedirect, loginAs, openLoggedIn, test } from './fixtures';
 
 async function openLibrary(page: Page): Promise<void> {
   await page.getByRole('button', { name: '展开侧栏', exact: true }).click();
@@ -47,7 +47,7 @@ test('navigation and return keep the same video playing without reloading its so
       url.searchParams.get('cid') === seed.cids.main_p2 &&
       !url.searchParams.has('t'),
   );
-  await expect(page.getByRole('heading', { name: '分 P（2）', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /视频选集/ })).toBeVisible();
   await expect(mini).toHaveCount(0);
   await expect(page.getByRole('combobox', { name: '倍速', exact: true })).toHaveValue('1.5');
   expect(await element.evaluate((v) => v.isConnected && !v.paused)).toBe(true);
@@ -58,19 +58,21 @@ test('navigation and return keep the same video playing without reloading its so
   await expect(page).toHaveURL('/admin/settings');
   await expect(mini).toBeVisible();
   await page.goForward();
-  await expect(page.getByRole('heading', { name: '分 P（2）', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /视频选集/ })).toBeVisible();
   expect(await element.evaluate((v) => v.isConnected && !v.paused)).toBe(true);
   await expect(video).toHaveAttribute('data-playback-events', '');
   await expect(video).toHaveCount(1);
 });
 
 test('a paused player retains quality, subtitles, speed and volume after returning', async ({ page, seed }) => {
+  await disableHevc(page);
   await openLoggedIn(page, seed.password, `/watch/${seed.videos.main}`);
   const video = page.locator('.player video');
   await expect(page.locator('.player-info')).toContainText('当前编码：480P AVC');
   await page.getByRole('combobox', { name: '清晰度', exact: true }).selectOption({ label: '360P AVC' });
   await expect(page.locator('.player-info')).toContainText('当前编码：360P AVC');
   const quality = await page.getByRole('combobox', { name: '清晰度', exact: true }).inputValue();
+  await page.getByRole('button', { name: '播放器设置' }).click();
   await page.getByRole('combobox', { name: '字幕', exact: true }).selectOption('');
   await page.getByRole('combobox', { name: '倍速', exact: true }).selectOption('1.5');
   await page.locator('body').press('ArrowDown');
@@ -83,10 +85,11 @@ test('a paused player retains quality, subtitles, speed and volume after returni
   });
   await openLibrary(page);
   const mini = page.getByRole('region', { name: '小窗播放器', exact: true });
-  await expect(mini.getByRole('button', { name: '播放', exact: true })).toBeVisible();
-  await mini.getByRole('button', { name: '返回播放页', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '分 P（2）', exact: true })).toBeVisible();
+  await expect(mini).toBeHidden();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: /视频选集/ })).toBeVisible();
   await expect(page.getByRole('combobox', { name: '清晰度', exact: true })).toHaveValue(quality);
+  await page.getByRole('button', { name: '播放器设置' }).click();
   await expect(page.getByRole('combobox', { name: '字幕', exact: true })).toHaveValue('');
   await expect(page.getByRole('combobox', { name: '倍速', exact: true })).toHaveValue('1.5');
   await expect(video).toHaveAttribute('data-retained', 'yes');
@@ -102,6 +105,7 @@ test('a paused player retains quality, subtitles, speed and volume after returni
 });
 
 test('newly archived qualities do not reset the current media source on return', async ({ page, seed }) => {
+  await disableHevc(page);
   let reads = 0;
   await page.route(`**/api/videos/${seed.videos.main}`, async (route) => {
     const response = await route.fetch();
@@ -128,7 +132,8 @@ test('newly archived qualities do not reset the current media source on return',
     v.currentTime = 2;
   });
   const source = await video.evaluate((v: HTMLVideoElement) => v.currentSrc);
-  await openLibrary(page);
+  await page.getByRole('button', { name: '播放器设置' }).click();
+  await page.getByRole('button', { name: '小窗播放' }).click();
   await page.getByRole('button', { name: '返回播放页', exact: true }).click();
   await expect(quality.locator('option')).toHaveText(['720P HEVC（不支持）', '480P AVC', '360P AVC']);
   await expect(quality).toHaveValue(selected);
@@ -230,7 +235,7 @@ test('mobile mini player fits the viewport and returns to the same playing video
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
   await mini.getByRole('button', { name: '返回播放页', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '分 P（2）', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /视频选集/ })).toBeVisible();
   await expect(mini).toHaveCount(0);
   await expect(video).toHaveAttribute('data-retained', 'yes');
   expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);

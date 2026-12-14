@@ -69,3 +69,11 @@ export async function openLoggedIn(page: Page, password: string, path: string): 
   await loginAs(page, password);
   await expect(page).toHaveURL(path);
 }
+
+// 兼容性用例固定走 AVC 回退路径，避免本机硬件解码能力改变可选轨道。
+export async function disableHevc(page: Page) {
+  await page.addInitScript(() => {
+    const supported = MediaSource.isTypeSupported.bind(MediaSource);
+    MediaSource.isTypeSupported = (type) => !/(hvc1|hev1)/i.test(type) && supported(type);
+  });
+}

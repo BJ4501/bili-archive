@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useEffect, useState, useMemo, useRef } from 'react';
+import { useNavigationType, useLocation, useNavigate, useParams } from 'react-router';
+import './watch.css';
 import { getVideo } from '@/api/videos';
 import { useResource } from '@/shared/hooks/useResource';
 import StatusMessage from '@/shared/ui/StatusMessage';
@@ -19,8 +20,11 @@ import VideoInfo from './components/VideoInfo';
 export default function WatchPage() {
   const { bvid = '' } = useParams();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const navigate = useNavigate();
   const { setSession } = usePlayback();
+  const [tab, setTab] = useState('评论');
+  const [count, setCount] = useState<number>();
   const requested = useRef<string | null>(null);
   const query = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const { data: loaded, error, loading } = useResource((signal) => getVideo(bvid, signal), bvid);
@@ -40,8 +44,17 @@ export default function WatchPage() {
       return;
     }
 
-    document.getElementById(id)?.scrollIntoView();
-  }, [data, location.hash]);
+    if (tab !== '评论' && id.startsWith('comment')) return;
+    if (id === 'comments-title' && count === undefined) return;
+    document.getElementById(id)?.scrollIntoView({ block: 'start' });
+  }, [data, location.hash, tab, count]);
+  useEffect(() => {
+    if (location.hash) setTab('评论');
+  }, [location.hash]);
+  // 跳过缺失视频轨的分 P，避免自动连播停在待下载页。
+  const next = groupPages(data?.pages ?? []).find(
+    (g) => g.page_no > (selection?.group.page_no ?? 0) && g.current?.media_tracks.some((t) => t.kind === 'video'),
+  )?.page_no;
 
   useEffect(() => {
     if (!data) return;
@@ -58,42 +71,63 @@ export default function WatchPage() {
       title: data.title || data.bvid,
       page: selection.page,
       group: selection.group,
+      next,
+      autoStart: navigationType === 'PUSH' && Boolean(location.state?.continuous),
       seek: seek ?? (current?.bvid === bvid && current.page.cid === selection.page.cid ? current.seek : null),
     }));
-  }, [data, selection, bvid, query, location.key, setSession]);
+  }, [data, selection, bvid, query, location.key, location.state, navigationType, next, setSession]);
 
   return (
     <section className="watch-route">
       <StatusMessage loading={loading} error={error} />
       {data && (
         <article className="watch">
-          <VideoInfo video={data} />
+          <div className="watch-heading">
+            <VideoInfo video={data} />
+
+            <VideoActions
+              key={data.bvid}
+              missing={!selection?.page.media_tracks.some((t) => t.kind === 'video')}
+              video={data}
+              onDeleted={() => {
+                setSession((current) => (current?.bvid === data.bvid ? null : current));
+                void navigate('/', { replace: true });
+              }}
+            />
+          </div>
           <div className="watch-content">
-            <div className="watch-primary">
-              <VideoActions
-                key={data.bvid}
-                video={data}
-                onDeleted={() => {
-                  setSession((current) => (current?.bvid === data.bvid ? null : current));
-                  void navigate('/', { replace: true });
-                }}
-              />
-            </div>
             <aside className="watch-panels" aria-label="视频详情">
               <PageList
                 pages={data.pages}
                 selected={selection?.group.page_no ?? null}
                 cid={selection?.page.cid ?? null}
               />
-              <RevisionList revisions={data.revisions} />
+              <VideoInfo video={data} summary />
             </aside>
             <div className="watch-details">
-              <Panel aria-label="归档信息">
-                <h2>归档信息</h2>
-                <VideoInfo video={data} details />
-              </Panel>
-              <StatChart bvid={data.bvid} />
-              <CommentList bvid={data.bvid} />
+              <div className="watch-tabs" role="group" aria-label="视频内容">
+                <h2 id="comments-title">
+                  <button aria-pressed={tab === '评论'} onClick={() => setTab('评论')}>
+                    评论{count !== undefined && <small>{count}</small>}
+                  </button>
+                </h2>
+                {['归档详情', '数据趋势', '变更记录'].map((name) => (
+                  <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}>
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <div hidden={tab !== '评论'}>
+                <CommentList key={data.bvid} bvid={data.bvid} onCount={setCount} />
+              </div>
+              {tab === '归档详情' && (
+                <Panel aria-label="归档信息">
+                  <h2>归档信息</h2>
+                  <VideoInfo video={data} details />
+                </Panel>
+              )}
+              {tab === '数据趋势' && <StatChart bvid={data.bvid} />}
+              {tab === '变更记录' && <RevisionList revisions={data.revisions} />}
             </div>
           </div>
         </article>

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef } from 'react';
+import { lazy, Suspense, useCallback, useLayoutEffect, useEffect, useRef } from 'react';
 import { useLocation, useMatch, useNavigate, useNavigation } from 'react-router';
 import Icon from '@/shared/ui/Icon';
 import StatusMessage from '@/shared/ui/StatusMessage';
@@ -9,13 +9,15 @@ import type { VideoPlayerHandle } from './VideoPlayer';
 const VideoPlayer = lazy(() => import('./VideoPlayer'));
 
 export default function PersistentPlayer() {
-  const { session, setSession } = usePlayback();
+  const { session, setSession, continuous } = usePlayback();
   const match = useMatch('/watch/:bvid');
   const location = useLocation();
   const navigate = useNavigate();
   const navigation = useNavigation();
   const player = useRef<VideoPlayerHandle>(null);
   const container = useRef<HTMLDivElement>(null);
+  const pin = useRef(false);
+
   const wasMini = useRef(false);
   const mini = session !== null && match?.params.bvid !== session.bvid;
 
@@ -30,6 +32,13 @@ export default function PersistentPlayer() {
   }, [session, setSession, location, navigation.state, navigate]);
 
   useEffect(seekFromQuery, [seekFromQuery]);
+  // 暂停离页只隐藏节点，返回时保留 DASH 缓冲、清晰度和进度。已打开的小窗暂停后仍可继续操作。
+  useLayoutEffect(() => {
+    const box = container.current;
+    if (!box) return;
+    box.hidden = mini && !pin.current && box.querySelector('video')?.paused !== false;
+    pin.current = false;
+  }, [mini, session?.bvid]);
   useEffect(() => {
     if (!mini && wasMini.current && !location.hash) {
       container.current?.scrollIntoView({ block: 'start' });
@@ -82,6 +91,20 @@ export default function PersistentPlayer() {
           title={session.title}
           group={session.group}
           mini={mini}
+          onMini={() => {
+            pin.current = true;
+            void navigate('/');
+          }}
+          autoStart={session.autoStart}
+          onNext={
+            !mini && session.next
+              ? () => {
+                  void navigate({ pathname, search: '?p=' + session.next }, { state: { continuous: true } });
+                }
+              : undefined
+          }
+          continuous={continuous}
+
           onLoaded={seekFromQuery}
           onVersion={(cid) => {
             const search = new URLSearchParams({ p: String(session.group.page_no) });

@@ -37,6 +37,10 @@ interface Props {
   onVersion: (cid: string) => void;
   onLoaded: () => void;
   mini?: boolean;
+  continuous: boolean;
+  autoStart: boolean;
+  onNext?: () => void;
+  onMini: () => void;
   ref?: Ref<VideoPlayerHandle>;
 }
 
@@ -47,7 +51,19 @@ const supports = (mime: string): boolean => typeof MediaSource !== 'undefined' &
  * 播放单个 cid 的本地 DASH 轨道，父页面通过 key 在切换版本时重建组件。
  * 媒体实例和全局监听随 effect 清理；不支持的编码保留 MP4 下载入口。
  */
-export default function VideoPlayer({ page, title, group, onVersion, onLoaded, mini = false, ref }: Props) {
+export default function VideoPlayer({
+  page,
+  title,
+  group,
+  onVersion,
+  onLoaded,
+  onNext,
+  onMini,
+  continuous,
+  autoStart,
+  mini = false,
+  ref,
+}: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const player = useRef<MediaPlayerClass | null>(null);
@@ -67,7 +83,35 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
     rate: 1,
   });
   const [fullscreen, setFullscreen] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  const [panel, setPanel] = useState<'dm' | 'options' | null>(null);
+  const [wide, setWide] = useState(false);
+  const [idle, setIdle] = useState(false);
+  const [preview, setPreview] = useState<number | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const startOnce = useRef(autoStart);
+  const wake = useCallback(() => {
+    setIdle(false);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setIdle(true), 2600);
+  }, []);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (!panel && !wide) return;
+    const dismiss = (e: PointerEvent) => {
+      if (e.target instanceof Element && !e.target.closest('.player-popover,[data-popup],video')) setPanel(null);
+    };
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (panel) setPanel(null);
+      else setWide(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [wide, panel]);
   const [error, setError] = useState<string | null>(null);
   const [danmaku, setDanmaku] = useDanmakuSettings();
   const assExport = useAction();
@@ -126,7 +170,8 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
       const wanted = tracks.find((item) => item.bitrateList.some((bitrate) => bitrate.id === selected.current));
       return wanted ? [wanted] : tracks;
     });
-    instance.initialize(video, manifestUrl(page.cid), false, 0);
+    instance.initialize(video, manifestUrl(page.cid), startOnce.current, 0);
+    startOnce.current = false;
 
     return () => {
       player.current = null;
@@ -213,7 +258,7 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
     };
 
     function onKey(event: KeyboardEvent): void {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || document.querySelector('dialog[open]')) return;
 
       const action = keyAction(event, event.target instanceof HTMLElement ? event.target : null);
       if (!action) return;
@@ -228,6 +273,10 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
   }, [video, mini, togglePlay, seekTo, setVolume, toggleFullscreen, setDanmaku]);
 
   useEffect(() => {
+    if (mini) {
+      setWide(false);
+      setPanel(null);
+    }
     if (mini && fullscreen) void document.exitFullscreen().catch(() => {});
   }, [mini, fullscreen]);
 
@@ -294,6 +343,11 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
         <div
           ref={container}
           className={`player relative bg-black shadow-panel ${fullscreen ? 'fullscreen rounded-none' : 'rounded-panel'}`}
+          data-wide={wide && !mini}
+          data-idle={!mini && !state.paused && idle && !panel}
+          onPointerMove={wake}
+          onPointerDown={wake}
+          onKeyDown={wake}
           data-rendered={renderedId ?? ''}
         >
           <video
@@ -301,8 +355,17 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
             className={`player-video block w-full bg-black ${fullscreen ? 'h-[calc(100vh-2.75rem)] max-h-none' : 'aspect-video max-h-[70vh]'}`}
             playsInline
             preload="auto"
-            onClick={togglePlay}
-            onPlay={syncState}
+            onClick={() => {
+              if (panel) setPanel(null);
+              else togglePlay();
+            }}
+            onPlay={() => {
+              syncState();
+              wake();
+            }}
+            onEnded={() => {
+              if (continuous) onNext?.();
+            }}
             onPause={syncState}
             onTimeUpdate={syncState}
             onDurationChange={syncState}
@@ -328,15 +391,17 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
           </video>
           <DanmakuLayer cid={page.cid} duration={page.duration ?? state.duration} video={video} settings={danmaku} />
           <div className="player-toolbar">
-            <div className="player-controls flex min-h-[2.75rem] flex-wrap items-center gap-x-2 gap-y-2 border-t border-white/8 bg-[rgb(33_34_38/88%)] px-3 py-2 text-[13px] text-white/90 backdrop-blur-[12px]">
-              <button type="button" aria-label={state.paused ? '播放' : '暂停'} onClick={togglePlay}>
-                <Icon name={state.paused ? 'play' : 'pause'} />
-              </button>
-              <span className="player-time text-sm text-white/75 tabular-nums">
-                {formatDuration(state.currentTime)} / {formatDuration(state.duration)}
-              </span>
+            <div className="time-rail">
               <input
-                className="player-seek flex-[1_1_160px]"
+                className="player-seek"
+                style={{
+                  backgroundSize: (state.duration ? (state.currentTime / state.duration) * 100 : 0) + '% 4px,100% 4px',
+                }}
+                onPointerMove={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect();
+                  setPreview(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)));
+                }}
+                onPointerLeave={() => setPreview(null)}
                 type="range"
                 aria-label="进度"
                 min={0}
@@ -345,8 +410,29 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
                 value={state.currentTime}
                 onChange={(event) => seekTo(event.currentTarget.valueAsNumber)}
               />
+              {preview !== null && (
+                <output style={{ left: 'clamp(26px,' + preview * 100 + '%,100% - 26px)' }}>
+                  {formatDuration(preview * state.duration)}
+                </output>
+              )}
+            </div>
+            <div className="player-controls flex items-center text-[13px]">
+              <button type="button" aria-label={state.paused ? '播放' : '暂停'} onClick={togglePlay}>
+                <Icon name={state.paused ? 'play' : 'pause'} />
+              </button>
+              {onNext && (
+                <button type="button" className="next-part" title="下一集" aria-label="下一集" onClick={onNext}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M5 5v14l11-7zM17 5h2v14h-2z" />
+                  </svg>
+                </button>
+              )}
+              <span className="player-time text-sm text-white/75 tabular-nums">
+                {formatDuration(state.currentTime)} / {formatDuration(state.duration)}
+              </span>
               <button
                 type="button"
+                className="sound"
                 aria-label={state.muted ? '取消静音' : '静音'}
                 onClick={() => {
                   if (video) video.muted = !video.muted;
@@ -365,7 +451,9 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
                   value={state.muted ? 0 : state.volume}
                   onChange={(event) => setVolume(event.currentTarget.valueAsNumber)}
                 />
+                <span className="player-space" />
                 <select
+                  className="rates"
                   aria-label="倍速"
                   value={state.rate}
                   onChange={(event) => {
@@ -382,6 +470,7 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
                   ))}
                 </select>
                 <select
+                  className="qualities"
                   aria-label="清晰度"
                   value={selectedId ?? ''}
                   onChange={(event) => selectQuality(event.currentTarget.value)}
@@ -393,29 +482,6 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
                     </option>
                   ))}
                 </select>
-                {versions.length > 1 && (
-                  <select aria-label="版本" value={page.cid} onChange={(event) => onVersion(event.currentTarget.value)}>
-                    {versions.map((version) => (
-                      <option key={version.cid} value={version.cid}>
-                        {versionLabel(version, group)}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {subtitles.length > 0 && (
-                  <select
-                    aria-label="字幕"
-                    value={subtitleLang}
-                    onChange={(event) => setSubtitleLang(event.currentTarget.value)}
-                  >
-                    <option value="">字幕关闭</option>
-                    {subtitles.map((subtitle) => (
-                      <option key={subtitle.lang} value={subtitle.lang}>
-                        {subtitle.lang}
-                      </option>
-                    ))}
-                  </select>
-                )}
                 <button
                   type="button"
                   aria-pressed={danmaku.enabled}
@@ -424,15 +490,38 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
                   弹幕
                 </button>
                 <button
-                  type="button"
-                  aria-expanded={showSettings}
-                  onClick={() => setShowSettings((current) => !current)}
+                  className="dm-options"
+                  data-popup
+                  aria-expanded={panel === 'dm'}
+                  aria-label="弹幕设置"
+                  title="弹幕设置"
+                  onClick={() => setPanel(panel === 'dm' ? null : 'dm')}
                 >
-                  弹幕设置
+                  <Icon name="settings" />
                 </button>
-                {pipSupported && (
-                  <button type="button" onClick={togglePip}>
-                    画中画
+                <button
+                  data-popup
+                  aria-label="播放器设置"
+                  title="播放器设置"
+                  aria-expanded={panel === 'options'}
+                  onClick={() => setPanel(panel === 'options' ? null : 'options')}
+                >
+                  <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7">
+                    <path d="M9 5 10 2h4l1 3 2 1 3-.5 2 4-2 2v2l2 2-2 4-3-.5-2 1-1 2h-4l-1-2-2-1-3 .5-2-4 2-2v-2l-2-2 2-4L7 6Z" />
+                    <circle cx="12" cy="12" r="3.5" />
+                  </svg>
+                </button>
+                {!fullscreen && (
+                  <button
+                    className="wide-button"
+                    title={wide ? '退出网页全屏' : '网页全屏'}
+                    aria-label={wide ? '退出网页全屏' : '网页全屏'}
+                    onClick={() => setWide(!wide)}
+                  >
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <rect x="2" y="4" width="20" height="16" rx="2" />
+                      <path d="M2 9h20" />
+                    </svg>
                   </button>
                 )}
                 <button
@@ -445,19 +534,99 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
                 </button>
               </div>
             </div>
-            {showSettings && (
-              <DanmakuSettingsPanel
-                settings={danmaku}
-                onChange={(patch) => setDanmaku((current) => ({ ...current, ...patch }))}
-                onExport={() => void downloadAss()}
-                exporting={assExport.busy}
-                exportError={assExport.failure}
-              />
+            {panel && !mini && (
+              <button data-popup aria-label="收起面板" className="player-shade" onClick={() => setPanel(null)} />
+            )}
+            {!mini && (
+              <div hidden={!panel} className="player-popover">
+                <header>
+                  {panel === 'dm' ? '弹幕设置' : '播放设置'}
+                  <button title="关闭" aria-label="关闭设置" onClick={() => setPanel(null)}>
+                    <Icon name="close" />
+                  </button>
+                </header>
+                {panel === 'dm' ? (
+                  <DanmakuSettingsPanel
+                    settings={danmaku}
+                    onChange={(patch) => setDanmaku((current) => ({ ...current, ...patch }))}
+                    onExport={() => void downloadAss()}
+                    exporting={assExport.busy}
+                    exportError={assExport.failure}
+                  />
+                ) : (
+                  <div className="play-options">
+                    <label className="compact-volume">
+                      音量
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={state.muted ? 0 : state.volume}
+                        onChange={(event) => setVolume(event.currentTarget.valueAsNumber)}
+                      />
+                    </label>
+                    {subtitles.length > 0 && (
+                      <label>
+                        字幕
+                        <select
+                          aria-label="字幕"
+                          value={subtitleLang}
+                          onChange={(event) => setSubtitleLang(event.currentTarget.value)}
+                        >
+                          <option value="">字幕关闭</option>
+                          {subtitles.map((subtitle) => (
+                            <option key={subtitle.lang} value={subtitle.lang}>
+                              {subtitle.lang === 'zh-CN' ? '简体中文' : subtitle.lang}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {versions.length > 1 && (
+                      <label>
+                        视频版本
+                        <select
+                          aria-label="版本"
+                          value={page.cid}
+                          onChange={(event) => onVersion(event.currentTarget.value)}
+                        >
+                          {versions.map((version) => (
+                            <option key={version.cid} value={version.cid}>
+                              {versionLabel(version, group)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+
+                    <button className="compact-dm" onClick={() => setPanel('dm')}>
+                      弹幕设置
+                    </button>
+                    {pipSupported && <button onClick={togglePip}>画中画</button>}
+                    <button onClick={onMini}>小窗播放</button>
+                    {playable && (
+                      <p className="player-info text-sm text-weak">
+                        <span>当前编码：{renderedInfo || '加载中…'}</span>
+                        {unsupported.map((option) => (
+                          <Fragment key={option.id}>
+                            {' '}
+                            · {option.label} 浏览器不支持，
+                            <a href={exportUrl(page.cid, option.qn)} download>
+                              下载 MP4
+                            </a>
+                          </Fragment>
+                        ))}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>
       ) : (
-        <p className="notice error my-[7px] text-danger" role="alert">
+        <p className="watch-empty" role="alert">
           {options.length ? (
             <>
               浏览器不支持该分 P 的视频编码（{options.map((option) => option.codecs).join('、')}），可{' '}
@@ -470,20 +639,7 @@ export default function VideoPlayer({ page, title, group, onVersion, onLoaded, m
           )}
         </p>
       )}
-      {playable && (
-        <p className="player-info text-sm text-weak">
-          <span>当前编码：{renderedInfo || '加载中…'}</span>
-          {unsupported.map((option) => (
-            <Fragment key={option.id}>
-              {' '}
-              · {option.label} 浏览器不支持，
-              <a href={exportUrl(page.cid, option.qn)} download>
-                下载 MP4
-              </a>
-            </Fragment>
-          ))}
-        </p>
-      )}
+
       {error && (
         <p className="notice error my-[7px] text-danger" role="alert">
           {error}

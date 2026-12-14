@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, openLoggedIn, test } from './fixtures';
+import { disableHevc, expect, openLoggedIn, test } from './fixtures';
 
 const videoProp = <T>(page: Page, fn: (v: HTMLVideoElement) => T) => page.locator('.player video').evaluate(fn);
 
@@ -7,17 +7,20 @@ const danmaku = (page: Page, text?: string): Locator =>
   page.locator('.danmaku-area .dm', text === undefined ? {} : { hasText: text });
 
 async function play(page: Page): Promise<void> {
-  await page.getByRole('button', { name: '播放' }).click();
+  await page.getByRole('button', { name: '播放', exact: true }).click();
   await expect(page.getByRole('button', { name: '暂停' })).toBeVisible();
 }
 
 test('plays the seeded video with danmaku, subtitles and persisted settings', async ({ page, seed }) => {
+  await disableHevc(page);
   await openLoggedIn(page, seed.password, `/watch/${seed.videos.main}`);
   await expect(page.locator('.player-info')).toContainText('当前编码：480P AVC · avc1.64000D · 320×240');
+  await page.getByRole('button', { name: '播放器设置' }).click();
   const unsupported = page.getByRole('link', { name: '下载 MP4' });
   await expect(unsupported).toHaveAttribute('href', `/media/export/${seed.cids.main_p1}.mp4?qn=64`);
   await expect(page.locator('.player-info')).toContainText('720P HEVC 浏览器不支持');
 
+  await page.keyboard.press('Escape');
   await play(page);
   await expect.poll(() => videoProp(page, (v) => v.currentTime)).toBeGreaterThan(1);
   await expect(danmaku(page, '滚动弹幕')).toHaveClass(/dm-scroll/);
@@ -29,6 +32,7 @@ test('plays the seeded video with danmaku, subtitles and persisted settings', as
   const tracks = page.locator('.player video track');
   await expect(tracks).toHaveCount(1);
   await expect(tracks).toHaveAttribute('srclang', 'zh-CN');
+  await page.getByRole('button', { name: '播放器设置' }).click();
   await expect(page.getByRole('combobox', { name: '字幕' })).toHaveValue('zh-CN');
   await expect
     .poll(() => videoProp(page, (v) => [v.textTracks[0]?.mode, v.textTracks[0]?.cues?.length ?? 0]))
@@ -58,6 +62,7 @@ test('plays the seeded video with danmaku, subtitles and persisted settings', as
 });
 
 test('switches quality, page versions and pages', async ({ page, seed }) => {
+  await disableHevc(page);
   await openLoggedIn(page, seed.password, `/watch/${seed.videos.main}`);
   const quality = page.getByRole('combobox', { name: '清晰度' });
   await expect(quality.locator('option')).toHaveText(['720P HEVC（不支持）', '480P AVC', '360P AVC']);
@@ -68,6 +73,7 @@ test('switches quality, page versions and pages', async ({ page, seed }) => {
   await expect(page.locator('.player-info')).toContainText('当前编码：360P AVC · avc1.64000D · 352×288');
   await expect.poll(() => videoProp(page, (v) => v.videoWidth)).toBe(352);
 
+  await page.getByRole('button', { name: '播放器设置' }).click();
   const version = page.getByRole('combobox', { name: '版本' });
   await expect(version.locator('option')).toHaveText([
     `当前版本 cid ${seed.cids.main_p1}`,
@@ -76,13 +82,13 @@ test('switches quality, page versions and pages', async ({ page, seed }) => {
   await version.selectOption({ index: 1 });
   await expect(page).toHaveURL(`/watch/${seed.videos.main}?p=1&cid=${seed.cids.main_p1_old}`);
   await expect(page.locator('.player-info')).toContainText('当前编码：480P AVC · avc1.64000D · 352×288');
-  await expect(page.getByRole('link', { name: `旧版本 cid ${seed.cids.main_p1_old}` })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: `CID ${seed.cids.main_p1_old}` })).toHaveAttribute(
     'aria-current',
     'page',
   );
   await expect(page.locator('.page-list .badge', { hasText: '已下线' })).toBeVisible();
 
-  await page.getByRole('link', { name: 'P2 P2 长视频' }).click();
+  await page.getByRole('link', { name: 'P2 长视频' }).click();
   await expect(page).toHaveURL(`/watch/${seed.videos.main}?p=2`);
   await expect(page.locator('.player-info')).toContainText('当前编码：360P AVC · avc1.64000A · 160×120');
   await expect(page.getByRole('combobox', { name: '版本' })).toHaveCount(0);

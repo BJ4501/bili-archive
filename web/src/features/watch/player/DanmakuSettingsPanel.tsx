@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DISPLAY_AREAS, type DisplayArea, type DanmakuSettings } from './model/danmaku/settings';
+import { DEFAULT_SETTINGS, DISPLAY_AREAS, type DisplayArea, type DanmakuSettings } from './model/danmaku/settings';
 import { checkClass } from '@/shared/ui/primitives';
 
 const AREA_LABELS: Record<DisplayArea, string> = { 0.25: '1/4 屏', 0.5: '半屏', 1: '全屏' };
@@ -151,6 +151,9 @@ export default function DanmakuSettingsPanel({
           )}
         </div>
       )}
+      <button type="button" onClick={() => onChange({ ...DEFAULT_SETTINGS, blocked: settings.blocked })}>
+        恢复显示默认值（保留屏蔽词）
+      </button>
     </form>
   );
 }

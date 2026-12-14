@@ -109,12 +109,14 @@ test('watch drawer preserves the player instance and mobile settings stay access
   await expect(video).toHaveAttribute('data-ui-check', 'same');
   await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeCloseTo(1.5, 1);
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: '播放器设置' }).click();
   await page.getByRole('button', { name: '弹幕设置', exact: true }).click();
   const settings = page.getByRole('form', { name: '弹幕设置' });
   await expect(settings).toBeVisible();
+  await page.screenshot({ path: 'test-results/watch-dm.jpg', quality: 92 });
   await settings.getByLabel(/屏蔽词/).fill('移动端设置');
   await settings.getByLabel(/屏蔽词/).press('Tab');
-  await page.getByRole('button', { name: '弹幕设置', exact: true }).click();
+  await page.getByRole('button', { name: '关闭设置' }).click();
   await expect(settings).toBeHidden();
   await expect(video).toHaveAttribute('data-ui-check', 'same');
 });

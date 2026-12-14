@@ -1,3 +1,4 @@
+import './trend-details.css';
 import { useState } from 'react';
 import Dialog from '@/shared/ui/Dialog';
 import Icon from '@/shared/ui/Icon';

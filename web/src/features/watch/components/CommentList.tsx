@@ -16,7 +16,7 @@ const SORTS: { value: CommentSort; label: string }[] = [
  * 按游标追加归档评论，切换视频或排序后从首页替换列表。
  * 头像、表情和图片用本地文字展示，不自动请求归档中的外站图片地址。
  */
-export default function CommentList({ bvid }: { bvid: string }) {
+export default function CommentList({ bvid, onCount }: { bvid: string; onCount: (n: number) => void }) {
   const [sort, setSort] = useState<CommentSort>('hot');
   const [items, setItems] = useState<CommentItem[]>([]);
   const [meta, setMeta] = useState<CommentPage | null>(null);
@@ -41,6 +41,7 @@ export default function CommentList({ bvid }: { bvid: string }) {
 
         setItems((previous) => (reset ? page.items : [...previous, ...page.items]));
         setMeta(page);
+        onCount(page.stored);
         cursor.current = page.next_cursor;
       } catch (error) {
         if (!current.signal.aborted) setError(describeError(error));
@@ -48,7 +49,7 @@ export default function CommentList({ bvid }: { bvid: string }) {
         if (controller.current === current && !current.signal.aborted) setLoading(false);
       }
     },
-    [bvid, sort],
+    [bvid, sort, onCount],
   );
 
   useEffect(() => {
@@ -58,19 +59,19 @@ export default function CommentList({ bvid }: { bvid: string }) {
   }, [load]);
 
   return (
-    <Panel className="comments" aria-labelledby="comments-title">
+    <Panel className="comments" aria-label="评论">
       <header className="comments-head flex flex-wrap items-baseline gap-x-4 gap-y-2">
-        <h2 id="comments-title" className="m-0">
-          评论
-        </h2>
         {meta && (
-          <span className="text-sm text-weak">
-            已归档 {meta.stored} / 共 {formatCount(meta.total)}
-            {commentCoverage(meta).map((note) => (
-              <Fragment key={note}>（{note}）</Fragment>
-            ))}{' '}
-            · 抓取于 {formatDateTime(meta.fetched_at)}
-          </span>
+          <details className="coverage">
+            <summary>{meta.partial || meta.full_capped ? '部分归档' : '归档情况'} ⓘ</summary>
+            <span>
+              已归档 {meta.stored} / 共 {formatCount(meta.total)}
+              {commentCoverage(meta).map((note) => (
+                <Fragment key={note}>（{note}）</Fragment>
+              ))}{' '}
+              · 抓取于 {formatDateTime(meta.fetched_at)}
+            </span>
+          </details>
         )}
         <div className="sort-buttons ml-auto flex gap-1" role="group" aria-label="评论排序">
           {SORTS.map((option) => (
@@ -117,13 +118,13 @@ export default function CommentList({ bvid }: { bvid: string }) {
               {!!comment.pictures.length && (
                 <p className="comment-pictures flex gap-2 text-muted">
                   {comment.pictures.map((_, index) => (
-                    <span key={index}>[图片]</span>
+                    <span key={index}>[图片] 未归档原图</span>
                   ))}
                 </p>
               )}
               <div className="comment-foot text-sm text-weak tabular-nums">
                 {formatUnixTime(comment.ctime)} · 赞 {formatCount(comment.like)}
-                {comment.reply_count ? ` · 回复 ${comment.reply_count}` : ''}
+                {comment.reply_count ? ` · ${comment.reply_count} 条回复（仅记录数量）` : ''}
               </div>
             </div>
           </li>

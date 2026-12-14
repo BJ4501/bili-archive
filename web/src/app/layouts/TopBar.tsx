@@ -20,6 +20,7 @@ export default function TopBar({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const [showSearch, setShowSearch] = useState(false);
   const [busy, setBusy] = useState(false);
   const [scope, setScope] = useState<'video' | 'danmaku' | 'comment'>('video');
   const [keyword, setKeyword] = useState('');
@@ -75,6 +76,17 @@ export default function TopBar({
       <Link to="/" className="brand" aria-label="Bili-Archive 首页">
         <Brand />
       </Link>
+      {location.pathname.startsWith('/watch/') && (
+        <button
+          className="watch-search icon-button"
+          type="button"
+          aria-expanded={showSearch}
+          aria-label="切换搜索栏"
+          onClick={() => setShowSearch(!showSearch)}
+        >
+          <Icon name="search" />
+        </button>
+      )}
       <form
         className="global-search"
         role="search"
