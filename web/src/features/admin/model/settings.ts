@@ -57,7 +57,8 @@ export function parseSize(text: string): Parsed<number> {
   const match = /^(\d+(?:\.\d+)?)\s*([kmgt]?)i?b?(?:\/s)?$/i.exec(text.trim());
   if (!match) return fail('格式如 0、500KB、5MB、50GB');
 
-  return ok(Math.floor(Number(match[1]) * SIZE_UNITS[match[2]!.toLowerCase()]!));
+  const bytes = Math.floor(Number(match[1]) * SIZE_UNITS[match[2]!.toLowerCase()]!);
+  return Number.isSafeInteger(bytes) ? ok(bytes) : fail('容量过大');
 }
 
 /** 仅在整除时换成较大单位，避免编辑后因格式化舍入改变原始字节数。 */
@@ -159,10 +160,11 @@ function parseNumber(
   options: { integer?: boolean; min?: number; exclusiveMin?: number },
 ): Parsed<number> {
   const value = text.trim();
-  if (!/^\d+(\.\d+)?$/.test(value)) return fail('请输入数字');
+  if (!/^\d+(\.\d+)?$/.test(value)) return fail(options.integer ? '请输入正整数' : '请输入大于 0 的数字');
 
   const n = Number(value);
-  if (options.integer && !Number.isInteger(n)) return fail('请输入整数');
+  if (!Number.isFinite(n)) return fail('数值过大');
+  if (options.integer && !Number.isSafeInteger(n)) return fail('请输入整数');
   if (options.min !== undefined && n < options.min) return fail(`不能小于 ${options.min}`);
   if (options.exclusiveMin !== undefined && n <= options.exclusiveMin) return fail(`必须大于 ${options.exclusiveMin}`);
 
@@ -191,63 +193,88 @@ export interface SettingField {
   key: string;
   label: string;
   kind: FieldKind;
-  group: string;
+  group: (typeof SETTING_GROUPS)[number]['id'];
   hint?: string;
   /** 下载间隔允许为零，轮询间隔有下限，按字段分别约束。 */
   minSeconds?: number;
 }
 
-export const SETTING_GROUPS = ['清晰度', '下载节奏', '限流', '刷新策略', '磁盘', '外部地址'] as const;
+export const SETTING_GROUPS = [
+  { id: 'appearance', label: '外观与显示', icon: 'grid' },
+  { id: '0', label: '下载画质', icon: 'play' },
+  { id: '1', label: '下载与限流', icon: 'download' },
+  { id: '3', label: '同步与刷新', icon: 'refresh' },
+  { id: '4', label: '存储管理', icon: 'archive' },
+  { id: '5', label: '网络与通知', icon: 'bell' },
+] as const;
 
 export const SETTING_FIELDS: SettingField[] = [
-  { key: 'quality_policy', label: '清晰度策略', kind: 'quality', group: '清晰度', hint: 'best 或 max:<清晰度>' },
-  { key: 'codec_preference', label: '编码偏好', kind: 'codecs', group: '清晰度', hint: '按优先级，如 avc,hevc,av1' },
-  { key: 'hdr', label: '下载 HDR/杜比视界', kind: 'bool', group: '清晰度' },
-  { key: 'extra_audio', label: '额外音轨（杜比/Hi-Res）', kind: 'bool', group: '清晰度' },
+  { key: 'quality_policy', label: '清晰度策略', kind: 'quality', group: '0', hint: '在上限内选择可用的最高清晰度。' },
+  {
+    key: 'codec_preference',
+    label: '编码偏好',
+    kind: 'codecs',
+    group: '0',
+    hint: '从上到下依次尝试，拖动或用箭头调整顺序。',
+  },
+  { key: 'hdr', label: '下载 HDR / 杜比视界', kind: 'bool', group: '0', hint: '播放时需要设备支持相应的显示格式。' },
+  {
+    key: 'extra_audio',
+    label: '额外音轨',
+    kind: 'bool',
+    group: '0',
+    hint: '保留可用的杜比或 Hi-Res 音轨，会增加存储占用。',
+  },
   {
     key: 'download_interval',
     label: '下载间隔',
     kind: 'duration',
-    group: '下载节奏',
-    hint: '两个视频开始下载的最小间隔',
+    group: '1',
+    hint: '两个视频开始下载的最短间隔。',
     minSeconds: 0,
   },
-  { key: 'download_concurrency', label: '并发下载数', kind: 'integer', group: '下载节奏' },
-  { key: 'bandwidth_limit', label: '带宽上限', kind: 'size', group: '下载节奏', hint: '每秒字节数，0 为不限，如 5MB' },
+  {
+    key: 'download_concurrency',
+    label: '并发下载数',
+    kind: 'integer',
+    group: '1',
+    hint: '同时下载的视频数量，至少为 1。',
+  },
+  { key: 'bandwidth_limit', label: '带宽上限', kind: 'size', group: '1', hint: '设为 0 时不限速。' },
+  { key: 'rate_limit_rps', label: 'API 请求速率', kind: 'rate', group: '1', hint: '0.5 表示平均每两秒请求一次。' },
   {
     key: 'quiet_hours',
-    label: 'P1 静默时间窗',
+    label: '静默时段',
     kind: 'quiet',
-    group: '下载节奏',
-    hint: '如 01:00-07:00,12:00-13:00；留空不限',
+    group: '1',
+    hint: '按服务器时间暂停常规下载（P1），支持跨午夜。',
   },
-  { key: 'rate_limit_rps', label: 'API 速率（次/秒）', kind: 'rate', group: '限流' },
   {
     key: 'poll_interval',
     label: '收藏夹轮询间隔',
     kind: 'duration',
-    group: '刷新策略',
-    hint: '不少于 10m',
+    group: '3',
+    hint: '检查收藏夹更新的频率，最短 10 分钟。',
     minSeconds: 600,
   },
   {
     key: 'favorite_since',
-    label: '收藏夹默认归档起点',
+    label: '默认归档起点',
     kind: 'datetime',
-    group: '刷新策略',
-    hint: '只自动归档此时间之后收藏的视频；留空不限制。前移起点会为跟随全局的收藏夹补录',
+    group: '3',
+    hint: '仅归档此后收藏的视频，留空不限。提前起点可能为跟随全局设置的收藏夹补录视频。',
   },
-  { key: 'history_danmaku_enabled', label: '回填历史弹幕（P4，需登录）', kind: 'bool', group: '刷新策略' },
   {
-    key: 'disk_min_free_ratio',
-    label: '最低剩余比例',
-    kind: 'ratio',
-    group: '磁盘',
-    hint: '剩余低于该比例或下方容量即暂停 P1 下载并告警，如 10%',
+    key: 'history_danmaku_enabled',
+    label: '回填历史弹幕',
+    kind: 'bool',
+    group: '3',
+    hint: '需要登录哔哩哔哩账号，使用低优先级任务（P4）。',
   },
-  { key: 'disk_min_free_bytes', label: '最低剩余容量', kind: 'size', group: '磁盘', hint: '如 50GB；0 为不按容量判断' },
-  { key: 'public_base_url', label: '外部访问地址', kind: 'url', group: '外部地址', hint: '生成签名 URL 用' },
-  { key: 'webhook_url', label: '告警 Webhook', kind: 'url', group: '外部地址' },
+  { key: 'disk_min_free_ratio', label: '最低剩余比例', kind: 'ratio', group: '4', hint: '设为 0 时忽略比例。' },
+  { key: 'disk_min_free_bytes', label: '最低剩余容量', kind: 'size', group: '4', hint: '设为 0 时忽略容量。' },
+  { key: 'public_base_url', label: '外部访问地址', kind: 'url', group: '5', hint: '用于生成可从外部访问的签名链接。' },
+  { key: 'webhook_url', label: '告警 Webhook', kind: 'url', group: '5', hint: '接收告警通知的地址，留空关闭推送。' },
 ];
 
 export type FormValue = string | boolean;
@@ -284,7 +311,8 @@ export function parseField(field: SettingField, value: FormValue): Parsed<unknow
   switch (field.kind) {
     case 'duration': {
       const parsed = parseDuration(text);
-      if (!parsed.ok) return parsed;
+      if (!parsed.ok) return fail('请输入非负的时间间隔');
+      if (!Number.isSafeInteger(parsed.value)) return fail('请使用整秒间隔');
       if (field.minSeconds !== undefined && parsed.value < field.minSeconds)
         return fail(`不能小于 ${formatDuration(field.minSeconds)}`);
       return ok(`${parsed.value}s`);
@@ -293,10 +321,14 @@ export function parseField(field: SettingField, value: FormValue): Parsed<unknow
       return parseNumber(text, { integer: true, min: 1 });
     case 'rate':
       return parseNumber(text, { exclusiveMin: 0 });
-    case 'size':
-      return parseSize(text);
-    case 'ratio':
-      return parseRatio(text);
+    case 'size': {
+      const parsed = parseSize(text);
+      return parsed.ok ? parsed : fail('请输入有效的非负数值');
+    }
+    case 'ratio': {
+      const parsed = parseRatio(text);
+      return parsed.ok ? parsed : fail('请输入 0 到 100 之间的百分比');
+    }
     case 'quiet':
       return parseQuietHours(text);
     case 'quality':
@@ -326,6 +358,8 @@ export function diffSettings(form: SettingsForm, effective: Record<string, unkno
   const errors: Record<string, string> = {};
 
   for (const field of SETTING_FIELDS) {
+    // 跳过原样保留的旧配置，避免非预设值阻塞其他字段的保存。
+    if (form[field.key] === toFormValue(field, effective[field.key])) continue;
     const next = parseField(field, form[field.key] ?? '');
     if (!next.ok) {
       errors[field.key] = next.error;

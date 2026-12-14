@@ -272,57 +272,90 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
 });
 
 test('settings: validation, save survives reload, reset to env', async ({ page, seed }) => {
+  await page.setViewportSize({ width: 1440, height: 940 });
   await openLoggedIn(page, seed.password, '/admin/settings');
-  const poll = page.getByLabel('收藏夹轮询间隔');
-  await expect(poll).toHaveValue('30m');
-  await expect(page.getByLabel('下载间隔')).toHaveValue('10m');
-
-  await poll.fill('5m');
-  await page.getByLabel('P1 静默时间窗').fill('25:00-07:00');
-  await page.getByRole('button', { name: '保存设置' }).click();
-  await expect(page.getByRole('alert')).toHaveText('请修正标红的设置项');
+  const group = (name: string) =>
+    page.getByRole('navigation', { name: '设置分组' }).getByRole('button', { name }).click();
+  const input = (name: string) => page.getByLabel(name, { exact: true });
+  const save = page.getByRole('button', { name: '保存设置' });
+  await group('同步与刷新');
+  const poll = input('收藏夹轮询间隔');
+  await expect(poll).toHaveValue('30');
+  await poll.fill('5');
   await expect(page.getByText('不能小于 10m')).toBeVisible();
-  await expect(page.getByText('时间超出范围：25:00-07:00')).toBeVisible();
-
-  await poll.fill('45m');
-  await page.getByLabel('P1 静默时间窗').fill('1:00-7:00');
-  await page.getByLabel('下载间隔').fill('15m');
-  await page.getByLabel('并发下载数').fill('2');
-  await page.getByLabel('带宽上限').fill('5MB');
-  await page.getByLabel('清晰度策略').selectOption('max:720p');
-  await page.getByLabel('下载 HDR/杜比视界').check();
-  await expect(page.getByLabel('最低剩余比例')).toHaveValue('10%');
-  await expect(page.getByLabel('最低剩余容量')).toHaveValue('50GB');
-  await page.getByLabel('最低剩余比例').fill('0%');
-  await page.getByLabel('最低剩余容量').fill('0');
-  await expect(page.getByLabel('回填历史弹幕（P4，需登录）')).toBeChecked();
-  await page.getByLabel('回填历史弹幕（P4，需登录）').uncheck();
-  await page.getByRole('button', { name: '保存设置' }).click();
+  await group('下载与限流');
+  await expect(save).toBeDisabled();
+  await expect(input('下载间隔')).toHaveValue('10');
+  await page.getByRole('button', { name: '添加时段' }).click();
+  await input('时段 1 开始').fill('23:00');
+  await expect(page.getByText('次日结束')).toBeVisible();
+  await input('下载间隔').fill('15');
+  await input('并发下载数').fill('2');
+  await input('带宽上限').fill('5');
+  await group('下载画质');
+  await input('清晰度策略').selectOption('max:720p');
+  await input('下载 HDR / 杜比视界').check();
+  await group('存储管理');
+  await expect(input('最低剩余比例')).toHaveValue('10');
+  await expect(input('最低剩余容量')).toHaveValue('50');
+  await input('最低剩余比例').fill('0');
+  await input('最低剩余容量').fill('0');
+  await group('同步与刷新');
+  await expect(poll).toHaveValue('5');
+  await poll.fill('45');
+  await input('回填历史弹幕').uncheck();
+  await save.click();
   await expect(page.getByRole('status')).toHaveText('已保存 10 项设置');
   const disk = (await (await page.request.get('/api/stats')).json()).storage.disk;
   expect([disk.min_free_ratio, disk.min_free_bytes, disk.low]).toEqual([0, 0, false]);
-
   await page.reload();
-  await expect(poll).toHaveValue('45m');
-  await expect(page.getByLabel('P1 静默时间窗')).toHaveValue('01:00-07:00');
-  await expect(page.getByLabel('下载间隔')).toHaveValue('15m');
-  await expect(page.getByLabel('并发下载数')).toHaveValue('2');
-  await expect(page.getByLabel('带宽上限')).toHaveValue('5MB');
-  await expect(page.getByLabel('清晰度策略')).toHaveValue('max:720p');
-  await expect(page.getByLabel('下载 HDR/杜比视界')).toBeChecked();
-  await expect(page.getByLabel('最低剩余比例')).toHaveValue('0%');
-  await expect(page.getByLabel('最低剩余容量')).toHaveValue('0');
-  await expect(page.getByLabel('回填历史弹幕（P4，需登录）')).not.toBeChecked();
+  await expect(poll).toHaveValue('45');
+  await expect(input('回填历史弹幕')).not.toBeChecked();
+  await expect(save).toHaveCount(0);
+  await group('下载与限流');
+  await expect(input('时段 1 开始')).toHaveValue('23:00');
+  await expect(input('下载间隔')).toHaveValue('15');
+  await expect(input('并发下载数')).toHaveValue('2');
+  await expect(input('带宽上限')).toHaveValue('5');
+  await expect(input('带宽上限单位')).toHaveValue('MB');
+  await group('下载画质');
+  await expect(input('清晰度策略')).toHaveValue('max:720p');
+  await expect(input('下载 HDR / 杜比视界')).toBeChecked();
+  await group('同步与刷新');
+  const row = page.locator('.st-row').filter({ has: poll });
+  await row.getByRole('button', { name: '恢复默认' }).click();
+  await expect(poll).toHaveValue('30');
+  await page.getByRole('button', { name: '放弃修改' }).click();
+  await expect(poll).toHaveValue('45');
+  await row.getByRole('button', { name: '恢复默认' }).click();
+  await save.click();
+  await expect(page.getByRole('status')).toHaveText('已保存 1 项设置');
+  await expect(row.getByText('恢复默认')).toHaveCount(0);
+  await expect(poll).toHaveValue('30');
+});
 
-  await page.getByRole('button', { name: '保存设置' }).click();
-  await expect(page.getByRole('status')).toHaveText('没有需要保存的修改');
-
-  const pollRow = page.locator('.setting-row').filter({ has: poll });
-  await expect(pollRow.getByText('已覆盖')).toBeVisible();
-  await pollRow.getByRole('button', { name: '恢复默认' }).click();
-  await expect(page.getByRole('status')).toHaveText('「收藏夹轮询间隔」已恢复为环境变量值');
-  await expect(poll).toHaveValue('30m');
-  await expect(pollRow.getByText('已覆盖')).toHaveCount(0);
+test('settings: mobile drafts and private preview', async ({ page, seed }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLoggedIn(page, seed.password, '/admin/settings');
+  const picker = page.getByRole('combobox', { name: '设置分组' });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const id of ['appearance', '0', '1', '3', '4', '5']) {
+      await picker.selectOption(id);
+      await expect(page.locator('.st-panel h2')).toHaveText(
+        ['下载画质', '下载与限流', '', '同步与刷新', '存储管理', '网络与通知'][Number(id)] ?? '外观与显示',
+      );
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  }
+  await page.getByLabel('告警 Webhook').fill('https://example.org/private');
+  await picker.selectOption('0');
+  await page.getByRole('button', { name: '上移 HEVC' }).click();
+  await page.getByRole('button', { name: '2 项修改' }).click();
+  await expect(page.locator('.st-review')).not.toContainText('private');
+  await expect(page.locator('.st-review')).toContainText('HEVC → AVC');
+  await page.getByRole('button', { name: '放弃修改' }).click();
+  await expect(page.getByRole('button', { name: '保存设置' })).toHaveCount(0);
 });
 
 test('jobs: responsive queue and details', async ({ page, seed }) => {

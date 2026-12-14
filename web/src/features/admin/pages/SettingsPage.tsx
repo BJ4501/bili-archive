@@ -1,198 +1,250 @@
 import { useState } from 'react';
-import { getSettings, putSettings, type SettingsState } from '@/api/admin';
-import { getThemePreference, setThemePreference, type ThemePreference } from '@/app/theme';
+import { useBeforeUnload, useLocation, useNavigate, unstable_usePrompt as usePrompt } from 'react-router';
+import { getSettings, putSettings } from '@/api/admin';
 import { useAction } from '@/shared/hooks/useAction';
 import { useResource } from '@/shared/hooks/useResource';
 import ActionResult from '@/shared/ui/ActionResult';
 import StatusMessage from '@/shared/ui/StatusMessage';
 import Icon from '@/shared/ui/Icon';
-import { Badge, Button, Input, Select, checkClass, fieldClass, panelClass } from '@/shared/ui/primitives';
-import QualitySelect from '../components/QualitySelect';
+import { Button } from '@/shared/ui/primitives';
 import { AdminHeader, AdminPage } from '../components/structure';
+import { Appearance, DiskUsage, RefreshSchedule, SettingControl, SettingsSelect } from '../components/SettingsControls';
 import {
   SETTING_FIELDS,
   SETTING_GROUPS,
   diffSettings,
+  qualityPolicyLabel,
   toForm,
-  toFormValue,
+  type FormValue,
   type SettingField,
-  type SettingsForm,
 } from '../model/settings';
+import './settings.css';
 
-const DANMAKU_TIERS = '<7 天每天；7–30 天每 3 天；30–365 天每 14 天；>365 天每 60 天';
-const COMMENT_TIERS = '<7 天每天；7–30 天每周；30–365 天每月；>365 天每季度';
+function describe(field: SettingField, value: FormValue | undefined) {
+  if (typeof value === 'boolean') return value ? '开启' : '关闭';
+  if (!value) return '未设置';
+  if (field.key === 'webhook_url') return '已设置（隐藏）';
+  if (field.kind === 'quality') return qualityPolicyLabel(value);
+  if (field.key === 'bandwidth_limit') return value === '0' ? '不限速' : value + '/s';
+  if (field.kind === 'datetime') return value.replace('T', ' ');
+  if (field.kind === 'codecs') return value.toUpperCase().replaceAll(',', ' → ');
+  return value;
+}
 
-/** 编辑运行时覆盖值；按规范化后的差异提交，并以服务端返回值更新表单。 */
 export default function SettingsPage() {
   const { data, setData, error, loading } = useResource(getSettings);
-  const [draft, setDraft] = useState<SettingsForm | null>(null);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  // 已编辑的草稿不随后台数据刷新被覆盖，保存或重置成功后再同步。
-  const form = draft ?? toForm(data?.effective ?? {});
+  const { hash } = useLocation();
+  const navigate = useNavigate();
   const action = useAction();
-  const [theme, setTheme] = useState(getThemePreference);
-  const [themeFailure, setThemeFailure] = useState<string | null>(null);
-
-  function apply(state: SettingsState): void {
-    setData(state);
-    setDraft(toForm(state.effective));
-    setErrors({});
+  // 旧的限流锚点仍指向合并后的分组。
+  const group =
+    SETTING_GROUPS.find((item) => '#settings-' + item.id === (hash === '#settings-2' ? '#settings-1' : hash)) ??
+    SETTING_GROUPS[0];
+  const [draft, setDraft] = useState<Record<string, FormValue | null>>({});
+  const [review, setReview] = useState(false);
+  const [sources, setSources] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const original = toForm(data?.effective ?? {});
+  const env = toForm(data?.env ?? {});
+  const form = { ...original };
+  for (const [key, value] of Object.entries(draft)) form[key] = value ?? env[key]!;
+  const { changes, errors } = diffSettings(form, data?.effective ?? {});
+  // 只有显式恢复才删除覆盖项，即使环境值碰巧与当前值相等。
+  for (const [key, value] of Object.entries(draft))
+    if (value === null) {
+      changes[key] = null;
+      delete errors[key];
+    }
+  const pending = SETTING_FIELDS.filter(({ key }) => key in changes || key in errors);
+  const dirty = pending.length > 0;
+  const invalid = Object.keys(errors).length;
+  usePrompt({
+    when: ({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname,
+    message: '离开设置页将丢失未保存的修改，确定离开？',
+  });
+  useBeforeUnload((event) => {
+    if (dirty) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  });
+  function select(id: string) {
+    void navigate('#settings-' + id, { replace: true });
+    setReview(false);
+    window.scrollTo(0, 0);
   }
-
-  const edit = (key: string, value: string | boolean) => setDraft({ ...form, [key]: value });
-  const envText = (field: SettingField): string => {
-    const value = toFormValue(field, data?.env[field.key]);
-    return typeof value === 'boolean' ? (value ? '开' : '关') : value === '' ? '（空）' : value;
-  };
-
-  const save = () =>
-    action.run(async () => {
-      if (!data) return;
-
-      const diff = diffSettings(form, data.effective);
-      setErrors(diff.errors);
-      if (Object.keys(diff.errors).length) throw new Error('请修正标红的设置项');
-      if (!Object.keys(diff.changes).length) return '没有需要保存的修改';
-
-      apply(await putSettings(diff.changes));
-      return `已保存 ${Object.keys(diff.changes).length} 项设置`;
+  function indicator(id: string) {
+    const fields = pending.filter((field) => field.group === id);
+    return fields.some((field) => errors[field.key]) ? '待修正' : fields.length ? String(fields.length) : '';
+  }
+  function update(next: typeof draft) {
+    setDraft(next);
+    setSaved(false);
+    action.setFailure(null);
+  }
+  function edit(key: string, value: FormValue | null) {
+    update({ ...draft, [key]: value });
+  }
+  function undo(key: string) {
+    const next = { ...draft };
+    delete next[key];
+    update(next);
+  }
+  function save() {
+    if (!dirty || invalid) return;
+    void action.run(async () => {
+      setData(await putSettings(changes));
+      setDraft({});
+      setReview(false);
+      setSaved(true);
+      return '已保存 ' + pending.length + ' 项设置';
     });
-
-  const reset = (field: SettingField) =>
-    action.run(async () => {
-      // null 删除数据库覆盖；空字符串是实际配置值，不能用于恢复默认。
-      apply(await putSettings({ [field.key]: null }));
-      return `「${field.label}」已恢复为环境变量值`;
-    });
-
+  }
   return (
-    <AdminPage>
+    <AdminPage className="st-page">
       <AdminHeader>
         <h1>
           <Icon name="settings" />
           设置
         </h1>
+        {saved && <ActionResult message={action.message} />}
       </AdminHeader>
-      <StatusMessage loading={loading && !data} error={error} />
-      <nav className="settings-nav" aria-label="设置分组">
-        <a href="#settings-appearance">外观</a>
-        {data &&
-          SETTING_GROUPS.map((group, index) => (
-            <a key={group} href={`#settings-${index}`}>
-              {group}
-            </a>
-          ))}
-      </nav>
-      <div className="settings-form">
-        <fieldset id="settings-appearance" className={`${panelClass} [&>legend+*]:clear-both`}>
-          <legend className="float-left mb-4 w-full border-b border-border pb-3 text-lg font-medium">外观</legend>
-          <div className="setting-row">
-            <label className={fieldClass}>
-              <span>显示模式</span>
-              <Select
-                value={theme}
-                aria-describedby="theme-hint"
-                onChange={(event) => {
-                  const value = event.currentTarget.value as ThemePreference;
-                  setTheme(value);
-                  setThemeFailure(setThemePreference(value) ? null : '已切换主题，但无法保存到当前浏览器。');
-                }}
+      <div className="st-layout">
+        <nav aria-label="设置分组" className="st-nav">
+          {SETTING_GROUPS.map(({ id, label, icon }) => {
+            const mark = indicator(id);
+            return (
+              <button key={id} aria-current={id === group.id ? 'page' : undefined} onClick={() => select(id)}>
+                <Icon name={icon} />
+                {label}
+                {mark && <small className={mark === '待修正' ? 'text-danger' : ''}>{mark}</small>}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="st-main">
+          <StatusMessage loading={!data && loading} error={error} />
+          <section className="st-panel" aria-label={group.label}>
+            <header>
+              <h2>{group.label}</h2>{' '}
+              <SettingsSelect
+                aria-label="设置分组"
+                className="st-picker"
+                value={group.id}
+                onChange={(e) => select(e.target.value)}
               >
-                <option value="system">跟随系统</option>
-                <option value="light">浅色</option>
-                <option value="dark">深色</option>
-              </Select>
-            </label>
-            <p id="theme-hint" className="mt-1 text-sm text-weak">
-              即时生效，仅保存在当前浏览器。
-            </p>
-          </div>
-          <ActionResult failure={themeFailure} />
-        </fieldset>
-      </div>
-      {data && (
-        <form
-          className="settings-form flex flex-col gap-4"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          {SETTING_GROUPS.map((group, index) => (
-            <fieldset key={group} id={`settings-${index}`} className={`${panelClass} [&>legend+*]:clear-both`}>
-              {/* legend 浮动成卡片内标题，后续内容清除浮动，避免默认图例切开边框。 */}
-              <legend className="float-left mb-4 w-full border-b border-border pb-3 text-lg font-medium">
-                {group}
-              </legend>
-              {SETTING_FIELDS.filter((field) => field.group === group).map((field) => (
-                <div
-                  key={field.key}
-                  className="setting-row mb-4 last:mb-0 [&_input:not([type=checkbox])]:max-w-[392px] [&_select]:max-w-[392px]"
-                >
-                  {field.kind === 'bool' ? (
-                    <label className={checkClass}>
-                      <input
-                        className="switch"
-                        type="checkbox"
-                        name={field.key}
-                        checked={Boolean(form[field.key])}
-                        onChange={(event) => edit(field.key, event.currentTarget.checked)}
-                      />
-                      {field.label}
-                    </label>
-                  ) : (
-                    <label className={fieldClass}>
-                      <span>{field.label}</span>
-                      {field.kind === 'quality' ? (
-                        <QualitySelect
-                          value={String(form[field.key])}
-                          label={field.label}
-                          onChange={(value) => edit(field.key, value)}
-                        />
-                      ) : (
-                        <Input
-                          type={field.kind === 'datetime' ? 'datetime-local' : undefined}
-                          value={String(form[field.key] ?? '')}
-                          onChange={(event) => edit(field.key, event.currentTarget.value)}
-                          name={field.key}
-                          aria-invalid={!!errors[field.key]}
-                          aria-describedby={`${field.key}-hint`}
-                          autoComplete="off"
-                        />
-                      )}
-                    </label>
-                  )}
-                  <p id={`${field.key}-hint`} className="mt-1 text-sm text-weak">
-                    {field.hint && <span>{field.hint}；</span>}环境变量值：{envText(field)}
-                    {field.key in data.overrides && (
-                      <>
-                        <Badge className="ml-2">已覆盖</Badge>
-                        <Button variant="link" disabled={action.busy} onClick={() => reset(field)}>
-                          恢复默认
-                        </Button>
-                      </>
-                    )}
-                  </p>
-                  {errors[field.key] && <p className="notice error text-danger">{errors[field.key]}</p>}
-                </div>
-              ))}
-              {group === '刷新策略' && (
-                <>
-                  <p className="text-sm text-muted">弹幕刷新（F-DM-4）：{DANMAKU_TIERS}；失效视频停止刷新。</p>
-                  <p className="text-sm text-muted">评论刷新（F-CM-4）：{COMMENT_TIERS}。</p>
-                </>
+                {SETTING_GROUPS.map(({ id, label }) => (
+                  <option key={id} value={id}>
+                    {label}
+                    {indicator(id) && ' · ' + indicator(id)}
+                  </option>
+                ))}
+              </SettingsSelect>
+              {group.id === 'appearance' ? (
+                <span>本机偏好</span>
+              ) : (
+                <Button variant="link" aria-pressed={sources} onClick={() => setSources(!sources)}>
+                  {sources ? '隐藏' : '查看'}配置来源
+                </Button>
               )}
-            </fieldset>
-          ))}
-          <div className="form-actions flex items-center gap-4">
-            <Button type="submit" variant="primary" disabled={action.busy}>
-              保存设置
-            </Button>
-            <ActionResult {...action} />
-          </div>
-        </form>
-      )}
+            </header>
+            {group.id === 'appearance' ? (
+              <Appearance />
+            ) : (
+              data && (
+                <fieldset disabled={action.busy} key={group.id}>
+                  {group.id === '4' && <DiskUsage />}
+                  {SETTING_FIELDS.filter((field) => field.group === group.id).map((field) => {
+                    const { key, label, kind, hint } = field;
+                    const changed = key in changes || key in errors;
+                    const override = key in data.overrides;
+                    return (
+                      <div className={'st-row st-' + kind} key={key}>
+                        <div className="st-info">
+                          <div>
+                            <label htmlFor={kind === 'codecs' || kind === 'quiet' ? undefined : key}>{label}</label>
+                            {changed ? (
+                              <button className="st-link" onClick={() => undo(key)}>
+                                {draft[key] === null ? '待恢复' : '已修改'} · 撤销
+                              </button>
+                            ) : (
+                              override && (
+                                <button className="st-link" onClick={() => edit(key, null)}>
+                                  恢复默认
+                                </button>
+                              )
+                            )}
+                          </div>
+                          <p id={key + '-hint'}>{hint}</p>
+                          {sources && (
+                            <p className="st-source">
+                              {override ? '已覆盖 · ' : ''}环境默认值 {describe(field, env[key])}
+                            </p>
+                          )}
+                        </div>
+                        <div className="st-control">
+                          <SettingControl
+                            field={field}
+                            value={form[key]!}
+                            error={errors[key]}
+                            change={(value) => edit(key, value)}
+                          />
+                          {errors[key] && (
+                            <p role="alert" id={key + '-error'}>
+                              {kind === 'quiet' ? '请补全开始和结束时间' : errors[key]}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {group.id === '3' && <RefreshSchedule />}
+                </fieldset>
+              )
+            )}
+          </section>
+          {dirty && (
+            <div className="st-save">
+              <ActionResult failure={action.failure} />
+              {review && (
+                <div className="st-review">
+                  {pending.map((field) => (
+                    <button key={field.key} onClick={() => select(field.group)}>
+                      <strong>{field.label}</strong>
+                      <span>
+                        {describe(field, original[field.key])} →{' '}
+                        {errors[field.key]
+                          ? '待修正'
+                          : (draft[field.key] === null ? '恢复默认 · ' : '') + describe(field, form[field.key])}
+                      </span>
+                      <Icon name="right" />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="st-actions">
+                <button className="st-link" aria-expanded={review} onClick={() => setReview(!review)}>
+                  {invalid ? invalid + ' 项待修正' : pending.length + ' 项修改'}
+                  <Icon name="down" className={review ? '' : 'rotate-180'} />
+                </button>
+                <Button
+                  variant="link"
+                  disabled={action.busy}
+                  onClick={() => {
+                    update({});
+                    setReview(false);
+                  }}
+                >
+                  放弃修改
+                </Button>
+                <Button variant="primary" disabled={action.busy || !!invalid} onClick={save}>
+                  {action.busy ? '保存中…' : '保存设置'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
     </AdminPage>
   );
 }

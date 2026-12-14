@@ -862,72 +862,6 @@
   border-color: var(--accent);
   background: var(--accent-soft);
 }
-.settings-nav {
-  position: sticky;
-  top: calc(var(--header-height) + 8px);
-  z-index: 10;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
-}
-.settings-nav a {
-  padding: 6px 12px;
-  border-radius: 7px;
-  color: var(--muted);
-}
-.settings-nav a:hover {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-  text-decoration: none;
-}
-.settings-form fieldset {
-  scroll-margin-top: calc(var(--header-height) + 100px);
-}
-.settings-form .setting-row {
-  clear: both;
-  padding-block: 8px 16px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-}
-.settings-form .setting-row:last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-}
-.settings-form .setting-row .field {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(160px, 360px);
-  align-items: center;
-  gap: 16px;
-  font-size: 14px;
-  color: var(--text);
-}
-.settings-form .setting-row .field input,
-.settings-form .setting-row .field select {
-  width: 100%;
-}
-.settings-form .setting-row > .check {
-  flex-direction: row-reverse;
-  justify-content: space-between;
-}
-.settings-form .setting-row p {
-  overflow-wrap: anywhere;
-}
-.settings-form .form-actions {
-  position: sticky;
-  bottom: 16px;
-  z-index: 10;
-  flex-wrap: wrap;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow-pop);
-}
 .token-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1183,19 +1117,6 @@
   }
   .account-overview {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .settings-nav {
-    position: static;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: thin;
-  }
-  .settings-nav a {
-    flex: 0 0 auto;
-  }
-  .settings-form .setting-row .field {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
   }
   .token-form {
     grid-template-columns: minmax(0, 1fr);

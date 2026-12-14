@@ -139,7 +139,7 @@ test('library view switching preserves results and status tabs retain folder fil
 test('appearance follows the system unless light or dark mode is selected', async ({ page, seed }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await openLoggedIn(page, seed.password, '/admin/settings');
-  const mode = page.getByRole('combobox', { name: '显示模式', exact: true });
+  const mode = page.locator('input[name=appearance]:checked');
   const root = page.locator('html');
   await expect(mode).toHaveValue('system');
   await expect(root).toHaveCSS('color-scheme', 'light');
@@ -150,18 +150,18 @@ test('appearance follows the system unless light or dark mode is selected', asyn
   const dark = await root.evaluate((element) => getComputedStyle(element).backgroundColor);
   expect(dark).not.toBe(light);
 
-  await mode.selectOption('light');
+  await page.getByRole('radio', { name: '浅色' }).check();
   await expect(root).toHaveCSS('color-scheme', 'light');
   await expect(root).toHaveCSS('background-color', light);
   await page.emulateMedia({ colorScheme: 'light' });
-  await mode.selectOption('dark');
+  await page.getByRole('radio', { name: '深色' }).check();
   await expect(root).toHaveCSS('color-scheme', 'dark');
   await expect(root).toHaveCSS('background-color', dark);
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.emulateMedia({ colorScheme: 'light' });
   await expect(root).toHaveCSS('color-scheme', 'dark');
 
-  await mode.selectOption('system');
+  await page.getByRole('radio', { name: '跟随系统' }).check();
   await expect(root).toHaveCSS('color-scheme', 'light');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(root).toHaveCSS('color-scheme', 'dark');
@@ -181,9 +181,9 @@ test('appearance persists across navigation, reload and login without changing s
   });
   await page.emulateMedia({ colorScheme: 'light' });
   await openLoggedIn(page, seed.password, '/admin/settings');
-  const mode = page.getByRole('combobox', { name: '显示模式', exact: true });
+  const mode = page.locator('input[name=appearance]:checked');
   const root = page.locator('html');
-  await mode.selectOption('dark');
+  await page.getByRole('radio', { name: '深色' }).check();
   await expect(root).toHaveCSS('color-scheme', 'dark');
 
   const navigation = page.getByRole('navigation', { name: '主导航' });
@@ -207,7 +207,7 @@ test('appearance persists across navigation, reload and login without changing s
   await navigation.getByRole('link', { name: '设置', exact: true }).click();
   await expect(mode).toHaveValue('dark');
   await page.emulateMedia({ colorScheme: 'dark' });
-  await mode.selectOption('light');
+  await page.getByRole('radio', { name: '浅色' }).check();
   await page.reload();
   await expect(mode).toHaveValue('light');
   await expect(root).toHaveCSS('color-scheme', 'light');
@@ -224,9 +224,9 @@ test('appearance still switches when browser storage is unavailable', async ({ p
   });
   await page.emulateMedia({ colorScheme: 'light' });
   await openLoggedIn(page, seed.password, '/admin/settings');
-  const mode = page.getByRole('combobox', { name: '显示模式', exact: true });
+  const mode = page.locator('input[name=appearance]:checked');
   await expect(mode).toHaveValue('system');
-  await mode.selectOption('dark');
+  await page.getByRole('radio', { name: '深色' }).check();
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
   await expect(page.getByRole('alert')).toHaveText('已切换主题，但无法保存到当前浏览器。');
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '视频库', exact: true }).click();

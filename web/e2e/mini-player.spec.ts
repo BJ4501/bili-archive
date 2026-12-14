@@ -37,7 +37,7 @@ test('navigation and return keep the same video playing without reloading its so
   const before = await element.evaluate((v) => v.currentTime);
   await expect.poll(() => element.evaluate((v) => v.currentTime)).toBeGreaterThan(before + 0.2);
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '设置', exact: true }).click();
-  await page.getByRole('combobox', { name: '显示模式', exact: true }).selectOption('dark');
+  await page.getByRole('radio', { name: '深色' }).check();
   await expect(mini).toBeVisible();
   await mini.getByRole('button', { name: '返回播放页', exact: true }).click();
   await expect(page).toHaveURL(
