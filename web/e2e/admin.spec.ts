@@ -390,14 +390,16 @@ test('logs: level and time filters, messages as text', async ({ page, seed }) =>
   await expect(table.getByText('job 2 download succeeded')).toBeVisible();
   await expect(table.getByText('rate limited, backing off')).toBeVisible();
 
-  await page.getByLabel('级别').selectOption('ERROR');
+  await page.getByRole('button', { name: '筛选', exact: true }).click();
+  await page.screenshot({ path: 'test-results/logs-filters.jpg', quality: 94 });
+  await page.getByLabel('最低级别').selectOption('ERROR');
   await expect(table.getByText(`job 3 meta_refresh failed: ${seed.xss}`)).toBeVisible();
   await expect(table.getByText('rate limited, backing off')).toHaveCount(0);
   await expect(table.locator('.log-level')).toHaveText(
     Array.from({ length: await table.locator('tbody tr').count() }, () => /ERROR|CRITICAL/),
   );
 
-  await page.getByLabel('级别').selectOption('WARNING');
+  await page.getByLabel('最低级别').selectOption('WARNING');
   await expect(table.getByText('rate limited, backing off')).toBeVisible();
   await expect(table.getByText('job 2 download succeeded')).toHaveCount(0);
 
@@ -439,4 +441,89 @@ test('tokens: create shows plaintext once, then revoke', async ({ page, seed }) 
   await expect(page.getByRole('status')).toHaveText('已撤销「e2e 脚本」');
   await expect(row).toContainText('已撤销');
   await expect(row.getByRole('button', { name: '撤销' })).toHaveCount(0);
+});
+
+test('logs: readable at wide and narrow widths with searchable details', async ({ page, seed }) => {
+  await openLoggedIn(page, seed.password, '/admin/logs');
+  const table = page.getByRole('table', { name: '日志' });
+  await expect(table.getByText('job 2 download succeeded')).toBeVisible();
+  for (const width of [1440, 768, 579, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 390 ? 800 : 900 });
+    await expect(table).toBeVisible();
+    await page.screenshot({ path: 'test-results/logs-' + width + '.jpg', quality: 94, animations: 'disabled' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const message = table.getByText('job 2 download succeeded');
+    expect((await message.boundingBox())!.width).toBeGreaterThan(200);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: /错误 1|错误1/ }).click();
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await table.getByText(/job 3 meta_refresh/).click();
+  const dialog = page.getByRole('dialog', { name: '日志详情' });
+  await expect(dialog).toContainText(seed.xss);
+  await expect(dialog.getByRole('link', { name: /查看任务/ })).toHaveAttribute('href', '/admin/jobs?q=%233');
+  expect((await dialog.boundingBox())!.width).toBeGreaterThan(385);
+  await page.screenshot({ path: 'test-results/logs-sheet.jpg', quality: 94 });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: '重置筛选' }).click();
+  await page.getByLabel('搜索日志').fill('backing');
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByLabel('搜索日志')).toHaveValue('backing');
+  await page.getByLabel('日志来源').selectOption('bili_archive.runtime.worker');
+  await expect(page.getByText('没有符合条件的日志。')).toBeVisible();
+  await page.getByRole('button', { name: '清除筛选' }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await table.getByRole('button', { name: '查看日志详情 1', exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await page.screenshot({ path: 'test-results/logs-detail.jpg', quality: 94 });
+});
+test('logs: keeps place on refresh, handles long traces and invalid dates', async ({ page, seed }) => {
+  const items = Array.from({ length: 52 }, (_, i) => ({
+    ts: new Date(Date.now() - i * 1000).toISOString(),
+    level: 'INFO',
+    logger: 'archive.worker',
+    message: 'record ' + i,
+    extra: { job_id: i + 1 },
+    exc: 'trace\n' + 'a'.repeat(800),
+  }));
+  await openLoggedIn(page, seed.password, '/admin/logs');
+  await page.route('**/api/logs?*', (route) => route.fulfill({ json: { items } }));
+  await page.getByRole('button', { name: '刷新', exact: true }).click();
+  await page.getByRole('button', { name: '下一页' }).click();
+  await expect(page.getByText('record 50', { exact: true })).toBeVisible();
+  items.unshift({ ...items[0]!, message: 'new log' });
+  await page.getByLabel('自动刷新').selectOption('5');
+  await expect(page.getByText(/有 1 条新日志/)).toBeVisible({ timeout: 8500 });
+  await expect(page.getByText('record 50', { exact: true })).toBeVisible();
+  await page.getByText(/有 1 条新日志/).click();
+  await page.getByText('new log', { exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '日志详情' });
+  await expect(dialog).toContainText('异常堆栈');
+  expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.keyboard.press('Escape');
+  await page.getByLabel('时间范围').selectOption('custom');
+  await page.getByLabel('起始时间').fill('2026-12-14T00:00');
+  await page.getByLabel('结束时间').fill('2026-12-12T00:00');
+  await expect(page.getByRole('alert')).toContainText('结束时间不能早于起始时间');
+});
+
+test('logs: phone shows messages without sideways scrolling and handles an unavailable log file', async ({
+  page,
+  seed,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLoggedIn(page, seed.password, '/admin/logs');
+  const table = page.getByRole('table', { name: '日志' });
+  await expect(table.getByText('job 2 download succeeded')).toBeInViewport();
+  await expect(page.locator('.topbar')).toHaveCount(1);
+  expect(await table.evaluate((el) => el.clientWidth)).toEqual(await table.evaluate((el) => el.scrollWidth));
+  await page.screenshot({ path: 'test-results/logs-phone.jpg', quality: 94 });
+  await page.route('**/api/logs?*', (route) => route.abort(), { times: 1 });
+  await page.getByRole('button', { name: '刷新', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('读取失败');
+  await page.getByRole('button', { name: '重试' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(table.getByText('job 2 download succeeded')).toBeVisible();
 });
