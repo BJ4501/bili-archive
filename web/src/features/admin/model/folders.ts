@@ -83,3 +83,25 @@ export function formatFolderScope(folder: Pick<AdminFolder, 'since' | 'effective
   if (isUnboundedSince(folder.effective_since)) return `不限制${suffix}`;
   return `${formatDateTime(folder.effective_since)} 之后收藏${suffix}`;
 }
+
+export const folderName = (folder: AdminFolder) => folder.title || String(folder.media_id);
+
+/** 只从 B 站收藏夹链接解析列表编号，不把空间 UID 当作收藏夹 ID。 */
+export function parseFolderId(input: string): number | null {
+  let value = input.trim();
+  if (!/^\d+$/.test(value)) {
+    try {
+      const url = new URL(value);
+      if (!['https:', 'http:'].includes(url.protocol) || !/(^|\.)bilibili\.com$/.test(url.hostname)) return null;
+      const pathId = url.pathname.match(/^\/(?:medialist\/detail\/ml|list\/ml|favlist\/)(\d+)\/?$/)?.[1];
+      value = pathId ?? url.searchParams.get('fid') ?? url.searchParams.get('media_id') ?? '';
+    } catch {
+      return null;
+    }
+  }
+  return /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
+}
+
+export function scopeChanged(current: SinceDraft, next: SinceDraft) {
+  return current.mode !== next.mode || (next.mode === 'custom' && current.custom !== next.custom);
+}

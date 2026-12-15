@@ -1,0 +1,23 @@
+:where(.ui-arrow-select) {
+  display: block;
+  position: relative;
+  min-width: 0;
+}
+.ui-arrow-select select {
+  display: block;
+  width: 100%;
+  appearance: none;
+  padding-right: 32px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.ui-arrow-select .icon {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  pointer-events: none;
+}

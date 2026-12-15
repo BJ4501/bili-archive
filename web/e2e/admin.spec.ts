@@ -201,6 +201,25 @@ test('account: mode switch, QR login and cookie import', async ({ page, seed }) 
   expect(posted).toEqual({ cookie: 'SESSDATA=abc; bili_jct=def', refresh_token: null });
 });
 
+test('folders: narrow editor and shared dropdown', async ({ page, seed }) => {
+  await openLoggedIn(page, seed.password, '/admin/folders');
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 640 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByLabel('同步 学习资料').click();
+    const drawer = page.getByRole('dialog', { name: '收藏夹配置' });
+    await expect(drawer.getByLabel('清晰度策略')).toBeVisible();
+    await expect(drawer.locator('.ui-arrow-select svg')).toHaveCSS('right', '10px');
+    await drawer.getByLabel(/全量评论/).scrollIntoViewIfNeeded();
+    await expect(drawer.getByLabel(/全量评论/)).toBeInViewport({ ratio: 1 });
+    await expect(drawer.getByText('保存修改')).toBeInViewport({ ratio: 1 });
+    expect(await drawer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(drawer).toHaveCount(0);
+    await expect(page.getByLabel('同步 学习资料')).not.toBeChecked();
+  }
+});
+
 test('folders: local list, monitoring, policies, sync, remote refresh and add', async ({ page, seed }) => {
   const remoteCalls: string[] = [];
   page.on('request', (r) => {
@@ -211,45 +230,74 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
   const folders = page.getByRole('list', { name: '收藏夹列表' });
   const study = folders.getByRole('listitem').filter({ hasText: '学习资料' });
   await expect(folders.getByRole('listitem').filter({ hasText: '默认收藏夹' })).toBeVisible();
-  await expect(study.getByLabel('同步 学习资料')).not.toBeChecked();
-  await expect(study.getByRole('button', { name: '立即同步' })).toBeDisabled();
-  await expect(study.getByRole('button', { name: '全量同步' })).toBeDisabled();
+  const toggle = study.getByLabel('同步 学习资料');
+  const drawer = page.getByRole('dialog', { name: '收藏夹配置' });
+  const save = drawer.getByText('保存修改');
+  const configure = study.getByRole('button', { name: '配置' });
+  const quality = drawer.getByLabel('清晰度策略');
+  const comments = drawer.getByLabel(/全量评论/);
+  const search = page.getByLabel('搜索收藏夹');
+  const more = study.getByLabel('更多操作 学习资料');
+  const receipt = page.getByRole('status');
+  await expect(toggle).not.toBeChecked();
+  await expect(study.getByText('立即同步')).toHaveCount(0);
   expect(new Set(remoteCalls)).toEqual(new Set(['false']));
-
-  await study.getByLabel('同步 学习资料').click();
-  await expect(study.getByLabel('同步 学习资料')).toBeChecked();
+  await search.fill('#1002');
+  await expect(folders.getByRole('listitem')).toHaveCount(1);
+  await search.fill('没有匹配');
+  await page.getByText('清除筛选').click();
+  await page.getByLabel('收藏夹排序').selectOption('收藏数最多');
+  await expect(folders.getByRole('listitem').first()).toContainText('默认收藏夹');
+  await configure.click();
+  await expect(save).toBeDisabled();
+  await quality.selectOption('max:720p');
+  await comments.check();
+  await drawer.getByText('取消').click();
+  await toggle.click();
+  await expect(quality).toHaveValue('');
+  await expect(comments).not.toBeChecked();
+  await expect(drawer.getByLabel(/指定起始时间/)).toBeChecked();
+  await drawer.getByText('近 7 天').click();
+  await expect(drawer.getByLabel('起始时间', { exact: true })).not.toHaveValue('');
+  await drawer
+    .getByLabel(/跟随全局设置/)
+    .first()
+    .check();
+  await save.click();
+  await expect(toggle).toBeChecked();
   await expect(folders.getByLabel('同步 默认收藏夹')).not.toBeChecked();
-  await expect(page.getByRole('status')).toHaveText(/^已更新「学习资料」，已加入同步任务 #\d+$/);
-  await study.getByLabel('清晰度策略 学习资料').selectOption('max:720p');
-  await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
-  await study.getByLabel('全量评论 学习资料').click();
-  await expect(study.getByLabel('全量评论 学习资料')).toBeChecked();
-  await expect(page.getByRole('status')).toHaveText(/^已更新「学习资料」，新排入 \d+ 个全量评论任务（P4）$/);
-  await study.getByRole('button', { name: '立即同步' }).click();
-  await expect(page.getByRole('status')).toHaveText(/^「学习资料」已加入同步任务 #\d+$/);
-  await study.getByRole('button', { name: '全量同步' }).click();
+  await expect(receipt).toHaveText(/^已更新「学习资料」，已加入同步任务 #\d+$/);
+  await expect(receipt.getByRole('link')).toHaveAttribute('href', /jobs\?q=%23\d+/);
+  await page.getByRole('button', { name: /已开启\s*1/ }).click();
+  await expect(folders.getByRole('listitem')).toHaveCount(1);
+  await configure.click();
+  await quality.selectOption('max:720p');
+  await comments.check();
+  await save.click();
+  await expect(receipt).toHaveText(/^已更新「学习资料」，新排入 \d+ 个全量评论任务（P4）$/);
+  await study.getByText('立即同步').click();
+  await expect(receipt).toHaveText(/^「学习资料」已加入同步任务 #\d+$/);
+  await more.click();
+  await study.getByText('全量同步').click();
   const fullSync = page.getByRole('dialog', { name: '全量同步' });
   await fullSync.getByRole('button', { name: '取消', exact: true }).click();
   await expect(fullSync).toBeHidden();
-  await study.getByRole('button', { name: '全量同步' }).click();
+  await more.click();
+  await study.getByText('全量同步').click();
   await fullSync.getByRole('button', { name: '开始同步' }).click();
   await expect(fullSync).toBeHidden();
-  await expect(page.getByRole('status')).toHaveText(/^「学习资料」已加入全量同步任务 #\d+$/);
-
+  await expect(receipt).toHaveText(/^「学习资料」已加入全量同步任务 #\d+$/);
   await page.reload();
-  await expect(study.getByLabel('同步 学习资料')).toBeChecked();
-  await expect(study.getByLabel('清晰度策略 学习资料')).toHaveValue('max:720p');
-  await expect(study.getByLabel('全量评论 学习资料')).toBeChecked();
-  await study.getByLabel('同步 学习资料').click();
-  await expect(study.getByLabel('同步 学习资料')).not.toBeChecked();
-  await expect(study.getByRole('button', { name: '立即同步' })).toBeDisabled();
-  await expect(study.getByRole('button', { name: '全量同步' })).toBeDisabled();
-  await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
-  await study.getByLabel('清晰度策略 学习资料').selectOption('');
-  await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
-  await study.getByLabel('全量评论 学习资料').click();
-  await expect(study.getByLabel('全量评论 学习资料')).not.toBeChecked();
-  await expect(page.getByRole('status')).toHaveText('已更新「学习资料」');
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(quality).toHaveValue('max:720p');
+  await expect(comments).toBeChecked();
+  await quality.selectOption('');
+  await comments.uncheck();
+  await save.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(study.getByText('立即同步')).toHaveCount(0);
+  await expect(receipt).toHaveText('已更新「学习资料」');
 
   const local = await (await page.request.get('/api/folders?remote=false')).json();
   await routeApi(
@@ -292,17 +340,22 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
   await page.getByRole('button', { name: '添加收藏夹', exact: true }).click();
   const addForm = page.getByRole('form', { name: '添加收藏夹' });
   await expect(addForm.getByLabel('开启同步')).not.toBeChecked();
-  await addForm.getByLabel('media_id').fill('abc');
-  await addForm.getByRole('button', { name: '添加' }).click();
-  await expect(page.getByRole('alert')).toHaveText('media_id 应为正整数');
-  await addForm.getByLabel('media_id').fill('3003');
+  const field = addForm.getByLabel('收藏夹 ID 或链接');
+  await field.fill('abc');
+  await expect(addForm.getByRole('button', { name: '添加' })).toBeDisabled();
+  await field.fill('1002');
+  await expect(addForm.getByRole('alert')).toContainText('已在列表中');
+  await addForm.getByText('取消').click();
+  await page.getByRole('button', { name: '添加收藏夹', exact: true }).click();
+  await expect(field).toHaveValue('');
+  await field.fill('https://space.bilibili.com/123/favlist?fid=3003');
   await addForm.getByRole('button', { name: '添加' }).click();
   await expect(page.getByRole('status').filter({ hasText: '已添加' })).toHaveText('已添加「新收藏夹」');
   expect(added).toEqual([{ media_id: 3003, monitored: false }]);
 
   await page.getByRole('button', { name: '添加收藏夹', exact: true }).click();
   await expect(addForm.getByLabel('开启同步')).not.toBeChecked();
-  await addForm.getByLabel('media_id').fill('3004');
+  await field.fill('3004');
   await addForm.getByLabel('开启同步').check();
   await addForm.getByRole('button', { name: '添加' }).click();
   await expect(page.getByRole('status').filter({ hasText: '已添加' })).toHaveText(
@@ -310,7 +363,7 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
   );
   expect(added).toEqual([
     { media_id: 3003, monitored: false },
-    { media_id: 3004, monitored: true },
+    { media_id: 3004, monitored: true, since: expect.any(String) },
   ]);
   await page.getByRole('button', { name: '添加收藏夹', exact: true }).click();
   await expect(addForm.getByLabel('开启同步')).not.toBeChecked();

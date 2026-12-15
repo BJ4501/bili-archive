@@ -1,3 +1,4 @@
+import ArrowSelect from '@/shared/ui/ArrowSelect';
 import { useState } from 'react';
 import { useBeforeUnload, useLocation, useNavigate, unstable_usePrompt as usePrompt } from 'react-router';
 import { getSettings, putSettings } from '@/api/admin';
@@ -8,7 +9,7 @@ import StatusMessage from '@/shared/ui/StatusMessage';
 import Icon from '@/shared/ui/Icon';
 import { Button } from '@/shared/ui/primitives';
 import { AdminHeader, AdminPage } from '../components/structure';
-import { Appearance, DiskUsage, RefreshSchedule, SettingControl, SettingsSelect } from '../components/SettingsControls';
+import { Appearance, DiskUsage, RefreshSchedule, SettingControl } from '../components/SettingsControls';
 import {
   SETTING_FIELDS,
   SETTING_GROUPS,
@@ -127,7 +128,7 @@ export default function SettingsPage() {
           <section className="st-panel" aria-label={group.label}>
             <header>
               <h2>{group.label}</h2>{' '}
-              <SettingsSelect
+              <ArrowSelect
                 aria-label="设置分组"
                 className="st-picker"
                 value={group.id}
@@ -139,7 +140,7 @@ export default function SettingsPage() {
                     {indicator(id) && ' · ' + indicator(id)}
                   </option>
                 ))}
-              </SettingsSelect>
+              </ArrowSelect>
               {group.id === 'appearance' ? (
                 <span>本机偏好</span>
               ) : (

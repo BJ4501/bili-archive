@@ -1,27 +1,13 @@
-import { useRef, useState, type ComponentProps } from 'react';
+import PolicySelect from './PolicySelect';
+import ArrowSelect from '@/shared/ui/ArrowSelect';
+import { useRef, useState } from 'react';
 import { getThemePreference, setThemePreference } from '@/app/theme';
 import { getStats } from '@/api/admin';
 import { useResource } from '@/shared/hooks/useResource';
 import { formatBytes } from '@/shared/lib/format';
 import Icon from '@/shared/ui/Icon';
-import { Button, Input, Select } from '@/shared/ui/primitives';
-import {
-  CODECS,
-  QUALITY_CAPS,
-  qualityPolicyLabel,
-  durationSeconds,
-  type SettingField,
-  type FormValue,
-} from '../model/settings';
-
-export function SettingsSelect({ className = '', ...props }: ComponentProps<'select'>) {
-  return (
-    <span className={'st-select ' + className}>
-      <Select {...props} />
-      <Icon name="down" />
-    </span>
-  );
-}
+import { Button, Input } from '@/shared/ui/primitives';
+import { CODECS, durationSeconds, type SettingField, type FormValue } from '../model/settings';
 
 const themes = [
   ['system', '跟随系统'],
@@ -262,19 +248,7 @@ export function SettingControl({
         onChange={(e) => change(e.target.checked)}
       />
     );
-  if (kind === 'quality') {
-    const policies = ['best', ...[...QUALITY_CAPS].reverse().map((cap) => 'max:' + cap)];
-    if (!policies.includes(text)) policies.push(text);
-    return (
-      <SettingsSelect {...props} value={text} onChange={(e) => change(e.target.value)}>
-        {policies.map((policy) => (
-          <option key={policy} value={policy}>
-            {qualityPolicyLabel(policy)}
-          </option>
-        ))}
-      </SettingsSelect>
-    );
-  }
+  if (kind === 'quality') return <PolicySelect {...props} value={text} onChange={(e) => change(e.target.value)} />;
   if (kind === 'codecs') return <CodecOrder value={text} change={change} />;
   if (kind === 'quiet') return <QuietHours value={text} change={change} />;
   if (kind === 'datetime')
@@ -330,13 +304,13 @@ export function SettingControl({
         onChange={(e) => change(e.target.value + unit)}
       />
       {units ? (
-        <SettingsSelect aria-label={label + '单位'} value={unit} onChange={(e) => change(number + e.target.value)}>
+        <ArrowSelect aria-label={label + '单位'} value={unit} onChange={(e) => change(number + e.target.value)}>
           {Object.entries(units).map(([id, title]) => (
             <option key={id} value={id}>
               {title + suffix}
             </option>
           ))}
-        </SettingsSelect>
+        </ArrowSelect>
       ) : (
         <span>{unit || (kind === 'integer' ? '个' : '次/秒')}</span>
       )}

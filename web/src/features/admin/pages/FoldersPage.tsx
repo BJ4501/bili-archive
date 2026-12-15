@@ -8,416 +8,358 @@ import {
   syncFolder,
   type AdminFolder,
   type FolderPatch,
+  type QueuedJob,
 } from '@/api/admin';
 import { useResource } from '@/shared/hooks/useResource';
 import { useAction } from '@/shared/hooks/useAction';
 import { formatDateTime } from '@/shared/lib/format';
-import ActionResult from '@/shared/ui/ActionResult';
 import StatusMessage from '@/shared/ui/StatusMessage';
-import { Badge, Button, Input, fieldClass, checkClass } from '@/shared/ui/primitives';
-import Dialog, { ConfirmDialog } from '@/shared/ui/Dialog';
+import ActionResult from '@/shared/ui/ActionResult';
+import ArrowSelect from '@/shared/ui/ArrowSelect';
+import { Badge, Button, Input, emptyClass } from '@/shared/ui/primitives';
+import { ConfirmDialog } from '@/shared/ui/Dialog';
 import Icon from '@/shared/ui/Icon';
-import QualitySelect from '../components/QualitySelect';
-import { AdminHeader, AdminPage, formClass } from '../components/structure';
-import {
-  describeScopeChange,
-  effectiveSinceForDraft,
-  formatFolderScope,
-  formatGlobalSince,
-  initialSinceDraft,
-  resolveSince,
-  type SinceDraft,
-  type SinceMode,
-} from '../model/folders';
+import FolderEditor from '../components/FolderEditor';
+import { AdminHeader, AdminPage } from '../components/structure';
+import { folderName, formatFolderScope } from '../model/folders';
+import { qualityPolicyLabel } from '../model/settings';
+import './folders.css';
 
-const folderName = (folder: AdminFolder): string => folder.title || String(folder.media_id);
+type EditKind = 'enable' | 'disable' | 'edit';
+type Target = { kind: EditKind | 'full'; folder: AdminFolder } | { kind: 'add' };
+const filters = ['全部', '已开启', '未开启'] as const;
+const sorts = ['最近同步', '名称顺序', '收藏数最多'] as const;
 
-interface ScopeFieldsProps {
-  draft: SinceDraft;
-  globalSince: string | null;
-  onChange: (next: SinceDraft) => void;
-  changeHint?: string | null;
-}
-
-function ScopeFields({ draft, globalSince, onChange, changeHint }: ScopeFieldsProps) {
-  const setMode = (mode: SinceMode) => onChange({ ...draft, mode });
-  const nextEffective = effectiveSinceForDraft(draft, globalSince);
-
+function FolderRow({
+  folder,
+  disabled,
+  globalQuality,
+  open,
+  sync,
+}: {
+  folder: AdminFolder;
+  disabled: boolean;
+  globalQuality: string;
+  open: (kind: EditKind | 'full') => void;
+  sync: () => void;
+}) {
+  const name = folderName(folder);
+  const path = '/?folder=' + folder.media_id;
+  const quality = folder.quality_policy ? qualityPolicyLabel(folder.quality_policy) : globalQuality;
   return (
-    <fieldset className="flex flex-col gap-2 border-0 p-0">
-      <legend className="mb-1 text-sm font-medium">归档起始时间</legend>
-      <label className={checkClass}>
+    <article role="listitem" className="fm-row" data-media-id={folder.media_id}>
+      <div className="fm-name">
+        <span className="fm-symbol">
+          <Icon name="folder" />
+        </span>
+        <div>
+          <h2>
+            <Link to={path} title={'查看「' + name + '」的视频'}>
+              {name}
+            </Link>
+          </h2>
+          <span>#{folder.media_id}</span>
+          {folder.listed === false && <Badge tone="warn">已不在 B 站列表</Badge>}
+        </div>
+      </div>
+      <dl className="fm-counts">
+        <div>
+          <dt title="B 站列表最近报告的收藏数">B 站收藏</dt>
+          <dd>{folder.media_count ?? '—'}</dd>
+        </div>
+        <div>
+          <dt title="本地记录的当前收藏条目">本地条目</dt>
+          <dd>{folder.items}</dd>
+        </div>
+        <div>
+          <dt title="已建立归档记录，下载可能尚未完成">纳入归档</dt>
+          <dd>{folder.archived_items}</dd>
+        </div>
+      </dl>
+      <label className="fm-switch">
+        <span>{folder.monitored ? '已开启同步' : '开启同步'}</span>
         <input
-          type="radio"
-          name="folder-since-mode"
-          checked={draft.mode === 'inherit'}
-          onChange={() => setMode('inherit')}
+          className="switch"
+          type="checkbox"
+          aria-label={'同步 ' + name}
+          checked={folder.monitored}
+          disabled={disabled}
+          onChange={() => open(folder.monitored ? 'disable' : 'enable')}
         />
-        <span>跟随全局默认（{formatGlobalSince(globalSince)}）</span>
       </label>
-      <label className={checkClass}>
-        <input
-          type="radio"
-          name="folder-since-mode"
-          checked={draft.mode === 'custom'}
-          onChange={() => setMode('custom')}
-        />
-        <span>自定义起始时间</span>
-      </label>
-      {draft.mode === 'custom' && (
-        <label className={fieldClass}>
-          <span className="sr-only">起始时间</span>
-          <Input
-            type="datetime-local"
-            name="since"
-            value={draft.custom}
-            onChange={(event) => onChange({ ...draft, custom: event.currentTarget.value })}
-          />
-        </label>
-      )}
-      <label className={checkClass}>
-        <input
-          type="radio"
-          name="folder-since-mode"
-          checked={draft.mode === 'unbounded'}
-          onChange={() => setMode('unbounded')}
-        />
-        <span>不限制（大收藏夹会排入大量任务）</span>
-      </label>
-      {nextEffective !== null && (
-        <p className="notice text-warn">起始时间之前收藏的视频不会建档，若在 B 站失效将无法自动抢救。</p>
-      )}
-      {changeHint && <p className="text-sm text-muted">{changeHint}</p>}
-    </fieldset>
+      <div className="fm-meta">
+        <span>
+          <Icon name="clock" />
+          {folder.last_synced_at ? '上次同步 ' + formatDateTime(folder.last_synced_at) : '尚未同步'}
+        </span>
+        <span>范围 · {formatFolderScope(folder)}</span>
+        <span>画质 · {quality}</span>
+        {folder.full_comment_mode && <span>全量评论</span>}
+      </div>
+      <div className="fm-actions">
+        {folder.monitored ? (
+          <Button variant="primary" disabled={disabled} onClick={sync}>
+            <Icon name="refresh" />
+            立即同步
+          </Button>
+        ) : (
+          <Link to={path}>
+            查看视频
+            <Icon name="right" />
+          </Link>
+        )}
+        <Button disabled={disabled} onClick={() => open('edit')}>
+          <Icon name="settings" />
+          配置
+        </Button>
+        {folder.monitored && (
+          <details
+            className="fm-more"
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.currentTarget.open = false;
+                e.currentTarget.querySelector('summary')?.focus();
+              }
+            }}
+          >
+            <summary aria-label={'更多操作 ' + name} title="更多操作">
+              •••
+            </summary>
+            <div>
+              <Link to={path}>查看视频</Link>
+              <button
+                disabled={disabled}
+                onClick={(e) => {
+                  const menu = e.currentTarget.closest('details');
+                  if (menu) menu.open = false;
+                  open('full');
+                }}
+              >
+                全量同步
+              </button>
+            </div>
+          </details>
+        )}
+      </div>
+    </article>
   );
 }
 
-/** 默认展示本地收藏夹，远端刷新需显式触发；配置更新可能附带后台任务。 */
 export default function FoldersPage() {
   const { data, setData, error, loading, reload } = useResource((signal) => listFolders(false, signal));
   const settings = useResource(getSettings);
-  const globalSince =
-    typeof settings.data?.effective.favorite_since === 'string' ? settings.data.effective.favorite_since || null : null;
-
+  const effective = settings.data?.effective;
+  const globalSince = typeof effective?.favorite_since === 'string' ? effective.favorite_since || null : null;
+  const globalQuality =
+    typeof effective?.quality_policy === 'string'
+      ? '跟随全局（' + qualityPolicyLabel(effective.quality_policy) + '）'
+      : '跟随全局设置';
   const action = useAction();
-  const addAction = useAction();
-  const scopeAction = useAction();
-  const [mediaId, setMediaId] = useState('');
-  const [monitorNew, setMonitorNew] = useState(false);
-  const [addScope, setAddScope] = useState<SinceDraft>(() => initialSinceDraft(null, null, 'enable'));
-  const [adding, setAdding] = useState(false);
-  const [scopeTarget, setScopeTarget] = useState<{ folder: AdminFolder; purpose: 'enable' | 'edit' } | null>(null);
-  const [scopeDraft, setScopeDraft] = useState<SinceDraft>(() => initialSinceDraft(null, null, 'enable'));
-  const [fullSync, setFullSync] = useState<AdminFolder | null>(null);
-
-  const refreshRemote = () =>
-    action.run(async () => {
-      setData(await listFolders(true));
-      return '已从 B 站刷新收藏夹列表';
-    });
-
-  const applyPatch = async (folder: AdminFolder, patch: FolderPatch) => {
-    const { job, full_comment_jobs: fullJobs, ...updated } = await patchFolder(folder.media_id, patch);
-    setData((current) =>
-      current
-        ? {
-            ...current,
-            folders: current.folders.map((item) => (item.media_id === updated.media_id ? updated : item)),
-          }
-        : current,
+  const [target, setTarget] = useState<Target | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [job, setJob] = useState<QueuedJob | null>(null);
+  const [keyword, setKeyword] = useState('');
+  const [filter, setFilter] = useState<string>('全部');
+  const [sort, setSort] = useState<string>(sorts[0]);
+  const folders = data?.folders ?? [];
+  const enabled = folders.filter((f) => f.monitored).length;
+  const query = keyword.trim().toLowerCase();
+  const visible = folders.filter(
+    (f) =>
+      (filter === '全部' || f.monitored === (filter === '已开启')) &&
+      (folderName(f).toLowerCase().includes(query) || ('#' + f.media_id).includes(query)),
+  );
+  visible.sort((a, b) => {
+    if (sort === '名称顺序') return folderName(a).localeCompare(folderName(b), 'zh-CN', { numeric: true });
+    if (sort === '收藏数最多') return (b.media_count ?? -1) - (a.media_count ?? -1);
+    return (
+      (b.last_synced_at ? Date.parse(b.last_synced_at) : 0) - (a.last_synced_at ? Date.parse(a.last_synced_at) : 0)
     );
-
-    const suffix = job ? `，已加入同步任务 #${job.id}` : '';
-    const full = fullJobs === undefined ? '' : `，新排入 ${fullJobs} 个全量评论任务（P4）`;
-    return `已更新「${folderName(updated)}」${suffix}${full}`;
-  };
-
-  const update = (folder: AdminFolder, patch: FolderPatch) => action.run(() => applyPatch(folder, patch));
-
-  const sync = (folder: AdminFolder, full: boolean) =>
-    action.run(async () => {
-      const job = await syncFolder(folder.media_id, full);
-      return `「${folderName(folder)}」已加入${full ? '全量' : ''}同步任务 #${job.id}`;
-    });
-
-  const openScope = (folder: AdminFolder, purpose: 'enable' | 'edit') => {
-    scopeAction.setFailure(null);
-    setScopeDraft(initialSinceDraft(folder, globalSince, purpose));
-    setScopeTarget({ folder, purpose });
-  };
-
-  const submitScope = async () => {
-    if (!scopeTarget) return;
-    const resolved = resolveSince(scopeDraft);
-    const ok = await scopeAction.run(async () => {
-      if (!resolved.ok) throw new Error(resolved.error);
-      const patch: FolderPatch =
-        scopeTarget.purpose === 'enable' ? { monitored: true, since: resolved.value } : { since: resolved.value };
-      return applyPatch(scopeTarget.folder, patch);
-    });
-    if (ok) setScopeTarget(null);
-  };
-
-  const add = () =>
-    addAction.run(async () => {
-      const id = mediaId.trim();
-      if (!/^[1-9]\d*$/.test(id)) throw new Error('media_id 应为正整数');
-
-      let since: string | undefined;
-      if (monitorNew) {
-        const resolved = resolveSince(addScope);
-        if (!resolved.ok) throw new Error(resolved.error);
-        since = resolved.value ?? undefined;
+  });
+  function resetFilters() {
+    setKeyword('');
+    setFilter('全部');
+  }
+  function show(next: Target | null) {
+    action.setFailure(null);
+    setTarget(next);
+  }
+  function done(message: string, task?: QueuedJob) {
+    setJob(task ?? null);
+    setTarget(null);
+    return message;
+  }
+  function refresh() {
+    void action.run(async () => {
+      setRefreshing(true);
+      try {
+        const next = await listFolders(true);
+        setData(next);
+        return done(next.notices.length ? '已更新列表，请查看提示' : '已从 B 站刷新收藏夹列表');
+      } finally {
+        setRefreshing(false);
       }
-
-      const result = await addFolder(Number(id), monitorNew, since);
-      setMediaId('');
-      await reload();
-      setAdding(false);
-      return `已添加「${folderName(result)}」${result.job ? `，已加入同步任务 #${result.job.id}` : ''}`;
     });
-
-  const scopeChangeHint =
-    scopeTarget && scopeTarget.purpose === 'edit' && scopeTarget.folder.monitored
-      ? describeScopeChange(scopeTarget.folder.effective_since, effectiveSinceForDraft(scopeDraft, globalSince))
-      : null;
-
+  }
+  function save(folder: AdminFolder, patch: FolderPatch) {
+    void action.run(async () => {
+      const { job: task, full_comment_jobs: comments, ...updated } = await patchFolder(folder.media_id, patch);
+      setData((prev) =>
+        prev
+          ? { ...prev, folders: prev.folders.map((item) => (item.media_id === updated.media_id ? updated : item)) }
+          : prev,
+      );
+      return done(
+        '已更新「' +
+          folderName(updated) +
+          '」' +
+          (comments === undefined ? '' : '，新排入 ' + comments + ' 个全量评论任务（P4）') +
+          (task ? '，已加入同步任务' : ''),
+        task,
+      );
+    });
+  }
+  function add(id: number, monitor: boolean, since?: string) {
+    void action.run(async () => {
+      const result = await addFolder(id, monitor, since);
+      await reload();
+      resetFilters();
+      return done('已添加「' + folderName(result) + '」' + (result.job ? '，已加入同步任务' : ''), result.job);
+    });
+  }
+  function sync(folder: AdminFolder, full: boolean) {
+    void action.run(async () => {
+      const task = await syncFolder(folder.media_id, full);
+      return done('「' + folderName(folder) + '」已加入' + (full ? '全量' : '') + '同步任务', task);
+    });
+  }
+  const editor = { globalSince, busy: action.busy, failure: action.failure, onClose: () => show(null) };
+  const busy = action.busy || loading;
   return (
-    <AdminPage>
+    <AdminPage className="fm-page">
       <AdminHeader>
         <h1>
           <Icon name="folder" />
           收藏夹
         </h1>
-        <Button disabled={action.busy} onClick={refreshRemote}>
-          <Icon name="refresh" />从 B 站刷新列表
+        <Button disabled={busy} onClick={refresh}>
+          <Icon name="refresh" />
+          {refreshing ? '正在刷新…' : '从 B 站刷新列表'}
         </Button>
-        <Button
-          variant="primary"
-          onClick={() => {
-            addAction.setFailure(null);
-            setMonitorNew(false);
-            setAddScope(initialSinceDraft(null, globalSince, 'enable'));
-            setAdding(true);
-          }}
-        >
+        <Button variant="primary" disabled={busy || !data || !effective} onClick={() => show({ kind: 'add' })}>
           <Icon name="plus" />
           添加收藏夹
         </Button>
       </AdminHeader>
       <StatusMessage loading={loading && !data} error={error} />
+      {settings.error && (
+        <div role="alert">
+          全局设置读取失败，暂时无法编辑收藏夹。<Button onClick={() => void settings.reload()}>重试</Button>
+        </div>
+      )}
       {!!data?.notices.length && (
-        <ul className="plain-list list-none" aria-label="提示">
-          {data.notices.map((notice) => (
-            <li key={notice} className="notice text-warn">
-              {notice}
-            </li>
+        <ul className="text-warn" aria-label="提示">
+          {data.notices.map((n) => (
+            <li key={n}>{n}</li>
           ))}
         </ul>
       )}
-      <ActionResult {...action} />
-      <ActionResult message={addAction.message} />
-      <ActionResult message={scopeAction.message} />
-      <Dialog open={adding} title="添加收藏夹" busy={addAction.busy} onClose={() => setAdding(false)}>
-        <form
-          className={formClass}
-          aria-label="添加收藏夹"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void add();
-          }}
-        >
-          <label className={fieldClass}>
-            <span>media_id</span>
-            <Input
-              autoFocus
-              value={mediaId}
-              onChange={(event) => setMediaId(event.currentTarget.value)}
-              name="media_id"
-              inputMode="numeric"
-              placeholder="收藏夹 ID"
-            />
-          </label>
-          <label className={checkClass}>
-            <input
-              type="checkbox"
-              checked={monitorNew}
-              onChange={(event) => {
-                const checked = event.currentTarget.checked;
-                setMonitorNew(checked);
-                if (checked) setAddScope(initialSinceDraft(null, globalSince, 'enable'));
-              }}
-            />
-            开启同步
-          </label>
-          {monitorNew && <ScopeFields draft={addScope} globalSince={globalSince} onChange={setAddScope} />}
-          <div className="dialog-actions">
-            <Button disabled={addAction.busy} onClick={() => setAdding(false)}>
-              取消
-            </Button>
-            <Button type="submit" variant="primary" disabled={addAction.busy}>
-              添加
-            </Button>
-          </div>
-          <ActionResult failure={addAction.failure} />
-        </form>
-      </Dialog>
-      <Dialog
-        open={scopeTarget !== null}
-        title={scopeTarget?.purpose === 'enable' ? '开启同步 — 选择归档范围' : '调整归档范围'}
-        busy={scopeAction.busy}
-        onClose={() => setScopeTarget(null)}
-      >
-        <form
-          className={formClass}
-          aria-label={scopeTarget?.purpose === 'enable' ? '开启同步' : '调整归档范围'}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submitScope();
-          }}
-        >
-          {scopeTarget && <p className="text-sm text-muted">收藏夹：「{folderName(scopeTarget.folder)}」</p>}
-          <ScopeFields
-            draft={scopeDraft}
-            globalSince={globalSince}
-            onChange={setScopeDraft}
-            changeHint={scopeChangeHint}
-          />
-          <div className="dialog-actions">
-            <Button disabled={scopeAction.busy} onClick={() => setScopeTarget(null)}>
-              取消
-            </Button>
-            <Button type="submit" variant="primary" disabled={scopeAction.busy}>
-              {scopeTarget?.purpose === 'enable' ? '开启同步' : '保存'}
-            </Button>
-          </div>
-          <ActionResult failure={scopeAction.failure} />
-        </form>
-      </Dialog>
-      {data && !data.folders.length && <p className="text-muted">还没有收藏夹。</p>}
-      {!!data?.folders.length && (
-        <div className="folder-grid" role="list" aria-label="收藏夹列表">
-          {data.folders.map((folder) => (
-            <article className="folder-card" role="listitem" key={folder.media_id} data-media-id={folder.media_id}>
-              <header className="folder-heading">
-                <div className="folder-symbol">
-                  <Icon name="folder" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h2>
-                    <Link to={`/?folder=${folder.media_id}`}>{folderName(folder)}</Link>
-                  </h2>
-                  <span className="text-sm text-muted">#{folder.media_id}</span>
-                </div>
-                <Badge tone={folder.monitored ? 'ok' : 'default'}>
-                  {folder.monitored ? '已开启同步' : '未开启同步'}
-                </Badge>
-              </header>
-              {folder.listed === false && <Badge tone="warn">已不在 B 站列表</Badge>}
-              <dl className="folder-counts">
-                <div>
-                  <dt>本地条目</dt>
-                  <dd>{folder.items}</dd>
-                </div>
-                <div>
-                  <dt>已纳入归档</dt>
-                  <dd>{folder.archived_items}</dd>
-                </div>
-                <div>
-                  <dt>B 站收藏</dt>
-                  <dd>{folder.media_count ?? '—'}</dd>
-                </div>
-              </dl>
-              <p className="folder-sync">
-                <Icon name="clock" />
-                <span>上次同步：{formatDateTime(folder.last_synced_at)}</span>
-              </p>
-              <p className="folder-sync">
-                <span>归档范围：{formatFolderScope(folder)}</span>
-              </p>
-              <div className="folder-options">
-                <label className="folder-toggle">
-                  <span>开启同步</span>
-                  <input
-                    className="switch"
-                    type="checkbox"
-                    checked={folder.monitored}
-                    aria-label={`同步 ${folderName(folder)}`}
-                    disabled={action.busy}
-                    onChange={(event) => {
-                      if (event.currentTarget.checked) openScope(folder, 'enable');
-                      else void update(folder, { monitored: false });
-                    }}
-                  />
-                </label>
-                <label className={fieldClass}>
-                  <span>清晰度策略</span>
-                  <QualitySelect
-                    value={folder.quality_policy ?? ''}
-                    label={`清晰度策略 ${folderName(folder)}`}
-                    inheritLabel="跟随全局设置"
-                    disabled={action.busy}
-                    onChange={(value) => {
-                      void update(folder, { quality_policy: value || null });
-                    }}
-                  />
-                </label>
-                <label className="folder-toggle">
-                  <span>全量评论</span>
-                  <input
-                    className="switch"
-                    type="checkbox"
-                    checked={folder.full_comment_mode}
-                    aria-label={`全量评论 ${folderName(folder)}`}
-                    disabled={action.busy}
-                    onChange={(event) => update(folder, { full_comment_mode: event.currentTarget.checked })}
-                  />
-                </label>
-              </div>
-              <footer className="folder-actions">
-                <Button
-                  variant="primary"
-                  disabled={action.busy || !folder.monitored}
-                  title={folder.monitored ? undefined : '请先开启同步'}
-                  onClick={() => sync(folder, false)}
-                >
-                  <Icon name="refresh" />
-                  立即同步
-                </Button>
-                <Button
-                  disabled={action.busy || !folder.monitored}
-                  title={folder.monitored ? undefined : '请先开启同步'}
-                  onClick={() => {
-                    action.setFailure(null);
-                    setFullSync(folder);
-                  }}
-                >
-                  全量同步
-                </Button>
-                <Button disabled={action.busy} onClick={() => openScope(folder, 'edit')}>
-                  调整范围
-                </Button>
-              </footer>
-            </article>
-          ))}
-        </div>
+      {!target && <ActionResult failure={action.failure} />}
+      {action.message && (
+        <p className="fm-receipt" role="status">
+          {action.message}
+          {job && (
+            <>
+              {' '}
+              <Link to={'/admin/jobs?q=%23' + job.id}>#{job.id}</Link>
+            </>
+          )}
+        </p>
       )}
-      <ConfirmDialog
-        open={fullSync !== null}
-        title="全量同步"
-        confirmLabel="开始同步"
-        busy={action.busy}
-        error={action.failure}
-        onClose={() => setFullSync(null)}
-        onConfirm={() => {
-          if (fullSync)
-            void sync(fullSync, true).then((ok) => {
-              if (ok) setFullSync(null);
-            });
-        }}
-      >
-        将为「{fullSync && folderName(fullSync)}」加入全量同步任务。
-      </ConfirmDialog>
+      {data && (
+        <>
+          <div className="fm-tools">
+            <div className="fm-tabs" role="group" aria-label="同步状态">
+              {filters.map((item, i) => (
+                <button key={item} aria-pressed={filter === item} onClick={() => setFilter(item)}>
+                  {item}
+                  <span>{[folders.length, enabled, folders.length - enabled][i]}</span>
+                </button>
+              ))}
+            </div>
+            <label className="fm-search">
+              <Icon name="search" />
+              <Input
+                aria-label="搜索收藏夹"
+                type="search"
+                placeholder="搜索名称或 ID"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+              />
+            </label>
+            <ArrowSelect value={sort} aria-label="收藏夹排序" onChange={(e) => setSort(e.target.value)}>
+              {sorts.map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </ArrowSelect>
+          </div>
+          {visible.length ? (
+            <div role="list" aria-label="收藏夹列表" className="fm-list">
+              {visible.map((folder) => (
+                <FolderRow
+                  key={folder.media_id}
+                  folder={folder}
+                  globalQuality={globalQuality}
+                  disabled={busy || !effective}
+                  open={(kind) => show({ kind, folder })}
+                  sync={() => sync(folder, false)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className={emptyClass}>
+              {folders.length ? (
+                <>
+                  <p>没有匹配的收藏夹</p>
+                  <Button variant="link" onClick={resetFilters}>
+                    清除筛选
+                  </Button>
+                </>
+              ) : (
+                '还没有收藏夹，请从 B 站刷新列表或手动添加。'
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {target?.kind === 'full' ? (
+        <ConfirmDialog
+          open
+          title="全量同步"
+          confirmLabel="开始同步"
+          busy={busy}
+          error={action.failure}
+          onClose={() => show(null)}
+          onConfirm={() => sync(target.folder, true)}
+        >
+          将重新检查「{folderName(target.folder)}」的全部收藏，可能产生较多请求和归档任务。
+        </ConfirmDialog>
+      ) : target?.kind === 'add' ? (
+        <FolderEditor {...editor} kind="add" folders={folders} onAdd={add} />
+      ) : (
+        target && (
+          <FolderEditor
+            {...editor}
+            kind={target.kind}
+            folder={target.folder}
+            qualityLabel={globalQuality}
+            onSave={(patch) => save(target.folder, patch)}
+          />
+        )
+      )}
     </AdminPage>
   );
 }

@@ -51,29 +51,6 @@
 .st-nav small:not(.text-danger) {
   color: var(--accent-ink);
 }
-.st-select {
-  display: block;
-  position: relative;
-  min-width: 0;
-}
-.st-select select {
-  display: block;
-  width: 100%;
-  appearance: none;
-  padding-right: 32px;
-  cursor: pointer;
-  text-overflow: ellipsis;
-}
-.st-select .icon {
-  position: absolute;
-  top: 50%;
-  right: 10px;
-  transform: translateY(-50%);
-  width: 16px;
-  height: 16px;
-  color: var(--muted);
-  pointer-events: none;
-}
 .st-picker {
   display: none;
 }
@@ -186,7 +163,7 @@
   text-align: center;
   padding-left: 8px;
 }
-.st-number span:not(.st-select) {
+.st-number span:not(.ui-arrow-select) {
   background: var(--surface-hover);
   padding-block: 9px;
   border-radius: 8px;

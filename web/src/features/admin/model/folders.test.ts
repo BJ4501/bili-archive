@@ -5,6 +5,7 @@ import {
   effectiveSinceForDraft,
   formatFolderScope,
   initialSinceDraft,
+  parseFolderId,
   oneMonthAgoLocal,
   resolveSince,
 } from './folders';
@@ -54,5 +55,26 @@ describe('folder scope model', () => {
       '2026-11-01T00:00:00Z',
     );
     expect(effectiveSinceForDraft({ mode: 'unbounded', custom: '' }, '2026-11-01T00:00:00Z')).toBeNull();
+  });
+});
+
+describe('folder id', () => {
+  it('accepts IDs and folder URLs without treating user IDs as folders', () => {
+    for (const value of [
+      '1234',
+      'https://space.bilibili.com/56/favlist?fid=1234&ftype=create',
+      'https://www.bilibili.com/medialist/detail/ml1234',
+      'https://www.bilibili.com/list/ml1234',
+    ])
+      expect(parseFolderId(value)).toBe(1234);
+    for (const value of [
+      '0',
+      '-1',
+      'abc',
+      '9007199254740993',
+      'https://space.bilibili.com/1234',
+      'https://fakebilibili.com/?fid=1234',
+    ])
+      expect(parseFolderId(value)).toBeNull();
   });
 });
