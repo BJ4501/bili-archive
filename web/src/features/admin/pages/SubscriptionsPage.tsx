@@ -7,314 +7,277 @@ import {
   patchSubscription,
   syncSubscription,
   type AdminSubscription,
+  type QueuedJob,
   type SubscriptionPatch,
+  type NewSubscription,
 } from '@/api/admin';
 import { useResource } from '@/shared/hooks/useResource';
 import { useAction } from '@/shared/hooks/useAction';
-import { formatDateTime, localToIso } from '@/shared/lib/format';
+import { formatDateTime } from '@/shared/lib/format';
 import ActionResult from '@/shared/ui/ActionResult';
 import StatusMessage from '@/shared/ui/StatusMessage';
-import { Badge, Button, Input, fieldClass, checkClass } from '@/shared/ui/primitives';
-import Dialog, { ConfirmDialog } from '@/shared/ui/Dialog';
+import { Badge, Button, Input } from '@/shared/ui/primitives';
+import { ConfirmDialog } from '@/shared/ui/Dialog';
 import Icon from '@/shared/ui/Icon';
-import QualitySelect from '../components/QualitySelect';
-import { AdminHeader, AdminPage, formClass } from '../components/structure';
-import { KIND_LABELS, toLocalInput } from '../model/subscriptions';
+import ArrowSelect from '@/shared/ui/ArrowSelect';
+import SubscriptionEditor from '../components/SubscriptionEditor';
+import { AdminHeader, AdminPage } from '../components/structure';
+import { KIND_LABELS } from '../model/subscriptions';
+import { qualityPolicyLabel } from '../model/settings';
+import './folders.css';
+import './sources.css';
 
-const requireTime = (value: string): string => {
-  const iso = localToIso(value);
-  if (!iso) throw new Error('请填写起始时间');
-  return iso;
-};
+const statuses = ['全部', '监控中', '已暂停'];
 
-/** 订阅 UP 主、合集或系列；只归档发布时间不早于起始时间的视频。 */
 export default function SubscriptionsPage() {
   const { data, setData, error, loading, reload } = useResource((signal) => listSubscriptions(signal));
   const action = useAction();
-  const dialogAction = useAction();
-  const [adding, setAdding] = useState(false);
-  const [input, setInput] = useState('');
-  const [since, setSince] = useState('');
-  const [monitorNew, setMonitorNew] = useState(true);
-  const [moving, setMoving] = useState<AdminSubscription | null>(null);
-  const [removing, setRemoving] = useState<AdminSubscription | null>(null);
-
-  const replace = (updated: AdminSubscription) =>
-    setData((current) =>
-      current
-        ? {
-            ...current,
-            subscriptions: current.subscriptions.map((item) => (item.id === updated.id ? updated : item)),
-          }
-        : current,
-    );
-
-  const apply = async (subscription: AdminSubscription, patch: SubscriptionPatch) => {
-    const { job, full_comment_jobs: fullJobs, ...updated } = await patchSubscription(subscription.id, patch);
-    replace(updated);
-
-    const suffix = job ? `，已加入同步任务 #${job.id}` : '';
-    const full = fullJobs === undefined ? '' : `，新排入 ${fullJobs} 个全量评论任务（P4）`;
-    return `已更新「${updated.title}」${suffix}${full}`;
-  };
-
-  const update = (subscription: AdminSubscription, patch: SubscriptionPatch) =>
-    action.run(() => apply(subscription, patch));
-
-  const sync = (subscription: AdminSubscription) =>
-    action.run(async () => {
-      const job = await syncSubscription(subscription.id);
-      return `「${subscription.title}」已加入同步任务 #${job.id}`;
-    });
-
-  const add = () =>
-    dialogAction.run(async () => {
-      if (!input.trim()) throw new Error('请填写 UID 或链接');
-
-      const result = await addSubscription({
-        input: input.trim(),
-        since: requireTime(since),
-        monitored: monitorNew,
-      });
-      setInput('');
+  const [target, setTarget] = useState<'add' | AdminSubscription | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [job, setJob] = useState<QueuedJob | null>(null);
+  const [keyword, setKeyword] = useState('');
+  const [kind, setKind] = useState('');
+  const [status, setStatus] = useState('全部');
+  const items = data?.subscriptions ?? [];
+  const monitored = items.filter((s) => s.monitored).length;
+  const query = keyword.trim().toLowerCase();
+  const visible = items.filter(
+    (s) =>
+      (!kind || s.kind === kind) &&
+      (status === '全部' || s.monitored === (status === '监控中')) &&
+      (s.title.toLowerCase().includes(query) || String(s.mid).includes(query)),
+  );
+  function reset() {
+    setKeyword('');
+    setKind('');
+    setStatus('全部');
+  }
+  function show(next: typeof target) {
+    action.setFailure(null);
+    setTarget(next);
+    setDeleting(false);
+  }
+  function done(message: string, task?: QueuedJob) {
+    show(null);
+    setJob(task ?? null);
+    return message + (task ? '，已加入同步任务' : '');
+  }
+  function add(body: NewSubscription) {
+    void action.run(async () => {
+      const result = await addSubscription(body);
       await reload();
-      setAdding(false);
-      return `已订阅「${result.title}」${result.job ? `，已加入同步任务 #${result.job.id}` : ''}`;
+      reset();
+      return done('已订阅「' + result.title + '」', result.job);
     });
-
-  const move = async () => {
-    const target = moving;
-    if (!target) return;
-    const ok = await dialogAction.run(() => apply(target, { since: requireTime(since) }));
-    if (ok) setMoving(null);
-  };
-
-  const remove = async () => {
-    const target = removing;
-    if (!target) return;
-    const ok = await action.run(async () => {
-      await deleteSubscription(target.id);
+  }
+  function save(item: AdminSubscription, patch: SubscriptionPatch) {
+    void action.run(async () => {
+      const { job: task, full_comment_jobs: count, ...updated } = await patchSubscription(item.id, patch);
+      setData((prev) =>
+        prev ? { ...prev, subscriptions: prev.subscriptions.map((s) => (s.id === updated.id ? updated : s)) } : prev,
+      );
+      return done(
+        '已更新「' + updated.title + '」' + (count === undefined ? '' : '，新增 ' + count + ' 个全量评论任务'),
+        task,
+      );
+    });
+  }
+  function remove(item: AdminSubscription) {
+    void action.run(async () => {
+      await deleteSubscription(item.id);
       await reload();
-      return `已删除订阅「${target.title}」`;
+      if (items.length === 1) reset();
+      return done('已删除订阅「' + item.title + '」');
     });
-    if (ok) setRemoving(null);
+  }
+  function sync(item: AdminSubscription) {
+    void action.run(async () => done('「' + item.title + '」', await syncSubscription(item.id)));
+  }
+  const busy = action.busy || loading;
+  const editor = {
+    busy: action.busy,
+    failure: deleting ? null : action.failure,
+    clearFailure: () => action.setFailure(null),
+    onClose: () => show(null),
   };
-
   return (
-    <AdminPage>
+    <AdminPage className="fm-page sub-page">
       <AdminHeader>
         <h1>
           <Icon name="bell" />
           订阅
         </h1>
-        <Button
-          variant="primary"
-          onClick={() => {
-            dialogAction.setFailure(null);
-            setSince(toLocalInput(new Date()));
-            setMonitorNew(true);
-            setAdding(true);
-          }}
-        >
+        <Button variant="primary" disabled={busy || !data} onClick={() => show('add')}>
           <Icon name="plus" />
           添加订阅
         </Button>
       </AdminHeader>
       <StatusMessage loading={loading && !data} error={error} />
       {data && !data.logged_in && (
-        <p className="notice text-warn">尚未登录 B 站账号：投稿列表接口容易触发风控，建议先在「账号」页登录。</p>
+        <div className="fm-warning sub-login">
+          <Icon name="alert" />
+          <span>尚未登录 B 站账号，部分订阅可能同步失败。</span>
+          <Link to="/admin/account">
+            去登录
+            <Icon name="right" />
+          </Link>
+        </div>
       )}
-      <ActionResult {...action} />
-      <ActionResult message={dialogAction.message} />
-      <Dialog open={adding} title="添加订阅" busy={dialogAction.busy} onClose={() => setAdding(false)}>
-        <form
-          className={formClass}
-          aria-label="添加订阅"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void add();
-          }}
-        >
-          <label className={fieldClass}>
-            <span>UID 或链接</span>
+      {!target && <ActionResult failure={action.failure} />}
+      {action.message && (
+        <p className="fm-receipt" role="status">
+          {action.message}
+          {job && (
+            <>
+              {' '}
+              <Link to={'/admin/jobs?q=%23' + job.id}>#{job.id}</Link>
+            </>
+          )}
+        </p>
+      )}
+      {!!items.length && (
+        <div className="fm-tools">
+          <div className="fm-tabs" role="group" aria-label="监控状态">
+            {statuses.map((label, i) => (
+              <button key={label} aria-pressed={status === label} onClick={() => setStatus(label)}>
+                {label}
+                <span>{[items.length, monitored, items.length - monitored][i]}</span>
+              </button>
+            ))}
+          </div>
+          <label className="fm-search">
+            <Icon name="search" />
             <Input
-              autoFocus
-              value={input}
-              onChange={(event) => setInput(event.currentTarget.value)}
-              name="input"
-              placeholder="UP 主空间、合集或系列链接"
+              type="search"
+              aria-label="搜索订阅"
+              placeholder="搜索名称或 UID"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
             />
           </label>
-          <label className={fieldClass}>
-            <span>起始时间（只保存此后发布的视频）</span>
-            <Input type="datetime-local" value={since} onChange={(event) => setSince(event.currentTarget.value)} />
-          </label>
-          <label className={checkClass}>
-            <input
-              type="checkbox"
-              checked={monitorNew}
-              onChange={(event) => setMonitorNew(event.currentTarget.checked)}
-            />
-            开启监控
-          </label>
-          <div className="dialog-actions">
-            <Button disabled={dialogAction.busy} onClick={() => setAdding(false)}>
-              取消
-            </Button>
-            <Button type="submit" variant="primary" disabled={dialogAction.busy}>
-              添加
-            </Button>
-          </div>
-          <ActionResult failure={dialogAction.failure} />
-        </form>
-      </Dialog>
-      <Dialog open={moving !== null} title="修改起始时间" busy={dialogAction.busy} onClose={() => setMoving(null)}>
-        <form
-          className={formClass}
-          aria-label="修改起始时间"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void move();
-          }}
-        >
-          <label className={fieldClass}>
-            <span>起始时间</span>
-            <Input type="datetime-local" value={since} onChange={(event) => setSince(event.currentTarget.value)} />
-          </label>
-          <p className="text-muted">提前时间会补充归档更早的视频；推后时间不会删除已归档的视频。</p>
-          <div className="dialog-actions">
-            <Button disabled={dialogAction.busy} onClick={() => setMoving(null)}>
-              取消
-            </Button>
-            <Button type="submit" variant="primary" disabled={dialogAction.busy}>
-              保存
-            </Button>
-          </div>
-          <ActionResult failure={dialogAction.failure} />
-        </form>
-      </Dialog>
-      {data && !data.subscriptions.length && <p className="text-muted">还没有订阅。</p>}
-      {!!data?.subscriptions.length && (
-        <div className="folder-grid" role="list" aria-label="订阅列表">
-          {data.subscriptions.map((subscription) => (
-            <article className="folder-card" role="listitem" key={subscription.id}>
-              <header className="folder-heading">
-                <div className="folder-symbol">
+          <ArrowSelect aria-label="订阅类型" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">全部类型</option>
+            {Object.entries(KIND_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </ArrowSelect>
+        </div>
+      )}
+      {data && !visible.length && (
+        <div className="source-blank">
+          <span className="fm-symbol">
+            <Icon name={items.length ? 'search' : 'bell'} />
+          </span>
+          {items.length ? (
+            <>
+              <strong>没有匹配的订阅</strong>
+              <Button onClick={reset}>清除筛选</Button>
+            </>
+          ) : (
+            <>
+              <strong>暂无订阅</strong>
+              <p>添加 UP 主、合集或系列，自动归档新发布的视频。</p>
+            </>
+          )}
+        </div>
+      )}
+      {!!visible.length && (
+        <div role="list" aria-label="订阅列表" className="fm-list">
+          {visible.map((item) => (
+            <article key={item.id} role="listitem" className="fm-row">
+              <div className="fm-name">
+                <span className="fm-symbol">
                   <Icon name="bell" />
-                </div>
-                <div className="min-w-0 flex-1">
+                </span>
+                <div>
                   <h2>
-                    <Link to={`/?subscription=${subscription.id}`}>{subscription.title}</Link>
+                    <Link to={'/?subscription=' + item.id} title="查看订阅视频">
+                      {item.title}
+                    </Link>
                   </h2>
-                  <span className="text-sm text-muted">
-                    {KIND_LABELS[subscription.kind]} · UID {subscription.mid}
+                  <span>
+                    {KIND_LABELS[item.kind]} · UID {item.mid}
                   </span>
                 </div>
-                <Badge tone={subscription.monitored ? 'ok' : 'default'}>
-                  {subscription.monitored ? '监控中' : '已暂停'}
-                </Badge>
-              </header>
-              <dl className="folder-counts">
+              </div>
+              <dl className="fm-counts">
                 <div>
                   <dt>已收录</dt>
-                  <dd>{subscription.items}</dd>
+                  <dd>{item.items}</dd>
                 </div>
                 <div>
                   <dt>远端总数</dt>
-                  <dd>{subscription.item_count ?? '—'}</dd>
+                  <dd>{item.item_count ?? '—'}</dd>
                 </div>
               </dl>
-              <p className="folder-sync">
-                <Icon name="clock" />
+              <Badge className="sub-status" tone={item.monitored ? 'ok' : 'default'}>
+                {item.monitored ? '监控中' : '已暂停'}
+              </Badge>
+              <div className="fm-meta">
                 <span>
-                  起始时间：{formatDateTime(subscription.since)}
-                  <br />
-                  上次同步：{formatDateTime(subscription.last_synced_at)}
+                  <Icon name="clock" />
+                  {item.last_synced_at ? '上次同步 ' + formatDateTime(item.last_synced_at) : '尚未同步'}
                 </span>
-              </p>
-              <div className="folder-options">
-                <label className="folder-toggle">
-                  <span>开启监控</span>
-                  <input
-                    className="switch"
-                    type="checkbox"
-                    checked={subscription.monitored}
-                    aria-label={`监控 ${subscription.title}`}
-                    disabled={action.busy}
-                    onChange={(event) => update(subscription, { monitored: event.currentTarget.checked })}
-                  />
-                </label>
-                <label className={fieldClass}>
-                  <span>清晰度策略</span>
-                  <QualitySelect
-                    value={subscription.quality_policy ?? ''}
-                    label={`清晰度策略 ${subscription.title}`}
-                    inheritLabel="跟随全局设置"
-                    disabled={action.busy}
-                    onChange={(value) => {
-                      void update(subscription, { quality_policy: value || null });
-                    }}
-                  />
-                </label>
-                <label className="folder-toggle">
-                  <span>全量评论</span>
-                  <input
-                    className="switch"
-                    type="checkbox"
-                    checked={subscription.full_comment_mode}
-                    aria-label={`全量评论 ${subscription.title}`}
-                    disabled={action.busy}
-                    onChange={(event) => update(subscription, { full_comment_mode: event.currentTarget.checked })}
-                  />
-                </label>
+                <span>起始时间 · {formatDateTime(item.since)}</span>
+                <span>画质 · {item.quality_policy ? qualityPolicyLabel(item.quality_policy) : '跟随全局'}</span>
+                {item.full_comment_mode && <span>全量评论</span>}
               </div>
-              <footer className="folder-actions">
-                <Button
-                  variant="primary"
-                  disabled={action.busy || !subscription.monitored}
-                  title={subscription.monitored ? undefined : '请先开启监控'}
-                  onClick={() => sync(subscription)}
-                >
-                  <Icon name="refresh" />
-                  立即同步
+              <div className="fm-actions">
+                {item.monitored ? (
+                  <Button variant="primary" disabled={busy} onClick={() => sync(item)}>
+                    <Icon name="refresh" />
+                    立即同步
+                  </Button>
+                ) : (
+                  <Link to={'/?subscription=' + item.id}>
+                    查看视频
+                    <Icon name="right" />
+                  </Link>
+                )}
+                <Button disabled={busy} onClick={() => show(item)}>
+                  <Icon name="settings" />
+                  配置
                 </Button>
-                <Button
-                  disabled={action.busy}
-                  onClick={() => {
-                    dialogAction.setFailure(null);
-                    setSince(toLocalInput(subscription.since));
-                    setMoving(subscription);
-                  }}
-                >
-                  起始时间
-                </Button>
-                <Button
-                  variant="danger"
-                  disabled={action.busy}
-                  onClick={() => {
-                    action.setFailure(null);
-                    setRemoving(subscription);
-                  }}
-                >
-                  删除…
-                </Button>
-              </footer>
+              </div>
             </article>
           ))}
         </div>
       )}
-      <ConfirmDialog
-        open={removing !== null}
-        title="删除订阅"
-        confirmLabel="确认删除"
-        danger
-        busy={action.busy}
-        error={action.failure}
-        onClose={() => setRemoving(null)}
-        onConfirm={() => void remove()}
-      >
-        将停止监控「{removing?.title}」。已归档的视频会保留。
-      </ConfirmDialog>
+      {target === 'add' ? (
+        <SubscriptionEditor {...editor} kind="add" items={items} onAdd={add} />
+      ) : (
+        target && (
+          <>
+            <SubscriptionEditor
+              {...editor}
+              kind="edit"
+              item={target}
+              onSave={(patch) => save(target, patch)}
+              onDelete={() => {
+                action.setFailure(null);
+                setDeleting(true);
+              }}
+            />
+            <ConfirmDialog
+              open={deleting}
+              title="删除订阅"
+              confirmLabel="确认删除"
+              danger
+              busy={action.busy}
+              error={action.failure}
+              onClose={() => {
+                action.setFailure(null);
+                setDeleting(false);
+              }}
+              onConfirm={() => remove(target)}
+            >
+              将停止监控并删除订阅「{target.title}」。已归档的视频会保留。
+            </ConfirmDialog>
+          </>
+        )
+      )}
     </AdminPage>
   );
 }

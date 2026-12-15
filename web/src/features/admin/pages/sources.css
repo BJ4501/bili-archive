@@ -1,0 +1,208 @@
+.sub-page > .admin-head h1 {
+  width: auto;
+}
+.sub-login,
+.sub-login a,
+.sub-delete {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sub-login {
+  font-size: 14px;
+  padding: 12px 16px;
+}
+.sub-login a {
+  margin-left: auto;
+  white-space: nowrap;
+  color: inherit;
+  font-weight: 600;
+  gap: 3px;
+}
+.sub-login .icon {
+  flex: none;
+  width: 17px;
+}
+.sub-page .fm-date {
+  margin: 0;
+}
+.sub-delete {
+  margin-top: auto;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.sub-page .fm-counts {
+  grid-template-columns: repeat(2, 1fr);
+}
+.sub-status {
+  justify-self: end;
+}
+.sub-page .fm-name span {
+  overflow-wrap: anywhere;
+}
+.source-blank {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+  padding: 56px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+.source-blank strong {
+  font-size: 17px;
+  margin-top: 6px;
+}
+.source-blank p,
+.ex-page details,
+.ex-page time,
+.ex-copy,
+.ex-count {
+  font-size: 14px;
+  color: var(--muted);
+}
+.ex-count {
+  font-weight: 500;
+  border-radius: 8px;
+  background: var(--surface-hover);
+  padding: 2px 9px;
+}
+.ex-page details {
+  flex: 1;
+  min-width: min(100%, 345px);
+}
+.ex-page summary {
+  cursor: pointer;
+  list-style: none;
+}
+.ex-page summary::-webkit-details-marker {
+  display: none;
+}
+.ex-page summary span,
+.ex-copy span {
+  color: var(--accent-ink);
+  white-space: nowrap;
+}
+.ex-page details[open] summary span {
+  display: none;
+}
+.ex-page details[open] summary::after {
+  content: '收起';
+  color: var(--accent-ink);
+}
+.ex-page details p {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.ex-page form[role='search'] {
+  width: min(100%, 268px);
+}
+.ex-page .fm-search {
+  display: block;
+}
+.ex-page tbody th {
+  overflow-wrap: anywhere;
+}
+.ex-page td {
+  width: 1%;
+  white-space: nowrap;
+}
+.ex-page td:nth-child(2) {
+  padding-right: clamp(16px, 5vw, 80px);
+}
+.ex-page tbody strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 550;
+}
+.ex-copy {
+  display: block;
+  font-size: 13px;
+  margin-top: 4px;
+  user-select: text;
+}
+.ex-copy span {
+  margin-left: 5px;
+}
+@container folders (width >= 770px) {
+  .sub-page .fm-row {
+    grid-template-columns: minmax(0, 1fr) 24% 220px;
+  }
+}
+@container folders (width < 770px) {
+  .sub-status {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .ex-page form[role='search'] {
+    width: 100%;
+  }
+}
+@container folders (width < 600px) {
+  .ex-page .data-table,
+  .ex-page tbody {
+    display: block;
+  }
+  .ex-page thead {
+    display: none;
+  }
+  .ex-page tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 14px;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ex-page tbody tr:last-child {
+    border: 0;
+  }
+  .ex-page .data-table tbody :is(th, td) {
+    width: auto;
+    border: 0;
+    padding: 0;
+    white-space: normal;
+  }
+  .ex-page tbody th {
+    grid-column: 1/-1;
+  }
+  .ex-page time {
+    font-size: 12px;
+  }
+  .ex-page time::before {
+    content: '删除于 ';
+    display: inline;
+  }
+}
+@container folders (width < 350px) {
+  .sub-page .fm-tools .fm-search {
+    flex-basis: 100%;
+  }
+  .sub-page .fm-tools .ui-arrow-select {
+    width: 100%;
+  }
+  .sub-page .fm-tabs button {
+    gap: 3px;
+    padding-inline: 3px;
+  }
+  .sub-page .fm-actions {
+    gap: 5px;
+  }
+  .sub-page .fm-actions .button {
+    padding-inline: 7px;
+  }
+}
+.ex-page .data-table .ex-copy:not(.primary, .link-button) {
+  padding-inline: 0;
+}
+@container folders (width < 340px) {
+  .ex-page time::before {
+    display: block;
+  }
+  .ex-page tbody tr {
+    padding: 12px;
+  }
+}

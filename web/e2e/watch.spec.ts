@@ -129,15 +129,15 @@ test('delete asks for confirmation and removes the record and files', async ({ p
   const table = page.getByRole('table', { name: '不再同步列表' });
   const row = table.getByRole('row', { name: /用于删除测试的视频/ });
   await expect(row).toContainText(bvid);
-  await row.getByRole('button', { name: '移出' }).click();
+  await row.getByRole('button', { name: '恢复同步' }).click();
   const restore = page.getByRole('dialog', { name: '恢复同步' });
-  await expect(restore).toContainText('仍在监控收藏夹中时会立即重新抢救');
+  await expect(restore).toContainText('如果仍在监控的收藏夹中，将立即尝试重新归档');
   await restore.getByRole('button', { name: '取消', exact: true }).click();
   await expect(row).toBeVisible();
-  await row.getByRole('button', { name: '移出' }).click();
-  await restore.getByRole('button', { name: '确认移出' }).click();
+  await row.getByRole('button', { name: '恢复同步' }).click();
+  await restore.getByRole('button', { name: '恢复同步' }).click();
   await expect(page.getByRole('status').filter({ hasText: '移出不再同步列表' })).toContainText('用于删除测试的视频');
-  await expect(page.getByText('列表为空。')).toBeVisible();
+  await expect(page.getByText('暂无不再同步的视频')).toBeVisible();
 });
 test('responsive watch layout, settings and continuous playback', async ({ page, seed }) => {
   await openLoggedIn(page, seed.password, '/watch/' + seed.videos.main);
