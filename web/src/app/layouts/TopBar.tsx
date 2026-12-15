@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState, type Ref } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import ArrowSelect from '@/shared/ui/ArrowSelect';
 import Brand from '@/shared/ui/Brand';
 import Icon from '@/shared/ui/Icon';
 import { DEFAULT_FILTER, parseLibraryQuery, toLibraryQuery, withFilter } from '@/features/library/model/query';
@@ -30,17 +31,21 @@ export default function TopBar({
     );
   }, [location.pathname, location.search]);
 
-  function search(): void {
+  function search(type = scope, term = keyword.trim()): void {
     const current =
       location.pathname === '/' ? parseLibraryQuery(readQuery(new URLSearchParams(location.search))) : DEFAULT_FILTER;
     const params =
-      scope === 'video'
-        ? toLibraryQuery(withFilter(current, { q: keyword.trim() }))
-        : toSearchQuery({ q: keyword.trim(), type: scope, page: 1 });
-    void navigate(
-      { pathname: scope === 'video' ? '/' : '/search', search: new URLSearchParams(params).toString() },
-      { flushSync: true },
-    );
+      type === 'video' ? toLibraryQuery(withFilter(current, { q: term })) : toSearchQuery({ q: term, type, page: 1 });
+    const pathname = type === 'video' ? '/' : '/search';
+    const query = new URLSearchParams(params).toString();
+    if (pathname === location.pathname && query === location.search.slice(1) && !location.hash) {
+      setKeyword(term);
+      setScope(type);
+      window.scrollTo({ top: 0 });
+      return;
+    }
+    void navigate({ pathname, search: query }, { flushSync: true });
+    if (pathname === '/search') window.scrollTo({ top: 0 });
   }
 
   return (
@@ -72,36 +77,48 @@ export default function TopBar({
         </button>
       )}
       <form
+        id="global-search"
         className="global-search"
         role="search"
         aria-label="全局搜索"
         onSubmit={(event) => {
           event.preventDefault();
-          search();
+          const submitter = (event.nativeEvent as SubmitEvent).submitter;
+          const type = submitter?.getAttribute('value');
+          search(type === 'danmaku' || type === 'comment' ? type : scope);
         }}
       >
-        <select
+        <ArrowSelect
           aria-label="搜索范围"
           value={scope}
-          onChange={(event) => setScope(event.currentTarget.value as typeof scope)}
+          onChange={(event) => {
+            const next = event.currentTarget.value as typeof scope;
+            setScope(next);
+            if (location.pathname === '/search' && next !== 'video') search(next);
+          }}
         >
           <option value="video">视频</option>
           <option value="danmaku">弹幕</option>
           <option value="comment">评论</option>
-        </select>
+        </ArrowSelect>
         <input
+          id="global-keyword"
           aria-label="全局搜索关键词"
           type="search"
           placeholder={scope === 'video' ? '搜索标题、UP 主或标签' : `搜索${scope === 'danmaku' ? '弹幕' : '评论'}内容`}
           value={keyword}
-          onChange={(event) => setKeyword(event.currentTarget.value)}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            setKeyword(value);
+            if (!value && location.pathname === '/search' && scope !== 'video') search(scope, '');
+          }}
         />
         <button className="icon-button" type="submit" aria-label="全局搜索">
           <Icon name="search" />
         </button>
       </form>
       <div className="header-tools">
-        <Link className="header-task" to="/admin/jobs" aria-label="查看任务">
+        <Link className="header-task" to="/admin/jobs" aria-label="查看任务" title="任务队列">
           <Icon name="download" />
           <span>任务队列</span>
         </Link>

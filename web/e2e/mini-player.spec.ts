@@ -176,9 +176,10 @@ test('a search timestamp seeks an already loaded mini player without replacing i
   });
   await openLibrary(page);
   await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '内容搜索', exact: true }).click();
-  const form = page.getByRole('search', { name: '内容搜索', exact: true });
-  await form.getByLabel('关键词', { exact: true }).fill('彩虹桥');
-  await form.getByRole('button', { name: '搜索', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '内容搜索' })).toBeVisible();
+  const form = page.getByRole('search', { name: '全局搜索', exact: true });
+  await form.getByLabel('全局搜索关键词', { exact: true }).fill('彩虹桥');
+  await form.getByRole('button', { name: '全局搜索', exact: true }).click();
   await page.getByRole('list', { name: '搜索结果' }).getByRole('listitem').first().getByRole('link').click();
   await expect(page).toHaveURL(`/watch/${seed.videos.main}?cid=${seed.cids.main_p2}`);
   await expect

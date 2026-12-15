@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router';
 import { listComments } from '@/api/player';
 import type { CommentItem, CommentPage, CommentSort } from '@/api/types';
 import { describeError } from '@/shared/lib/errors';
@@ -17,6 +18,7 @@ const SORTS: { value: CommentSort; label: string }[] = [
  * 头像、表情和图片用本地文字展示，不自动请求归档中的外站图片地址。
  */
 export default function CommentList({ bvid, onCount }: { bvid: string; onCount: (n: number) => void }) {
+  const { hash } = useLocation();
   const [sort, setSort] = useState<CommentSort>('hot');
   const [items, setItems] = useState<CommentItem[]>([]);
   const [meta, setMeta] = useState<CommentPage | null>(null);
@@ -88,7 +90,12 @@ export default function CommentList({ bvid, onCount }: { bvid: string; onCount: 
       </header>
       <ol className="comment-list mt-2 list-none">
         {items.map((comment) => (
-          <li key={comment.rpid} className="comment flex gap-4 border-b border-border py-4 last:border-0">
+          <li
+            key={comment.rpid}
+            id={'comment-' + comment.rpid}
+            aria-current={hash === '#comment-' + comment.rpid ? 'location' : undefined}
+            className="comment aria-[current=location]:bg-accent-soft flex gap-4 border-b border-border py-4 last:border-0"
+          >
             <span
               className="avatar grid size-9 shrink-0 place-items-center rounded-full bg-accent-soft font-medium text-accent"
               aria-hidden="true"

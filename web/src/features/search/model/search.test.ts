@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CommentHit, DanmakuHit } from '@/api/types';
-import { commentLink, danmakuLink, highlightSegments, parseSearchQuery, toSearchQuery } from './search';
+import { searchExcerpt, commentLink, danmakuLink, highlightSegments, parseSearchQuery, toSearchQuery } from './search';
 
 const dm = (progress_ms: number): DanmakuHit => ({
   dmid: '1',
@@ -71,6 +71,15 @@ describe('result links', () => {
   });
 
   it('opens the comment section', () => {
-    expect(commentLink({ bvid: 'BV1xx411c7mD' } as CommentHit)).toBe('/watch/BV1xx411c7mD#comments-title');
+    expect(commentLink({ bvid: 'BV1xx411c7mD', rpid: '900' } as CommentHit)).toBe('/watch/BV1xx411c7mD#comment-900');
   });
+});
+
+it('preserves Unicode highlight offsets around a late match', () => {
+  const content = '🌈'.repeat(180) + '彩虹' + '雨'.repeat(200);
+  const excerpt = searchExcerpt({ content, highlights: [[180, 182]] })!;
+  expect(highlightSegments(excerpt.content, excerpt.highlights).filter((s) => s.hit)).toEqual([
+    { text: '彩虹', hit: true },
+  ]);
+  expect(excerpt.content).toMatch(/^….*…$/);
 });

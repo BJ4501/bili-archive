@@ -70,4 +70,24 @@ export const danmakuSeconds = (hit: DanmakuHit): number => Math.floor(hit.progre
 export const danmakuLink = (hit: DanmakuHit): string =>
   `/watch/${encodeURIComponent(hit.bvid)}?${new URLSearchParams({ cid: hit.cid, t: String(danmakuSeconds(hit)) })}`;
 
-export const commentLink = (hit: CommentHit): string => `/watch/${encodeURIComponent(hit.bvid)}#comments-title`;
+export const commentLink = (hit: CommentHit): string =>
+  `/watch/${encodeURIComponent(hit.bvid)}#comment-${encodeURIComponent(hit.rpid)}`;
+
+export function searchExcerpt({ content, highlights }: Pick<CommentHit, 'content' | 'highlights'>) {
+  const chars = Array.from(content);
+  if (chars.length <= 150 && content.split('\n').length <= 5) return null;
+  const [first, end] = highlights[0] ?? [0, 0];
+  const start = Math.max(0, first - 45);
+  const stop = Math.min(chars.length, Math.max(start + 140, end));
+  const offset = start - (start > 0 ? 1 : 0);
+  return {
+    content:
+      (start ? '…' : '') +
+      chars
+        .slice(start, stop)
+        .join('')
+        .replace(/[\r\n]/g, ' ') +
+      (stop < chars.length ? '…' : ''),
+    highlights: highlights.map(([a, b]): Highlight => [a - offset, b - offset]),
+  };
+}

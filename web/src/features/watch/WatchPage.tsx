@@ -45,8 +45,10 @@ export default function WatchPage() {
     }
 
     if (tab !== '评论' && id.startsWith('comment')) return;
-    if (id === 'comments-title' && count === undefined) return;
-    document.getElementById(id)?.scrollIntoView({ block: 'start' });
+    const comment = id.startsWith('comment-');
+    const target = document.getElementById(id);
+    const destination = target ?? (comment ? document.getElementById('comments-title') : null);
+    destination?.scrollIntoView({ block: comment && target ? 'center' : 'start' });
   }, [data, location.hash, tab, count]);
   useEffect(() => {
     if (location.hash) setTab('评论');

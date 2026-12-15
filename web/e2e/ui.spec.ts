@@ -266,3 +266,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(errors).toEqual([]);
   });
 }
+
+test('compact sidebar fits a 720px screen and remembers desktop collapse', async ({ page, seed }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openLoggedIn(page, seed.password, '/');
+  const nav = page.getByRole('navigation', { name: '主导航' });
+  await expect(nav.getByRole('link', { name: '脚本 Token' })).toBeInViewport({ ratio: 1 });
+  expect(await nav.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await page.getByRole('button', { name: '收起侧栏' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: '展开侧栏' })).toBeVisible();
+});

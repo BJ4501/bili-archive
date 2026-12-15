@@ -10,7 +10,25 @@ import { initializeTheme } from './theme';
 export default function App() {
   const publicRoute = useMatches().some((match) => (match.handle as { public?: boolean } | undefined)?.public);
   const location = useLocation();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('bili-archive.sidebar-collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  function toggleSidebar() {
+    if (drawer) {
+      setDrawerOpen((value) => !value);
+      return;
+    }
+    setCollapsed(!collapsed);
+    try {
+      localStorage.setItem('bili-archive.sidebar-collapsed', String(!collapsed));
+    } catch {
+      return;
+    }
+  }
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 760px)').matches);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -20,6 +38,9 @@ export default function App() {
   const expanded = !publicRoute && (drawer ? drawerOpen : !collapsed);
 
   useLayoutEffect(initializeTheme, []);
+  useLayoutEffect(() => {
+    if (expanded) sidebar.current?.querySelector('.side-link.active')?.scrollIntoView({ block: 'nearest' });
+  }, [expanded, location.pathname]);
 
   useEffect(() => {
     const query = window.matchMedia('(max-width: 760px)');
@@ -65,11 +86,7 @@ export default function App() {
         </a>
         {!publicRoute && (
           <>
-            <TopBar
-              expanded={expanded}
-              toggleRef={toggle}
-              onToggle={() => (drawer ? setDrawerOpen((value) => !value) : setCollapsed((value) => !value))}
-            />
+            <TopBar expanded={expanded} toggleRef={toggle} onToggle={toggleSidebar} />
             <Sidebar ref={sidebar} expanded={expanded} onNavigate={() => setDrawerOpen(false)} />
             {drawer && expanded && (
               <button
