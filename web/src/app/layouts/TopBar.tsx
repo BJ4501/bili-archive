@@ -1,8 +1,5 @@
 import { useLayoutEffect, useState, type Ref } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { logout } from '@/api/auth';
-import { LOGIN_PATH } from '@/features/auth/model/navigation';
-import { Button } from '@/shared/ui/primitives';
 import Brand from '@/shared/ui/Brand';
 import Icon from '@/shared/ui/Icon';
 import { DEFAULT_FILTER, parseLibraryQuery, toLibraryQuery, withFilter } from '@/features/library/model/query';
@@ -21,7 +18,6 @@ export default function TopBar({
   const navigate = useNavigate();
   const location = useLocation();
   const [showSearch, setShowSearch] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [scope, setScope] = useState<'video' | 'danmaku' | 'comment'>('video');
   const [keyword, setKeyword] = useState('');
 
@@ -45,18 +41,6 @@ export default function TopBar({
       { pathname: scope === 'video' ? '/' : '/search', search: new URLSearchParams(params).toString() },
       { flushSync: true },
     );
-  }
-
-  async function onLogout(): Promise<void> {
-    setBusy(true);
-    try {
-      await logout();
-    } catch {
-      // 请求失败仍返回登录页，但不能据此认定服务端会话已清除。
-    } finally {
-      setBusy(false);
-      await navigate(LOGIN_PATH);
-    }
   }
 
   return (
@@ -121,10 +105,6 @@ export default function TopBar({
           <Icon name="download" />
           <span>任务队列</span>
         </Link>
-        <Button variant="link" className="px-2! enabled:hover:bg-surface-hover" disabled={busy} onClick={onLogout}>
-          <Icon name="logout" />
-          <span className="narrow:sr-only">退出</span>
-        </Button>
       </div>
     </header>
   );

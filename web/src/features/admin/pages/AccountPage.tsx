@@ -1,298 +1,279 @@
-import { useEffect, useState } from 'react';
-import {
-  createQrcode,
-  getBiliStatus,
-  importCookie,
-  pollQrcode,
-  setAccountMode,
-  type AccountMode,
-  type QrState,
-  type QrTicket,
-} from '@/api/admin';
+import { useState } from 'react';
+import { getBiliStatus, setAccountMode, type AccountMode, type BiliStatus } from '@/api/admin';
 import { useAction } from '@/shared/hooks/useAction';
 import { useResource } from '@/shared/hooks/useResource';
-import { describeError } from '@/shared/lib/errors';
 import ActionResult from '@/shared/ui/ActionResult';
 import StatusMessage from '@/shared/ui/StatusMessage';
 import Icon from '@/shared/ui/Icon';
-import { Button, Input, Panel, Textarea, checkClass, fieldClass, panelClass } from '@/shared/ui/primitives';
+import { Badge, Button, Input, Panel, fieldClass, panelClass } from '@/shared/ui/primitives';
 import { CIRCUIT_LABELS } from '../model/stats';
-import { AdminHeader, AdminPage, adminGridClass, formClass, kvClass } from '../components/structure';
+import { AdminHeader, AdminPage } from '../components/structure';
+import { CookieLogin, QrLogin } from '../components/AccountLogin';
+import './account.css';
 
-const QR_POLL_MS = 2000;
-const STATUS_LABELS: Record<string, string> = { logged_out: '未登录', active: '已登录', expired: '已过期' };
-const QR_LABELS: Record<QrState, string> = {
-  waiting: '等待扫码',
-  scanned: '已扫码，请在手机上确认',
-  expired: '二维码已过期',
-  success: '登录成功',
-};
+const modes = [
+  { id: 'main', title: '主号模式', hint: '登录本人账号，归档公开和私密收藏夹。', icon: 'account' },
+  { id: 'alt', title: '小号模式', hint: '登录其他账号，只归档目标用户的公开收藏夹。', icon: 'folder' },
+] as const;
 
-/** 管理 B 站工作账号、扫码及凭证导入；扫码失败或过期后停止自动轮询。 */
+function Overview({ status }: { status: BiliStatus }) {
+  const { logged_in: active, uname, mid, circuit, auto_refresh, fingerprint } = status;
+  const expired = status.status === 'expired';
+  const account = active ? uname || 'Bilibili 用户' : expired ? 'Bilibili 登录已过期' : '尚未登录 Bilibili';
+  const details = [
+    ['Cookie 自动刷新', auto_refresh ? '已开启' : '已关闭', auto_refresh ? 'ok' : 'off'],
+    ['设备指纹', fingerprint.activated ? '已激活' : '未激活', fingerprint.activated ? 'ok' : 'off'],
+    ['请求状态', CIRCUIT_LABELS[circuit.state] ?? circuit.state, circuit.state === 'closed' ? 'ok' : 'warn'],
+  ];
+  return (
+    <Panel aria-label="登录状态" className="ba-overview">
+      <div className="ba-person">
+        <span className="ba-avatar" aria-hidden="true">
+          {active && uname ? Array.from(uname)[0] : <Icon name="account" />}
+        </span>
+        <div>
+          <h2>{account}</h2>
+          <p>
+            <span data-testid="account-mode">{status.mode === 'main' ? '主号模式' : '小号模式'}</span>
+            {mid && active ? ' · UID ' + mid : ''}
+            {status.mode === 'alt' ? ' · 目标 UID ' + (status.target_mid ?? '未设置') : ''}
+          </p>
+        </div>
+        <Badge data-testid="account-status" tone={active ? 'ok' : expired ? 'warn' : 'default'}>
+          {active ? '已登录' : expired ? '已过期' : '未登录'}
+        </Badge>
+      </div>
+      <div className="ba-status">
+        <dl className="ba-metrics">
+          {details.map(([label, value, tone]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className={'ba-' + tone}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <details>
+          <summary>状态说明</summary>
+          <p>
+            设备指纹用于识别当前访问设备。请求异常时系统会暂时停止请求，随后尝试恢复。Cookie
+            自动刷新需要有效的刷新令牌。
+          </p>
+        </details>
+      </div>
+      {circuit.state !== 'closed' && circuit.notice && <p className="text-warn">{circuit.notice}</p>}
+      {status.last_check_error && <p role="alert">上次校验失败 · {status.last_check_error}</p>}
+      {[...new Set(status.notices)].map((notice) => (
+        <p key={notice} className="text-warn">
+          {notice}
+        </p>
+      ))}
+    </Panel>
+  );
+}
+
 export default function AccountPage() {
-  const { data: status, setData: setStatus, error, loading, reload } = useResource(getBiliStatus);
-  const [mode, setMode] = useState<AccountMode>('main');
-  const [targetMid, setTargetMid] = useState('');
-  const modeAction = useAction();
-
-  useEffect(() => {
-    if (!status) return;
-
-    setMode(status.mode);
-    setTargetMid(status.target_mid && status.mode === 'alt' ? String(status.target_mid) : '');
-  }, [status]);
-
-  const targetError = mode === 'alt' && !/^[1-9]\d*$/.test(targetMid.trim()) ? '请填写目标账号 mid（正整数）' : null;
-  const saveMode = () =>
-    modeAction.run(async () => {
-      if (targetError) throw new Error(targetError);
-
-      setStatus(await setAccountMode(mode, mode === 'alt' ? Number(targetMid.trim()) : null));
+  const { data: status, setData, error, loading, reload } = useResource(getBiliStatus);
+  const [draft, setDraft] = useState<{ mode: AccountMode; uid: string } | null>(null);
+  const [touched, setTouched] = useState(false);
+  const [method, setMethod] = useState<'qr' | 'cookie'>('qr');
+  const [relogin, setRelogin] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [result, setResult] = useState('');
+  const action = useAction();
+  const currentUid = status?.mode === 'alt' && status.target_mid ? String(status.target_mid) : '';
+  const mode = draft?.mode ?? status?.mode;
+  const uid = draft?.uid ?? currentUid;
+  const dirty = mode !== status?.mode || (mode === 'alt' && uid.trim() !== currentUid);
+  const invalid = mode === 'alt' && (!/^[1-9]\d*$/.test(uid.trim()) || !Number.isSafeInteger(Number(uid)));
+  const open = !status?.logged_in || relogin;
+  const busy = action.busy || importing || loading;
+  function reset() {
+    setTouched(false);
+    setDraft(null);
+    action.setFailure(null);
+  }
+  function save() {
+    setTouched(true);
+    if (!mode || invalid || !dirty || busy) return;
+    void action.run(async () => {
+      const next = await setAccountMode(mode, mode === 'alt' ? Number(uid.trim()) : null);
+      setData(next);
+      setRelogin(false);
+      setResult('');
+      reset();
       return mode === 'alt' ? '已切换到小号模式' : '已切换到主号模式';
     });
-
-  const [qr, setQr] = useState<QrTicket | null>(null);
-  const [qrState, setQrState] = useState<QrState | null>(null);
-  const [qrMessage, setQrMessage] = useState<string | null>(null);
-  const [pollFailure, setPollFailure] = useState<string | null>(null);
-  const qrAction = useAction();
-  const generating = qrAction.busy;
-
-  // 生成新票据时先撤销旧轮询，避免旧二维码的响应覆盖新状态。
-  useEffect(() => {
-    if (!qr || generating) return;
-
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-
-    async function poll(): Promise<void> {
-      setPollFailure(null);
-
-      try {
-        const result = await pollQrcode(qr!.key, controller.signal);
-        if (controller.signal.aborted) return;
-
-        setQrState(result.state);
-        setQrMessage(result.message);
-
-        if (result.state === 'success') {
-          setQr(null);
-          await reload();
-        } else if (result.state !== 'expired')
-          timer = setTimeout(() => {
-            void poll();
-          }, QR_POLL_MS);
-      } catch (error) {
-        if (!controller.signal.aborted) setPollFailure(describeError(error));
-      }
-    }
-
-    // 用请求完成后的 setTimeout 串行轮询，慢响应不会与下一轮请求重叠。
-    timer = setTimeout(() => {
-      void poll();
-    }, QR_POLL_MS);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [qr, generating, reload]);
-
-  const startQr = () =>
-    qrAction.run(async () => {
-      setPollFailure(null);
-      setQr(await createQrcode());
-      setQrState('waiting');
-      setQrMessage(null);
-    });
-
-  const [cookie, setCookie] = useState('');
-  const [refreshToken, setRefreshToken] = useState('');
-  const [cookieWarnings, setCookieWarnings] = useState<string[]>([]);
-  const cookieAction = useAction();
-
-  const submitCookie = () =>
-    cookieAction.run(async () => {
-      if (!cookie.trim()) throw new Error('请粘贴 Cookie');
-
-      const result = await importCookie(cookie.trim(), refreshToken.trim() || null);
-      setStatus(result.status);
-      setCookieWarnings(result.warnings);
-
-      // 导入完成后清空凭证草稿，避免敏感明文持续留在表单中。
-      setCookie('');
-      setRefreshToken('');
-      return result.status.logged_in ? 'Cookie 已导入' : 'Cookie 已保存，但校验未通过';
-    });
-
+  }
   return (
-    <AdminPage>
+    <AdminPage className="ba-page">
       <AdminHeader>
         <h1>
           <Icon name="account" />
           账号
         </h1>
-      </AdminHeader>
-      <StatusMessage loading={loading && !status} error={error} />
-      {status && (
-        <div className="account-overview">
-          <Panel aria-label="登录状态">
-            <div className="account-heading">
-              <span className="account-avatar">
-                <Icon name="account" />
-              </span>
-              <h2>登录状态</h2>
-            </div>
-            {!!status.notices.length && (
-              <ul className="plain-list list-none">
-                {status.notices.map((notice) => (
-                  <li key={notice} className="notice text-warn">
-                    {notice}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <dl className={kvClass}>
-              <dt>模式</dt>
-              <dd data-testid="account-mode">{status.mode === 'alt' ? '小号模式' : '主号模式'}</dd>
-              <dt>状态</dt>
-              <dd data-testid="account-status">{STATUS_LABELS[status.status] ?? status.status}</dd>
-              <dt>用户</dt>
-              <dd>
-                {status.uname ?? '—'}
-                {status.mid ? `（mid ${status.mid}）` : ''}
-              </dd>
-              {status.mode === 'alt' && (
-                <>
-                  <dt>目标账号</dt>
-                  <dd>{status.target_mid ?? '未设置'}</dd>
-                </>
-              )}
-              <dt>Cookie 自动刷新</dt>
-              <dd>{status.auto_refresh ? '开启' : '关闭'}</dd>
-              <dt>设备指纹</dt>
-              <dd>{status.fingerprint.activated ? '已激活' : '未激活'}</dd>
-              <dt>熔断</dt>
-              <dd>{CIRCUIT_LABELS[status.circuit.state] ?? status.circuit.state}</dd>
-              {status.last_check_error && (
-                <>
-                  <dt>上次校验</dt>
-                  <dd className="text-danger">{status.last_check_error}</dd>
-                </>
-              )}
-            </dl>
-          </Panel>
-          <form
-            className={`${panelClass} ${formClass}`}
-            aria-label="账号模式"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void saveMode();
+        {status?.logged_in && (
+          <Button
+            disabled={busy}
+            onClick={() => {
+              setRelogin(!relogin);
+              setResult('');
             }}
           >
-            <h2>账号模式</h2>
-            <label className={checkClass}>
-              <input type="radio" name="mode" value="main" checked={mode === 'main'} onChange={() => setMode('main')} />
-              主号模式（登录本人账号，可访问私密收藏夹）
-            </label>
-            <label className={checkClass}>
-              <input type="radio" name="mode" value="alt" checked={mode === 'alt'} onChange={() => setMode('alt')} />
-              小号模式（只拉取目标账号的公开收藏夹）
-            </label>
-            {mode === 'alt' && (
-              <label className={fieldClass}>
-                <span>目标账号 mid</span>
-                <Input
-                  value={targetMid}
-                  onChange={(event) => setTargetMid(event.currentTarget.value)}
-                  inputMode="numeric"
-                  name="target_mid"
-                  aria-invalid={!!targetError}
-                />
-              </label>
-            )}
-            {mode === 'alt' && targetError && <p className="notice error text-danger">{targetError}</p>}
-            <div>
-              <Button type="submit" variant="primary" disabled={modeAction.busy}>
-                保存模式
-              </Button>
-            </div>
-            <ActionResult {...modeAction} />
-          </form>
-        </div>
-      )}
-      <div className={adminGridClass}>
-        <Panel aria-label="扫码登录">
-          <h2>扫码登录</h2>
-          <Button disabled={generating} onClick={startQr}>
-            {qr ? '重新生成二维码' : '生成二维码'}
+            {relogin ? '取消登录' : '重新登录'}
           </Button>
-          {qr && (
-            <div className="qr mt-3">
-              <img
-                src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qr.svg)}`}
-                alt="登录二维码"
-                width={200}
-                height={200}
-                className="block rounded-panel border border-border bg-white p-2"
-              />
-            </div>
-          )}
-          {qrState && (
-            <p className="notice text-muted" role="status" data-testid="qr-state">
-              {QR_LABELS[qrState]}
-              {qrMessage ? `：${qrMessage}` : ''}
+        )}
+      </AdminHeader>
+      <StatusMessage loading={loading && !status} error={error} />
+      {error && (
+        <Button className="self-start" disabled={loading} onClick={() => void reload()}>
+          重新加载
+        </Button>
+      )}
+      {status && (
+        <>
+          <Overview status={status} />
+          {result && (
+            <p
+              className={'ba-feedback' + (!status.logged_in && method === 'cookie' ? ' ba-failed' : '')}
+              data-testid={method === 'qr' ? 'qr-state' : undefined}
+              role="status"
+            >
+              {result}
             </p>
           )}
-          <ActionResult failure={qrAction.failure || pollFailure} />
-        </Panel>
-        <form
-          className={`${panelClass} ${formClass}`}
-          aria-label="导入 Cookie"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submitCookie();
-          }}
-        >
-          <h2>导入 Cookie</h2>
-          <label className={fieldClass}>
-            <span>Cookie 或 cookies.txt 内容</span>
-            <Textarea
-              value={cookie}
-              onChange={(event) => setCookie(event.currentTarget.value)}
-              name="cookie"
-              rows={4}
-              autoComplete="off"
-              spellCheck={false}
-              className="text-sm!"
-            />
-          </label>
-          <label className={fieldClass}>
-            <span>refresh_token（可选）</span>
-            <Input
-              value={refreshToken}
-              onChange={(event) => setRefreshToken(event.currentTarget.value)}
-              name="refresh_token"
-              autoComplete="off"
-            />
-          </label>
-          <div>
-            <Button type="submit" variant="primary" disabled={cookieAction.busy}>
-              导入
-            </Button>
-          </div>
-          <ActionResult {...cookieAction} />
-          {!!cookieWarnings.length && (
-            <ul className="plain-list list-none">
-              {cookieWarnings.map((warning) => (
-                <li key={warning} className="notice text-warn">
-                  {warning}
-                </li>
+          <div className={'ba-columns' + (open ? '' : ' ba-single')}>
+            {open && (
+              <Panel
+                className="ba-login"
+                aria-label="登录方式"
+                key={status.account_id + '-' + status.mode + '-' + currentUid}
+              >
+                <div role="group" aria-label="选择登录方式" className="ba-method">
+                  <button
+                    disabled={busy}
+                    aria-pressed={method === 'qr'}
+                    onClick={() => {
+                      setMethod('qr');
+                      setResult('');
+                    }}
+                  >
+                    <Icon name="grid" />
+                    扫码登录
+                  </button>
+                  <button
+                    disabled={busy}
+                    aria-pressed={method === 'cookie'}
+                    onClick={() => {
+                      setMethod('cookie');
+                      setResult('');
+                    }}
+                  >
+                    <Icon name="key" />
+                    导入 Cookie
+                  </button>
+                </div>
+                {dirty && <p className="ba-hint">请先保存或取消模式修改，再登录。</p>}
+                {/* 切换登录方式或账号时卸载旧票据，避免继续轮询原账号。 */}
+                {method === 'qr' ? (
+                  <QrLogin
+                    key={String(dirty)}
+                    disabled={busy || dirty}
+                    onSuccess={() => {
+                      setRelogin(false);
+                      setResult('登录成功');
+                      void reload();
+                    }}
+                  />
+                ) : (
+                  <CookieLogin
+                    disabled={busy || dirty}
+                    onBusy={setImporting}
+                    onResult={(response) => {
+                      setData({
+                        ...response.status,
+                        notices: [...new Set([...response.status.notices, ...response.warnings])],
+                      });
+                      setRelogin(false);
+                      setResult(response.status.logged_in ? 'Cookie 已导入' : 'Cookie 已保存，但校验未通过');
+                    }}
+                  />
+                )}
+              </Panel>
+            )}
+            <form
+              className={panelClass + ' ba-mode'}
+              aria-label="账号模式"
+              onSubmit={(event) => {
+                event.preventDefault();
+                save();
+              }}
+            >
+              <div className="ba-heading">
+                <h2>账号模式</h2>
+                {dirty && <Badge tone="warn">未保存</Badge>}
+              </div>
+              {modes.map((item) => (
+                <label key={item.id} className="ba-choice">
+                  <Icon name={item.icon} />
+                  <span>
+                    <strong>{item.title}</strong>
+                    <small>{item.hint}</small>
+                  </span>
+                  <input
+                    type="radio"
+                    name="mode"
+                    value={item.id}
+                    checked={item.id === mode}
+                    disabled={busy}
+                    onChange={() => {
+                      setTouched(false);
+                      action.setFailure(null);
+                      setDraft({ mode: item.id, uid });
+                    }}
+                  />
+                </label>
               ))}
-            </ul>
-          )}
-        </form>
-      </div>
+              {mode === 'alt' && (
+                <div>
+                  <label className={fieldClass}>
+                    <span>目标用户 UID</span>
+                    <Input
+                      value={uid}
+                      inputMode="numeric"
+                      name="target_mid"
+                      disabled={busy}
+                      aria-invalid={touched && invalid}
+                      aria-describedby="ba-uid-tip"
+                      placeholder="请输入数字 UID"
+                      onBlur={() => setTouched(true)}
+                      onChange={(e) => {
+                        action.setFailure(null);
+                        setDraft({ mode, uid: e.target.value });
+                      }}
+                    />
+                  </label>
+                  <p id="ba-uid-tip" role={touched && invalid ? 'alert' : undefined}>
+                    {touched && invalid ? '请输入有效的正整数 UID' : '在目标用户的 B 站个人空间中查看 UID。'}
+                  </p>
+                </div>
+              )}
+              {dirty ? (
+                <div className="ba-actions">
+                  <Button disabled={busy} onClick={reset}>
+                    取消
+                  </Button>
+                  <Button type="submit" variant="primary" disabled={busy}>
+                    {action.busy ? '保存中…' : '保存模式'}
+                  </Button>
+                </div>
+              ) : (
+                <p className="ba-hint">切换模式后，登录状态以所选账号为准。</p>
+              )}
+              <ActionResult failure={action.failure} message={dirty ? null : action.message} />
+            </form>
+          </div>
+        </>
+      )}
     </AdminPage>
   );
 }

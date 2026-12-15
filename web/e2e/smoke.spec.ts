@@ -15,7 +15,11 @@ test('login redirects back to the watch page and logout returns to login', async
   await expect(page).toHaveURL(watch);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('演示视频：多P与换源');
 
-  await page.getByRole('button', { name: '退出' }).click();
+  await expect(page.getByRole('banner').getByRole('button', { name: '退出' })).toHaveCount(0);
+  await page.getByRole('button', { name: '展开侧栏' }).click();
+  const sidebar = page.getByRole('complementary', { name: '侧边导航' });
+  await expect(sidebar.locator('a[href="/admin/stats"]')).toHaveCount(1);
+  await sidebar.getByRole('button', { name: '退出', exact: true }).click();
   await expect(page).toHaveURL('/login');
 
   await page.goto(watch);

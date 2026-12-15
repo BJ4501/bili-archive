@@ -200,27 +200,20 @@
   background: var(--accent-soft);
   font-weight: 600;
 }
-.sidebar-note {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.sidebar-footer {
+  flex: none;
   margin-top: auto;
-  padding: 18px 10px 2px;
+  padding-top: 10px;
+  padding-bottom: max(0px, env(safe-area-inset-bottom) - 16px);
   border-top: 1px solid var(--border);
-  color: var(--muted);
 }
-.sidebar-note:hover {
-  text-decoration: none;
+.sidebar-footer .side-link {
+  width: 100%;
+  margin: 0;
 }
-.sidebar-note strong {
-  display: block;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text);
-}
-.sidebar-note span {
-  display: block;
-  font-size: 13px;
+.sidebar-footer .side-link:enabled:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 .menu-backdrop {
   position: fixed;
@@ -824,44 +817,6 @@
   border-radius: 8px;
   background: var(--surface-hover);
 }
-.account-overview {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-.account-heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 20px;
-}
-.account-heading h2 {
-  margin: 0;
-}
-.account-avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-}
-.account-avatar .icon {
-  width: 24px;
-  height: 24px;
-}
-.account-overview form > .check {
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-.account-overview form > .check:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
 .token-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1044,9 +999,6 @@
   .sidebar {
     padding-top: 16px;
   }
-  .sidebar-note {
-    padding-top: 12px;
-  }
   .ui-dialog {
     padding: 20px;
   }
@@ -1114,9 +1066,6 @@
   }
   .queue-card dl {
     gap: 8px;
-  }
-  .account-overview {
-    grid-template-columns: minmax(0, 1fr);
   }
   .token-form {
     grid-template-columns: minmax(0, 1fr);

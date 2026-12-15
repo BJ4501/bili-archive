@@ -82,22 +82,52 @@ test('stats page shows storage and queue, and mocked alarms', async ({ page, see
   await expect(endpoints.getByRole('row', { name: /web-interface\/view/ })).toContainText('100.0%');
 });
 
+test('account: mobile layout, cookie file and mode draft', async ({ page, seed }) => {
+  await openLoggedIn(page, seed.password, '/admin/account');
+  for (const width of [1440, 915, 766, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(page.getByRole('button', { name: '生成二维码' })).toBeInViewport();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.getByLabel(/小号模式/).check();
+  await page.getByLabel('目标用户 UID').fill('0');
+  await page.getByLabel('目标用户 UID').blur();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.getByLabel(/主号模式/)).toBeChecked();
+  await page.getByRole('button', { name: '导入 Cookie' }).click();
+  const file = [
+    '#HttpOnly_.bilibili.com\tTRUE\t/\tTRUE\t0\tSESSDATA\tabc',
+    '.bilibili.com\tTRUE\t/\tTRUE\t0\tbili_jct\tdef',
+    '.example.org\tTRUE\t/\tTRUE\t0\tother\tunused',
+  ];
+  await page
+    .getByLabel('选择 cookies.txt')
+    .setInputFiles({ name: 'cookies.txt', mimeType: 'text/plain', buffer: Buffer.from(file.join('\n')) });
+  await expect(page.getByLabel('Cookie', { exact: true })).toHaveValue(file.slice(0, 2).join('\n'));
+  await expect(page.getByRole('button', { name: '导入', exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test('account: mode switch, QR login and cookie import', async ({ page, seed }) => {
   await openLoggedIn(page, seed.password, '/admin/account');
   await expect(page.getByTestId('account-mode')).toHaveText('主号模式');
   await expect(page.getByTestId('account-status')).toHaveText('未登录');
 
   const modeForm = page.getByRole('form', { name: '账号模式' });
+  await expect(modeForm.getByRole('button', { name: '保存模式' })).toHaveCount(0);
   await modeForm.getByLabel(/小号模式/).check();
+  await expect(modeForm.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '生成二维码' })).toBeDisabled();
   await modeForm.getByRole('button', { name: '保存模式' }).click();
-  await expect(modeForm.getByRole('alert')).toHaveText('请填写目标账号 mid（正整数）');
-  await modeForm.getByLabel('目标账号 mid').fill('12345');
+  await expect(modeForm.getByRole('alert')).toHaveText('请输入有效的正整数 UID');
+  await modeForm.getByLabel('目标用户 UID').fill('12345');
   await modeForm.getByRole('button', { name: '保存模式' }).click();
   await expect(modeForm.getByRole('status')).toHaveText('已切换到小号模式');
   await expect(page.getByTestId('account-mode')).toHaveText('小号模式');
   await expect(page.getByLabel('登录状态')).toContainText('小号模式只能拉取公开收藏夹');
   await page.reload();
-  await expect(modeForm.getByLabel('目标账号 mid')).toHaveValue('12345');
+  await expect(modeForm.getByLabel('目标用户 UID')).toHaveValue('12345');
   await modeForm.getByLabel(/主号模式/).check();
   await modeForm.getByRole('button', { name: '保存模式' }).click();
   await expect(page.getByTestId('account-mode')).toHaveText('主号模式');
@@ -115,17 +145,19 @@ test('account: mode switch, QR login and cookie import', async ({ page, seed }) 
         expires_in: 180,
       }),
   );
-  const states = ['scanned', 'success'];
+  const states = ['expired', 'scanned', 'success'];
   await routeApi(
     page,
     'GET',
     (u) => u.pathname === '/api/bili/qrcode/qr-key-1/status',
     (route) => json(route, { state: states.length > 1 ? states.shift() : states[0], message: null }),
   );
-  const qrPanel = page.getByLabel('扫码登录');
+  const qrPanel = page.getByRole('region', { name: '扫码登录' });
   await qrPanel.getByRole('button', { name: '生成二维码' }).click();
   const img = qrPanel.getByRole('img', { name: '登录二维码' });
   await expect(img).toHaveAttribute('src', `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+  await expect(page.getByTestId('qr-state')).toHaveText('二维码已过期');
+  await qrPanel.getByRole('button', { name: '重新生成二维码' }).click();
   await expect(page.getByTestId('qr-state')).toHaveText('已扫码，请在手机上确认');
   await expect(page.getByTestId('qr-state')).toHaveText('登录成功');
   await expect(img).toHaveCount(0);
@@ -144,15 +176,28 @@ test('account: mode switch, QR login and cookie import', async ({ page, seed }) 
       });
     },
   );
+  await page.getByRole('button', { name: '导入 Cookie' }).click();
   const cookieForm = page.getByRole('form', { name: '导入 Cookie' });
-  await cookieForm.getByRole('button', { name: '导入' }).click();
-  await expect(cookieForm.getByRole('alert')).toHaveText('请粘贴 Cookie');
-  await cookieForm.getByLabel('Cookie 或 cookies.txt 内容').fill('SESSDATA=abc; bili_jct=def');
-  await cookieForm.getByRole('button', { name: '导入' }).click();
-  await expect(cookieForm.getByRole('status')).toHaveText('Cookie 已导入');
-  await expect(cookieForm).toContainText('未提供 refresh_token，已禁用自动刷新');
+  const submit = cookieForm.getByRole('button', { name: '导入', exact: true });
+  await expect(submit).toBeDisabled();
+  const field = cookieForm.getByLabel('Cookie', { exact: true });
+  await field.fill('SESSDATA=abc');
+  await expect(submit).toBeDisabled();
+  await expect(field).toHaveCSS('-webkit-text-security', 'disc');
+  await cookieForm.getByText('显示凭证').click();
+  await expect(field).toHaveCSS('-webkit-text-security', 'none');
+  await cookieForm.getByText('清空').click();
+  await expect(field).toHaveValue('');
+  await field.fill('SESSDATA=abc; bili_jct=def');
+  await submit.click();
+  await expect(page.getByText('Cookie 已导入')).toBeVisible();
+  await expect(page.getByLabel('登录状态')).toContainText('未提供 refresh_token，已禁用自动刷新');
   await expect(page.getByTestId('account-status')).toHaveText('已登录');
-  await expect(page.getByLabel('登录状态')).toContainText('测试用户（mid 42）');
+  await expect(page.getByLabel('登录状态')).toContainText('测试用户');
+  await expect(page.getByLabel('登录状态')).toContainText('UID 42');
+  await expect(cookieForm).toHaveCount(0);
+  await page.getByRole('button', { name: '重新登录' }).click();
+  await expect(field).toHaveValue('');
   expect(posted).toEqual({ cookie: 'SESSDATA=abc; bili_jct=def', refresh_token: null });
 });
 

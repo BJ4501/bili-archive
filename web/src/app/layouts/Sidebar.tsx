@@ -1,5 +1,7 @@
-import type { Ref } from 'react';
-import { Link, NavLink } from 'react-router';
+import { useState, type Ref } from 'react';
+import { NavLink, useNavigate } from 'react-router';
+import { logout } from '@/api/auth';
+import { LOGIN_PATH } from '@/features/auth/model/navigation';
 import Icon, { type IconName } from '@/shared/ui/Icon';
 import { ADMIN_SECTIONS } from '../adminSections';
 
@@ -24,6 +26,21 @@ export default function Sidebar({
   onNavigate: () => void;
   ref: Ref<HTMLElement>;
 }) {
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+
+  async function onLogout(): Promise<void> {
+    setBusy(true);
+    try {
+      await logout();
+    } catch {
+      // 请求失败仍返回登录页，但不能据此认定服务端会话已清除。
+    } finally {
+      setBusy(false);
+      await navigate(LOGIN_PATH);
+    }
+  }
+
   const linkClass = ({ isActive }: { isActive: boolean }) => `side-link${isActive ? ' active' : ''}`;
   return (
     <aside ref={ref} id="app-sidebar" className="sidebar" aria-label="侧边导航" data-open={expanded} inert={!expanded}>
@@ -45,13 +62,12 @@ export default function Sidebar({
           </NavLink>
         ))}
       </nav>
-      <Link className="sidebar-note" to="/admin/stats" onClick={onNavigate}>
-        <Icon name="archive" />
-        <div>
-          <strong>本地归档</strong>
-          <span>存储与运行状态</span>
-        </div>
-      </Link>
+      <div className="sidebar-footer">
+        <button className="side-link" type="button" disabled={busy} onClick={onLogout}>
+          <Icon name="logout" />
+          {busy ? '退出中…' : '退出'}
+        </button>
+      </div>
     </aside>
   );
 }
