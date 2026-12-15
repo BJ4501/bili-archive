@@ -245,36 +245,6 @@
   font-size: 14px;
   text-decoration: none;
 }
-.fm-receipt {
-  padding: 10px 14px;
-  background: var(--ok-soft);
-  color: var(--ok);
-  overflow-wrap: anywhere;
-  border-radius: 9px;
-}
-.fm-receipt a {
-  color: var(--accent-ink);
-  text-decoration: underline;
-}
-.fm-page .ui-dialog[open]:has(.fm-drawer) {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  width: min(470px, 100%);
-  max-width: 100%;
-  margin: 0 0 0 auto;
-  height: 100dvh;
-  max-height: 100dvh;
-  border-radius: 0;
-  padding: 0;
-  overscroll-behavior: contain;
-}
-.fm-page .ui-dialog:has(.fm-drawer) .dialog-heading {
-  margin: 0;
-  padding: 16px 22px;
-  border-bottom: 1px solid var(--border);
-  flex: none;
-}
 .fm-editor {
   display: flex;
   flex-direction: column;
@@ -531,12 +501,8 @@
   }
 }
 @media (max-width: 520px) {
-  .fm-page .ui-dialog:has(.fm-drawer) {
-    width: 100%;
-  }
   .fm-drawer .fm-body,
-  .fm-drawer .fm-foot,
-  .fm-page .ui-dialog:has(.fm-drawer) .dialog-heading {
+  .fm-drawer .fm-foot {
     padding-inline: 16px;
   }
 }

@@ -18,6 +18,16 @@ function AdminIndex() {
 export const router = createBrowserRouter([
   {
     Component: App,
+    errorElement: (
+      <main className="mx-auto max-w-lg p-8">
+        <h1>页面加载失败</h1>
+        <p className="my-4 text-muted">请检查网络连接，或刷新页面获取最新版本。</p>
+        <button onClick={() => window.location.reload()}>重新加载</button>
+        <a className="ml-5" href="/">
+          返回视频库
+        </a>
+      </main>
+    ),
     HydrateFallback: () => (
       <main className="mx-auto max-w-[1360px] p-8">
         <StatusMessage loading />

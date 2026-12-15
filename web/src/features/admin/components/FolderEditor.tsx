@@ -1,3 +1,4 @@
+import { useDraftGuard } from '@/shared/ui/DraftGuard';
 import { useState } from 'react';
 import { type AdminFolder, type FolderPatch } from '@/api/admin';
 import { toLocalInput } from '@/shared/lib/format';
@@ -113,6 +114,15 @@ export default function FolderEditor(props: EditorProps) {
   const [scope, setScope] = useState(() =>
     kind === 'enable' || kind === 'add' ? initialSinceDraft(folder, globalSince, 'enable') : original,
   );
+  const [initial] = useState({ scope, monitor });
+  const guard = useDraftGuard(
+    !!input.trim() ||
+      monitor !== initial.monitor ||
+      quality !== (folder?.quality_policy ?? '') ||
+      comments !== (folder?.full_comment_mode ?? false) ||
+      ((!!folder || monitor) && scopeChanged(initial.scope, scope)),
+  );
+  const close = () => guard(onClose);
   const [scopeTouched, setScopeTouched] = useState(false);
   const resolved = resolveSince(scope);
   const patch: FolderPatch = {};
@@ -141,7 +151,7 @@ export default function FolderEditor(props: EditorProps) {
     } else props.onSave(patch);
   }
   return (
-    <Dialog open title={kind === 'add' ? '添加收藏夹' : '收藏夹配置'} busy={busy} onClose={onClose}>
+    <Dialog open title={kind === 'add' ? '添加收藏夹' : '收藏夹配置'} drawer={!!folder} busy={busy} onClose={close}>
       <form
         aria-label={kind === 'add' ? '添加收藏夹' : '收藏夹配置'}
         className={'fm-editor ' + (folder ? 'fm-drawer' : 'fm-add')}
@@ -160,7 +170,6 @@ export default function FolderEditor(props: EditorProps) {
             <label className={fieldClass}>
               <span>收藏夹 ID 或链接</span>
               <Input
-                autoFocus
                 placeholder="粘贴 B 站收藏夹链接或输入数字 ID"
                 autoComplete="off"
                 value={input}
@@ -231,7 +240,7 @@ export default function FolderEditor(props: EditorProps) {
         <div className="fm-foot">
           <ActionResult failure={props.failure} />
           <div className="dialog-actions">
-            <Button disabled={busy} onClick={onClose}>
+            <Button disabled={busy} onClick={close}>
               取消
             </Button>
             <Button type="submit" variant="primary" disabled={!valid || busy}>

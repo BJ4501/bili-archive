@@ -55,7 +55,7 @@ export default function StatsPage() {
           {loading ? '刷新中…' : '刷新'}
         </Button>
       </AdminHeader>
-      <StatusMessage loading={loading && !data} error={error} />
+      <StatusMessage loading={loading && !data} error={error} onRetry={reload} stale={!!data} skeleton="metrics" />
       {data && (
         <>
           {failed > 0 && (

@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 
 const paths = {
+  copy: 'M9 9h12v12H9zM5 15H3V3h12v2',
   menu: 'M4 6h16M4 12h16M4 18h16',
   library: 'M4 4h16v16H4zM9 4v16M13 8h4M13 12h4',
   search: 'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',

@@ -23,7 +23,7 @@ const FIELDS: { value: StatField; label: string }[] = [
 export default function StatChart({ bvid }: { bvid: string }) {
   const [field, setField] = useState<StatField>('view');
   const [range, setRange] = useState('all');
-  const { data, error, loading } = useResource(
+  const { data, error, loading, reload } = useResource(
     (signal) => getStatSeries(bvid, { from: rangeFrom(range) }, signal),
     `${bvid}:${range}`,
   );
@@ -55,7 +55,7 @@ export default function StatChart({ bvid }: { bvid: string }) {
           ))}
         </div>
       </div>
-      <StatusMessage error={error} />
+      <StatusMessage error={error} onRetry={reload} stale={!!data} skeleton="list" />
       <LineChart
         height={210}
         renderTable={(items, times) => (

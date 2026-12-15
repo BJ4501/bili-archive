@@ -113,7 +113,7 @@ test('delete asks for confirmation and removes the record and files', async ({ p
   await page.getByRole('button', { name: '更多操作' }).click();
   await page.getByRole('button', { name: '删除归档' }).click();
   await dialog.getByLabel('同时删除已下载的文件').check();
-  await dialog.getByRole('button', { name: '确认删除' }).click();
+  await dialog.getByRole('button', { name: '删除归档' }).click();
   await expect(page).toHaveURL('/');
   await expect(page.locator('.player video')).toHaveCount(0);
   await expect(page.getByRole('region', { name: '小窗播放器', exact: true })).toHaveCount(0);

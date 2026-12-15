@@ -46,6 +46,7 @@ test('subscription filters, validation, draft and settings', async ({ page, seed
   await dialog.getByText('近 30 天').click();
   await page.screenshot({ animations: 'disabled', path: test.info().outputPath('add.png') });
   await dialog.getByText('取消').click();
+  await page.getByRole('button', { name: '放弃修改' }).click();
   await add.click();
   await expect(input).toHaveValue('');
   await dialog.getByText('取消').click();

@@ -60,7 +60,7 @@ export default function OpsCharts({ endpoints, updated }: { endpoints: string[];
   const [range, setRange] = useState('7');
   const [library, setLibrary] = useState('videos');
   const [selectedEndpoint, setEndpoint] = useState('');
-  const { data, error, loading } = useResource(
+  const { data, error, loading, reload } = useResource(
     (signal) => getOpsSeries(OPS_METRICS, { from: rangeFrom(range) }, signal),
     range + ':' + updated,
   );
@@ -96,7 +96,7 @@ export default function OpsCharts({ endpoints, updated }: { endpoints: string[];
               : ''}
         </span>
       </div>
-      <StatusMessage loading={loading && !data} error={error} />
+      <StatusMessage loading={loading && !data} error={error} onRetry={reload} stale={!!data} skeleton="metrics" />
       {data && (
         <div className={adminGridClass}>
           <Panel>

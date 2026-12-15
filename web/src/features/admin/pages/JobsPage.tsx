@@ -1,9 +1,11 @@
+import { useListScroll, usePageLimit } from '@/shared/hooks/useListScroll';
+import EmptyState from '@/shared/ui/EmptyState';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { cancelJob, listJobs, retryJob, type Job } from '@/api/admin';
 import { useResource } from '@/shared/hooks/useResource';
 import { describeError } from '@/shared/lib/errors';
-import ActionResult from '@/shared/ui/ActionResult';
+import { useToast } from '@/shared/ui/Toast';
 import Pager from '@/shared/ui/Pager';
 import StatusMessage from '@/shared/ui/StatusMessage';
 import { Button } from '@/shared/ui/primitives';
@@ -31,7 +33,8 @@ export default function JobsPage() {
   const [cancel, setCancel] = useState<Job | null>(null);
   const pending = useRef(new Set<number>());
   const [working, setWorking] = useState<number[]>([]);
-  const [result, setResult] = useState<{ message?: string; failure?: string }>({});
+  const notify = useToast();
+  const [failure, setFailure] = useState('');
   const query = {
     status: status || undefined,
     priority,
@@ -46,7 +49,8 @@ export default function JobsPage() {
     key,
   );
   const list = data?.key === key ? data.list : null;
-  const last = list ? Math.max(1, Math.ceil(list.total / pageSize)) : null;
+  useListScroll(!!list);
+  usePageLimit(page, list?.total, pageSize);
   function filter(changes: Record<string, string>) {
     const next = new URLSearchParams(params);
     next.delete('page');
@@ -57,14 +61,6 @@ export default function JobsPage() {
     setParams(next);
   }
   useEffect(() => {
-    if (last !== null && page > last) {
-      const next = new URLSearchParams(params);
-      if (last === 1) next.delete('page');
-      else next.set('page', String(last));
-      setParams(next, { replace: true });
-    }
-  }, [last, page, params, setParams]);
-  useEffect(() => {
     if (!auto || loading || working.length || detail || cancel) return;
     const timer = setTimeout(() => void reload(), refreshMs);
     return () => clearTimeout(timer);
@@ -74,14 +70,17 @@ export default function JobsPage() {
     if (pending.current.has(job.id)) return;
     pending.current.add(job.id);
     setWorking([...pending.current]);
-    setResult({});
+    setFailure('');
     try {
       const retry = canRetry(job.status);
       await (retry ? retryJob : cancelJob)(job.id);
-      setResult({ message: '任务 #' + job.id + (retry ? ' 已重新排队' : ' 已取消') });
+      if (!retry) setCancel(null);
+      notify({ message: '任务 #' + job.id + (retry ? ' 已重新排队' : ' 已取消') });
       await reload();
     } catch (err) {
-      setResult({ failure: '任务 #' + job.id + ' 操作失败：' + describeError(err) });
+      const message = '任务 #' + job.id + ' 操作失败：' + describeError(err);
+      if (canRetry(job.status)) notify({ message, tone: 'error' });
+      else setFailure(message);
     } finally {
       pending.current.delete(job.id);
       setWorking([...pending.current]);
@@ -90,7 +89,10 @@ export default function JobsPage() {
   function act(job: Job) {
     setDetail(null);
     if (canRetry(job.status)) void execute(job);
-    else setCancel(job);
+    else {
+      setFailure('');
+      setCancel(job);
+    }
   }
   const filtered = !!status || priority !== undefined || !!q;
   const reset = () => setParams({});
@@ -114,7 +116,7 @@ export default function JobsPage() {
         </Button>
       </AdminHeader>
       <JobOverview counts={data?.list.counts} status={status} onSelect={(value) => filter({ status: value })} />
-      <ActionResult {...result} />
+
       <section className="jq-list">
         <div className="jq-toolbar">
           <div className="jq-tabs" role="group" aria-label="任务状态">
@@ -172,13 +174,13 @@ export default function JobsPage() {
             <span>{list && '共 ' + list.total + ' 条任务'}</span>
           </div>
         </div>
-        <StatusMessage loading={loading && !list} error={error} />
+        <StatusMessage loading={loading && !list} error={error} onRetry={reload} stale={!!list} skeleton="list" />
         {list && !list.items.length && (
-          <div className="jq-empty">
-            <Icon name="list" />
-            <p>{filtered ? '没有符合条件的任务。' : '暂无任务'}</p>
+          <EmptyState icon={'list'}>
+            <strong>{filtered ? '没有符合条件的任务。' : '暂无任务'}</strong>
+            {!filtered && <p>开启收藏夹同步后，可在这里查看归档进度。</p>}
             {filtered && <Button onClick={reset}>查看全部任务</Button>}
-          </div>
+          </EmptyState>
         )}
         {!!list?.items.length && (
           <table className="jq-table" aria-label="任务列表">
@@ -202,7 +204,10 @@ export default function JobsPage() {
           page={list.page}
           pageSize={pageSize}
           total={list.total}
-          onGo={(n) => filter({ page: n === 1 ? '' : String(n) })}
+          onGo={(n) => {
+            filter({ page: n === 1 ? '' : String(n) });
+            window.scrollTo(0, 0);
+          }}
         />
       )}
       {detail && (
@@ -212,17 +217,19 @@ export default function JobsPage() {
         open={!!cancel}
         title="取消任务"
         danger
-        confirmLabel="确认取消"
+        cancelLabel="保留任务"
+        confirmLabel="确认取消任务"
+        error={failure}
+        busy={!!cancel && working.includes(cancel.id)}
         onClose={() => setCancel(null)}
         onConfirm={() => {
           if (cancel) void execute(cancel);
-          setCancel(null);
         }}
       >
         {cancel && (
           <>
             确定取消任务 #{cancel.id}「{jobTypeLabel(cancel.type)}」？
-            <p>{cancel.video_title || cancel.video_bvid || cancel.target}</p>
+            <p className="mt-2 wrap-anywhere">任务目标：{cancel.video_title || cancel.video_bvid || cancel.target}</p>
           </>
         )}
       </ConfirmDialog>

@@ -1,12 +1,15 @@
-import Dialog from '@/shared/ui/Dialog';
-import { useRef, useState, type FormEvent } from 'react';
+import CopyButton from '@/shared/ui/CopyButton';
+import Dialog, { ConfirmDialog } from '@/shared/ui/Dialog';
+import { useState } from 'react';
 import type { JobAck, VideoDetail } from '@/api/types';
 import { backfillHistory, deleteVideo, downloadVideo, fetchFullComments, rescueVideo } from '@/api/videos';
 import { useAction } from '@/shared/hooks/useAction';
 import { Button, checkClass } from '@/shared/ui/primitives';
 
-const queued = (label: string, job: JobAck): string =>
-  job.created ? `已加入${label}队列（任务 #${job.id}）` : `${label}任务已在队列中（任务 #${job.id}）`;
+const queued = (label: string, job: JobAck) => ({
+  job: job.id,
+  message: job.created ? `已加入${label}队列（任务 #${job.id}）` : `${label}任务已在队列中（任务 #${job.id}）`,
+});
 
 /** 抓取操作只确认入队；删除须二次确认，成功后才通知父页面离开当前视频。 */
 export default function VideoActions({
@@ -19,8 +22,8 @@ export default function VideoActions({
   onDeleted: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const action = useAction();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const action = useAction(true);
+
   const [withFiles, setWithFiles] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
@@ -30,18 +33,16 @@ export default function VideoActions({
     setWithFiles(false);
     action.setFailure(null);
     setConfirming(true);
-    dialog.current?.showModal();
   }
 
-  async function confirmDelete(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-
+  async function confirmDelete(): Promise<void> {
     const ok = await action.run(async () => {
       await deleteVideo(video.bvid, withFiles);
+      return withFiles ? '已删除归档和本地文件' : '已删除归档，保留本地文件';
     });
 
     if (ok) {
-      dialog.current?.close();
+      setConfirming(false);
       onDeleted();
     }
   }
@@ -49,12 +50,7 @@ export default function VideoActions({
   const rescue = missing && video.remote_status !== 'normal';
   const download = () => action.run(async () => queued('下载', await downloadVideo(video.bvid)));
   const recover = () => action.run(async () => queued('抢救', await rescueVideo(video.bvid)));
-  const result = (
-    <>
-      {action.message && <p role="status">{action.message}</p>}
-      {action.failure && !confirming && <p role="alert">{action.failure}</p>}
-    </>
-  );
+  const result = <>{action.failure && !confirming && <p role="alert">{action.failure}</p>}</>;
   return (
     <div className="watch-actions">
       {(missing || video.archive_status === 'partial') && (
@@ -68,21 +64,10 @@ export default function VideoActions({
       {!open && result}
       <Dialog title="视频操作" open={open} onClose={() => setOpen(false)} busy={action.busy}>
         <div className="watch-menu">
-          <Button
-            disabled={action.busy}
-            onClick={() =>
-              action.run(async () => {
-                await navigator.clipboard.writeText(video.bvid);
-                return '已复制 BV 号';
-              })
-            }
-          >
-            复制 BV 号
-          </Button>
+          <CopyButton disabled={action.busy} text={video.bvid} label="复制 BV 号" className="button" />{' '}
           <a href={video.url} rel="noopener noreferrer" target="_blank">
             打开 B 站原视频 ↗
           </a>
-
           <Button disabled={action.busy} onClick={download}>
             {video.archive_status === 'pending' ? '立即下载' : '重新下载'}
           </Button>
@@ -107,44 +92,36 @@ export default function VideoActions({
         </div>
         {result}
       </Dialog>
-      <dialog
-        ref={dialog}
-        className="confirm ui-dialog [&_p]:mb-3"
-        aria-labelledby="delete-title"
-        onClose={() => setConfirming(false)}
+      <ConfirmDialog
+        open={confirming}
+        title="删除归档"
+        confirmLabel="删除归档"
+        danger
+        busy={action.busy}
+        error={action.failure}
+        onClose={() => {
+          action.setFailure(null);
+          setConfirming(false);
+        }}
+        onConfirm={() => void confirmDelete()}
       >
-        <form method="dialog" onSubmit={confirmDelete}>
-          <h2 id="delete-title">删除归档</h2>
-          <p className="title-line font-medium wrap-anywhere">{video.title || video.bvid}</p>
-          <ul className="mb-4 list-disc pl-5 leading-7 text-muted">
-            <li>删除元数据、弹幕、评论记录，取消待执行任务。</li>
-            <li>视频会进入「不再同步」列表，移出后可恢复同步。</li>
-            <li>默认保留本地文件。</li>
-          </ul>
-          <label className={checkClass}>
-            <input
-              type="checkbox"
-              name="files"
-              checked={withFiles}
-              onChange={(event) => setWithFiles(event.currentTarget.checked)}
-            />
-            同时删除已下载的文件
-          </label>
-          {action.failure && (
-            <p className="notice error text-danger" role="alert">
-              {action.failure}
-            </p>
-          )}
-          <div className="dialog-buttons mt-6 flex justify-end gap-2">
-            <Button disabled={action.busy} onClick={() => dialog.current?.close()}>
-              取消
-            </Button>
-            <Button type="submit" variant="danger" disabled={action.busy}>
-              确认删除
-            </Button>
-          </div>
-        </form>
-      </dialog>
+        <p className="title-line font-medium wrap-anywhere">{video.title || video.bvid}</p>
+        <ul className="mb-4 list-disc pl-5 leading-7 text-muted">
+          <li>删除元数据、弹幕、评论记录，取消待执行任务。</li>
+          <li>视频会进入「不再同步」列表，移出后可恢复同步。</li>
+          <li>默认保留本地文件。</li>
+        </ul>
+        <label className={checkClass}>
+          <input
+            type="checkbox"
+            name="files"
+            disabled={action.busy}
+            checked={withFiles}
+            onChange={(event) => setWithFiles(event.currentTarget.checked)}
+          />
+          同时删除已下载的文件
+        </label>
+      </ConfirmDialog>
     </div>
   );
 }

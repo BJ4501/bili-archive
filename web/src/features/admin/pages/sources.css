@@ -40,23 +40,6 @@
 .sub-page .fm-name span {
   overflow-wrap: anywhere;
 }
-.source-blank {
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  gap: 10px;
-  text-align: center;
-  padding: 56px 18px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-}
-.source-blank strong {
-  font-size: 17px;
-  margin-top: 6px;
-}
-.source-blank p,
 .ex-page details,
 .ex-page time,
 .ex-copy,

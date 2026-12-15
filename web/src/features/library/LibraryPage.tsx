@@ -1,3 +1,4 @@
+import { useListScroll, usePageLimit } from '@/shared/hooks/useListScroll';
 import { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { listLocalFolders, listLocalSubscriptions, listVideos } from '@/api/videos';
@@ -12,7 +13,7 @@ import VideoMenu from './components/VideoMenu';
 import type { VideoCard as Video } from '@/api/types';
 import Dialog from '@/shared/ui/Dialog';
 import { conditions } from './model/conditions';
-import { useLibraryView, useLibraryScroll } from './model/preferences';
+import { useLibraryView } from './model/preferences';
 import { INVALID_STATUSES } from '@/shared/model/video';
 import LibraryFilters from './components/LibraryFilters';
 import VideoCard from './components/VideoCard';
@@ -52,6 +53,7 @@ export default function LibraryPage() {
     data: response,
     error,
     loading,
+    reload,
   } = useResource(
     async (signal) => (invalid ? null : { key: queryKey, list: await listVideos(toApiQuery(filter), signal) }),
     queryKey,
@@ -63,7 +65,9 @@ export default function LibraryPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [view, setView] = useLibraryView();
   const data = response?.key === queryKey ? response.list : null;
-  useLibraryScroll(!!data);
+  useListScroll(!!data);
+
+  usePageLimit(filter.page, data?.total, PAGE_SIZE);
   const [menu, setMenu] = useState<Video | null>(null);
   const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 760px)').matches);
   useEffect(() => {
@@ -116,7 +120,13 @@ export default function LibraryPage() {
         current={filter.folder}
         select={(folder) => change({ folder })}
       />
-      <StatusMessage error={folders.error || subscriptions.error} />
+      <StatusMessage
+        error={folders.error || subscriptions.error}
+        onRetry={() => {
+          if (folders.error) void folders.reload();
+          if (subscriptions.error) void subscriptions.reload();
+        }}
+      />
       <div className="lib-tools">
         <div className="lib-tabs" role="group" aria-label="归档筛选">
           {STATUS_TABS.map(({ label, ...patch }) => (
@@ -233,7 +243,14 @@ export default function LibraryPage() {
           收藏起始日期不能晚于结束日期
         </p>
       )}
-      <StatusMessage loading={loading && !data && !invalid} error={error} boxed />
+      <StatusMessage
+        loading={loading && !data && !invalid}
+        error={error}
+        onRetry={reload}
+        stale={!!data}
+        skeleton="cards"
+        boxed
+      />
       {data && (
         <>
           {!data.items.length && (

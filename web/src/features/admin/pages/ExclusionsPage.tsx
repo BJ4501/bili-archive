@@ -1,10 +1,13 @@
+import { useListScroll, usePageLimit } from '@/shared/hooks/useListScroll';
+import EmptyState from '@/shared/ui/EmptyState';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { listSyncExclusions, removeSyncExclusion, type SyncExclusion } from '@/api/admin';
 import { useAction } from '@/shared/hooks/useAction';
 import { useResource } from '@/shared/hooks/useResource';
 import { formatDateTime } from '@/shared/lib/format';
-import ActionResult from '@/shared/ui/ActionResult';
+import CopyButton from '@/shared/ui/CopyButton';
+
 import Pager from '@/shared/ui/Pager';
 import StatusMessage from '@/shared/ui/StatusMessage';
 import { ConfirmDialog } from '@/shared/ui/Dialog';
@@ -16,28 +19,6 @@ import './folders.css';
 import './sources.css';
 
 const PAGE_SIZE = 30;
-
-function Bvid({ value }: { value: string }) {
-  const [feedback, setFeedback] = useState('');
-  useEffect(() => {
-    if (!feedback) return;
-    const id = setTimeout(() => setFeedback(''), 2000);
-    return () => clearTimeout(id);
-  }, [feedback]);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setFeedback('已复制');
-    } catch {
-      setFeedback('请手动复制');
-    }
-  }
-  return (
-    <button className="ex-copy" title="复制 BV 号" onClick={() => void copy()}>
-      {value} <span aria-live="polite">{feedback || '复制'}</span>
-    </button>
-  );
-}
 
 export default function ExclusionsPage() {
   const [params, setParams] = useSearchParams();
@@ -64,19 +45,25 @@ export default function ExclusionsPage() {
     else if (value.trim() !== q) timer.current = setTimeout(() => go(value.trim(), 1, true), 300);
   }
   const [restoring, setRestoring] = useState<SyncExclusion | null>(null);
-  const action = useAction();
+  const action = useAction(true);
   const query = { q: q || undefined, page, page_size: PAGE_SIZE };
-  const { data, error, loading, reload } = useResource(
-    (signal) => listSyncExclusions(query, signal),
-    JSON.stringify(query),
-  );
+  const key = JSON.stringify(query);
+  const {
+    data: response,
+    error,
+    loading,
+    reload,
+  } = useResource(async (signal) => ({ key, list: await listSyncExclusions(query, signal) }), key);
+  const data = response?.key === key ? response.list : null;
+  useListScroll(!!data);
+  usePageLimit(page, data?.total, PAGE_SIZE);
   function restore(item: SyncExclusion) {
     void action.run(async () => {
       const result = await removeSyncExclusion(item.aid);
       if (page > 1 && data?.items.length === 1) go(q, page - 1, true);
       else await reload();
       setRestoring(null);
-      return unexcludedMessage(item.title || item.bvid, result);
+      return { message: unexcludedMessage(item.title || item.bvid, result), job: result.rescue_job ?? undefined };
     });
   }
   return (
@@ -114,11 +101,9 @@ export default function ExclusionsPage() {
           </label>
         </form>
       </div>
-      <StatusMessage loading={loading} error={error} />
-      <ActionResult message={action.message} />
+      <StatusMessage loading={loading && !data} error={error} onRetry={reload} stale={!!data} skeleton="list" />
+
       {data &&
-        !loading &&
-        !error &&
         (data.items.length ? (
           <DataTable aria-label="不再同步列表">
             <thead>
@@ -133,7 +118,9 @@ export default function ExclusionsPage() {
                 <tr key={item.aid} data-aid={item.aid}>
                   <th scope="row">
                     <strong>{item.title || '未记录标题'}</strong>
-                    <Bvid value={item.bvid} />
+                    <div className="ex-copy">
+                      {item.bvid} <CopyButton label="复制" text={item.bvid} />
+                    </div>
                   </th>
                   <td>
                     <time dateTime={item.created_at}>{formatDateTime(item.created_at)}</time>
@@ -155,10 +142,7 @@ export default function ExclusionsPage() {
             </tbody>
           </DataTable>
         ) : (
-          <div className="source-blank">
-            <span className="fm-symbol">
-              <Icon name={q ? 'search' : 'exclude'} />
-            </span>
+          <EmptyState icon={q ? 'search' : 'exclude'}>
             {page > 1 ? (
               <>
                 <strong>本页没有记录</strong>
@@ -176,9 +160,19 @@ export default function ExclusionsPage() {
                 <p>手动删除的视频会显示在这里，你可以随时恢复同步。</p>
               </>
             )}
-          </div>
+          </EmptyState>
         ))}
-      {data && <Pager page={data.page} pageSize={data.page_size} total={data.total} onGo={(next) => go(q, next)} />}
+      {data && (
+        <Pager
+          page={data.page}
+          pageSize={data.page_size}
+          total={data.total}
+          onGo={(next) => {
+            go(q, next);
+            window.scrollTo(0, 0);
+          }}
+        />
+      )}
       <ConfirmDialog
         open={!!restoring}
         title="恢复同步"

@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { login } from '@/api/auth';
 import { describeError } from '@/shared/lib/errors';
 import { Button, Input, cardClass } from '@/shared/ui/primitives';
@@ -10,6 +10,7 @@ import { safeNext } from './model/navigation';
 
 /** 区分密码错误与请求故障，登录成功后仅跳转到校验过的站内地址。 */
 export default function LoginPage() {
+  const expired = useLocation().state?.expired;
   const navigate = useNavigate();
   const [query] = useSearchParams();
   const [password, setPassword] = useState('');
@@ -57,7 +58,13 @@ export default function LoginPage() {
             <Brand />
           </span>
           <h1>管理员登录</h1>
-          <p>登录以管理你的 Bilibili 视频归档</p>
+          {expired ? (
+            <p role="status" className="mt-2 text-sm text-muted">
+              登录已失效，请重新登录以返回原页面。
+            </p>
+          ) : (
+            <p>登录以管理你的 Bilibili 视频归档</p>
+          )}
         </div>
         <div>
           <label htmlFor="admin-password" className="text-muted">

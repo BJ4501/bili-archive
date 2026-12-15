@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useDraftGuard } from '@/shared/ui/DraftGuard';
+import { useState } from 'react';
 import type { AdminSubscription, NewSubscription, SubscriptionPatch } from '@/api/admin';
 import { localToIso, toLocalInput } from '@/shared/lib/format';
 import Dialog from '@/shared/ui/Dialog';
@@ -20,10 +21,6 @@ type Props = {
 export default function SubscriptionEditor(props: Props) {
   const item = props.kind === 'edit' ? props.item : null;
   const [input, setInput] = useState('');
-  const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    field.current?.focus();
-  }, []);
   const [monitor, setMonitor] = useState(item?.monitored ?? true);
   const [quality, setQuality] = useState(item?.quality_policy ?? '');
   const [comments, setComments] = useState(item?.full_comment_mode ?? false);
@@ -44,6 +41,11 @@ export default function SubscriptionEditor(props: Props) {
     if (comments !== item.full_comment_mode) patch.full_comment_mode = comments;
     if (since !== toLocalInput(item.since) && iso) patch.since = iso;
   }
+  const [initialSince] = useState(since);
+  const guard = useDraftGuard(
+    !!input.trim() || since !== initialSince || monitor !== (item?.monitored ?? true) || Object.keys(patch).length > 0,
+  );
+  const close = () => guard(props.onClose);
   const valid = !!iso && (item ? Object.keys(patch).length > 0 : !!source && !duplicate);
   const title = item ? '订阅配置' : '添加订阅';
   function shortcut(days: number) {
@@ -53,7 +55,7 @@ export default function SubscriptionEditor(props: Props) {
     props.clearFailure();
   }
   return (
-    <Dialog open title={title} busy={props.busy} onClose={props.onClose}>
+    <Dialog open title={title} drawer busy={props.busy} onClose={close}>
       <form
         className="fm-editor fm-drawer"
         aria-label={title}
@@ -75,7 +77,6 @@ export default function SubscriptionEditor(props: Props) {
             <label className={fieldClass}>
               <span>UID 或链接</span>
               <Input
-                ref={field}
                 aria-label="UID 或链接"
                 autoComplete="off"
                 placeholder="输入 UID 或粘贴 B 站空间链接"
@@ -171,7 +172,7 @@ export default function SubscriptionEditor(props: Props) {
         <div className="fm-foot">
           <ActionResult failure={props.failure} />
           <div className="dialog-actions">
-            <Button disabled={props.busy} onClick={props.onClose}>
+            <Button disabled={props.busy} onClick={close}>
               取消
             </Button>
             <Button type="submit" variant="primary" disabled={props.busy || !valid}>

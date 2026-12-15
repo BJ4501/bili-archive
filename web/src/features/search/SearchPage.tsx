@@ -1,3 +1,4 @@
+import { useListScroll } from '@/shared/hooks/useListScroll';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { searchContent } from '@/api/search';
@@ -80,6 +81,7 @@ export default function SearchPage() {
     state.q && !loading && !error && data?.type === state.type && data.page === state.page && data.q === state.q
       ? data
       : null;
+  useListScroll(!!result);
   function goPage(page: number) {
     void setParams(toSearchQuery({ ...state, page }));
     window.scrollTo({ top: 0 });

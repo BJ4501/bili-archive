@@ -55,6 +55,9 @@ export default function CommentList({ bvid, onCount }: { bvid: string; onCount: 
   );
 
   useEffect(() => {
+    setMeta(null);
+    setItems([]);
+    cursor.current = null;
     void load(true);
 
     return () => controller.current?.abort();
@@ -137,9 +140,9 @@ export default function CommentList({ bvid, onCount }: { bvid: string; onCount: 
           </li>
         ))}
       </ol>
-      <StatusMessage loading={loading} error={error} />
+      <StatusMessage loading={loading} error={error} onRetry={() => load(!meta)} />
       {meta && !loading && !items.length && <p className="text-muted">暂无已归档评论</p>}
-      {meta?.next_cursor && !loading && (
+      {meta?.next_cursor && !loading && !error && (
         <Button className="load-more mx-auto mt-3 block" onClick={() => load(false)}>
           加载更多
         </Button>

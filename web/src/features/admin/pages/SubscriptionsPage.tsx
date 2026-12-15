@@ -1,3 +1,4 @@
+import EmptyState from '@/shared/ui/EmptyState';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import {
@@ -14,7 +15,7 @@ import {
 import { useResource } from '@/shared/hooks/useResource';
 import { useAction } from '@/shared/hooks/useAction';
 import { formatDateTime } from '@/shared/lib/format';
-import ActionResult from '@/shared/ui/ActionResult';
+
 import StatusMessage from '@/shared/ui/StatusMessage';
 import { Badge, Button, Input } from '@/shared/ui/primitives';
 import { ConfirmDialog } from '@/shared/ui/Dialog';
@@ -31,10 +32,10 @@ const statuses = ['全部', '监控中', '已暂停'];
 
 export default function SubscriptionsPage() {
   const { data, setData, error, loading, reload } = useResource((signal) => listSubscriptions(signal));
-  const action = useAction();
+  const action = useAction(true);
   const [target, setTarget] = useState<'add' | AdminSubscription | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [job, setJob] = useState<QueuedJob | null>(null);
+
   const [keyword, setKeyword] = useState('');
   const [kind, setKind] = useState('');
   const [status, setStatus] = useState('全部');
@@ -59,8 +60,8 @@ export default function SubscriptionsPage() {
   }
   function done(message: string, task?: QueuedJob) {
     show(null);
-    setJob(task ?? null);
-    return message + (task ? '，已加入同步任务' : '');
+
+    return { message: message + (task ? '，已加入同步任务' : ''), job: task?.id };
   }
   function add(body: NewSubscription) {
     void action.run(async () => {
@@ -91,7 +92,7 @@ export default function SubscriptionsPage() {
     });
   }
   function sync(item: AdminSubscription) {
-    void action.run(async () => done('「' + item.title + '」', await syncSubscription(item.id)));
+    void action.run(async () => done('「' + item.title + '」', await syncSubscription(item.id)), true);
   }
   const busy = action.busy || loading;
   const editor = {
@@ -112,7 +113,7 @@ export default function SubscriptionsPage() {
           添加订阅
         </Button>
       </AdminHeader>
-      <StatusMessage loading={loading && !data} error={error} />
+      <StatusMessage loading={loading && !data} error={error} onRetry={reload} stale={!!data} skeleton="list" />
       {data && !data.logged_in && (
         <div className="fm-warning sub-login">
           <Icon name="alert" />
@@ -123,18 +124,7 @@ export default function SubscriptionsPage() {
           </Link>
         </div>
       )}
-      {!target && <ActionResult failure={action.failure} />}
-      {action.message && (
-        <p className="fm-receipt" role="status">
-          {action.message}
-          {job && (
-            <>
-              {' '}
-              <Link to={'/admin/jobs?q=%23' + job.id}>#{job.id}</Link>
-            </>
-          )}
-        </p>
-      )}
+
       {!!items.length && (
         <div className="fm-tools">
           <div className="fm-tabs" role="group" aria-label="监控状态">
@@ -166,10 +156,7 @@ export default function SubscriptionsPage() {
         </div>
       )}
       {data && !visible.length && (
-        <div className="source-blank">
-          <span className="fm-symbol">
-            <Icon name={items.length ? 'search' : 'bell'} />
-          </span>
+        <EmptyState icon={items.length ? 'search' : 'bell'}>
           {items.length ? (
             <>
               <strong>没有匹配的订阅</strong>
@@ -179,9 +166,12 @@ export default function SubscriptionsPage() {
             <>
               <strong>暂无订阅</strong>
               <p>添加 UP 主、合集或系列，自动归档新发布的视频。</p>
+              <Button disabled={busy} onClick={() => show('add')}>
+                创建第一条订阅
+              </Button>
             </>
           )}
-        </div>
+        </EmptyState>
       )}
       {!!visible.length && (
         <div role="list" aria-label="订阅列表" className="fm-list">
@@ -263,7 +253,7 @@ export default function SubscriptionsPage() {
             <ConfirmDialog
               open={deleting}
               title="删除订阅"
-              confirmLabel="确认删除"
+              confirmLabel="删除订阅"
               danger
               busy={action.busy}
               error={action.failure}

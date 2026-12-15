@@ -36,7 +36,7 @@ test('stats page shows trend charts beside the instant panels', async ({ page, s
     'P4 回填',
   ]);
 
-  await trends.getByLabel('库规模').selectOption('disk_free_bytes');
+  await trends.getByLabel('库规模', { exact: true }).selectOption('disk_free_bytes');
   await expect(trends.getByRole('img', { name: '磁盘剩余' })).toBeVisible();
   await expect(trends.getByRole('figure', { name: '磁盘剩余' })).toContainText('GB');
 

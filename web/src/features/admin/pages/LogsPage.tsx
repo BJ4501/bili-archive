@@ -1,9 +1,11 @@
+import { useListScroll, usePageLimit } from '@/shared/hooks/useListScroll';
 import { useEffect, useState, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { getLogs, type LogEntry } from '@/api/admin';
 import { useResource } from '@/shared/hooks/useResource';
 import { localToIso } from '@/shared/lib/format';
 import { Button } from '@/shared/ui/primitives';
+import StatusMessage from '@/shared/ui/StatusMessage';
 import Pager from '@/shared/ui/Pager';
 import Icon from '@/shared/ui/Icon';
 import { AdminPage, AdminHeader } from '../components/structure';
@@ -30,7 +32,8 @@ export default function LogsPage() {
   const [detail, setDetail] = useState<LogEntry | null>(null);
   const [frozen, setFrozen] = useState<Snapshot | null>(null);
   const [advanced, setAdvanced] = useState(range === 'custom');
-  const [page, setPage] = useState(1);
+  const requested = Number(params.get('page'));
+  const page = Number.isSafeInteger(requested) && requested > 0 ? requested : 1;
   const start = useRef<HTMLDivElement>(null);
   const key = JSON.stringify([level, range, from, limit]);
   const invalid = !!to && !!from && from > to;
@@ -42,12 +45,14 @@ export default function LogsPage() {
   }, key);
   const latest = data?.key === key ? data : null;
   const snapshot = frozen?.key === key ? frozen : latest;
+  useListScroll(!!snapshot);
   const sources = useMemo(() => [...new Set(snapshot?.items.map((row) => row.logger))].sort(), [snapshot]);
   const { rows, counts, total } = useMemo(() => filterLogs(snapshot?.items ?? [], filter), [snapshot, filter]);
   const pending = useMemo(
     () => (snapshot && latest && snapshot !== latest ? newCount(rows, filterLogs(latest.items, filter).rows) : 0),
     [latest, snapshot, rows, filter],
   );
+  usePageLimit(page, snapshot ? rows.length : undefined, pageSize);
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / pageSize)));
   const filtered = !!(exact || q || source || range || level !== 'DEBUG' || limit !== '200');
   function change(patch: Record<string, string>, replace = false) {
@@ -56,18 +61,20 @@ export default function LogsPage() {
       if (v) next.set(k, v);
       else next.delete(k);
     }
-    setPage(1);
+    next.delete('page');
     setFrozen(null);
     setParams(next, { replace, preventScrollReset: true });
   }
   function clear() {
-    setPage(1);
     setAdvanced(false);
     setFrozen(null);
     setParams({});
   }
   function go(n: number) {
-    setPage(n);
+    const next = new URLSearchParams(params);
+    if (n > 1) next.set('page', String(n));
+    else next.delete('page');
+    setParams(next);
     start.current?.scrollIntoView({ block: 'start' });
   }
   useEffect(() => {
@@ -252,9 +259,11 @@ export default function LogsPage() {
         {error && (
           <div role="alert" className="lg-error">
             读取失败 · {error}
+            {snapshot ? '，仍显示上次加载的数据。' : ''}
             <button onClick={reload}>重试</button>
           </div>
         )}
+        <StatusMessage loading={loading && !snapshot && !invalid} skeleton="list" />
         {pending > 0 && (
           <button
             className="lg-new"

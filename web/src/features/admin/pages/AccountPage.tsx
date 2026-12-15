@@ -1,3 +1,4 @@
+import { useDraftGuard } from '@/shared/ui/DraftGuard';
 import { useState } from 'react';
 import { getBiliStatus, setAccountMode, type AccountMode, type BiliStatus } from '@/api/admin';
 import { useAction } from '@/shared/hooks/useAction';
@@ -79,11 +80,12 @@ export default function AccountPage() {
   const [relogin, setRelogin] = useState(false);
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState('');
-  const action = useAction();
+  const action = useAction(true);
   const currentUid = status?.mode === 'alt' && status.target_mid ? String(status.target_mid) : '';
   const mode = draft?.mode ?? status?.mode;
   const uid = draft?.uid ?? currentUid;
   const dirty = mode !== status?.mode || (mode === 'alt' && uid.trim() !== currentUid);
+  useDraftGuard(dirty);
   const invalid = mode === 'alt' && (!/^[1-9]\d*$/.test(uid.trim()) || !Number.isSafeInteger(Number(uid)));
   const open = !status?.logged_in || relogin;
   const busy = action.busy || importing || loading;
@@ -269,7 +271,7 @@ export default function AccountPage() {
               ) : (
                 <p className="ba-hint">切换模式后，登录状态以所选账号为准。</p>
               )}
-              <ActionResult failure={action.failure} message={dirty ? null : action.message} />
+              <ActionResult failure={action.failure} />
             </form>
           </div>
         </>

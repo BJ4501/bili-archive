@@ -4,6 +4,9 @@ import PlaybackProvider from '@/features/watch/player/PlaybackProvider';
 import PersistentPlayer from '@/features/watch/player/PersistentPlayer';
 import TopBar from './layouts/TopBar';
 import Sidebar from './layouts/Sidebar';
+import { DraftProvider } from '@/shared/ui/DraftGuard';
+import { ToastProvider } from '@/shared/ui/Toast';
+import '@/shared/ui/feedback.css';
 import { initializeTheme } from './theme';
 
 /** 公共路由复用页面容器，但不展示需要登录后操作的导航栏。 */
@@ -73,47 +76,51 @@ export default function App() {
   }, [drawer, expanded]);
 
   return (
-    <PlaybackProvider key={publicRoute ? 'public' : 'private'}>
-      <div
-        className="app-shell"
-        data-collapsed={collapsed}
-        data-drawer={drawer}
-        data-public={publicRoute}
-        data-watch={watch}
-      >
-        <a className="skip-link" href="#page-content">
-          跳至内容
-        </a>
-        {!publicRoute && (
-          <>
-            <TopBar expanded={expanded} toggleRef={toggle} onToggle={toggleSidebar} />
-            <Sidebar ref={sidebar} expanded={expanded} onNavigate={() => setDrawerOpen(false)} />
-            {drawer && expanded && (
-              <button
-                className="menu-backdrop"
-                type="button"
-                aria-label="关闭导航遮罩"
-                tabIndex={-1}
-                onClick={() => {
-                  setDrawerOpen(false);
-                  toggle.current?.focus();
-                }}
-              />
-            )}
-          </>
-        )}
-        <div className="shell-workspace">
-          <main
-            id="page-content"
-            className={`page${watch ? ' watch-layout' : ''}`}
-            tabIndex={-1}
-            inert={drawer && expanded}
+    <ToastProvider key={publicRoute ? 'public' : 'private'}>
+      <DraftProvider>
+        <PlaybackProvider>
+          <div
+            className="app-shell"
+            data-collapsed={collapsed}
+            data-drawer={drawer}
+            data-public={publicRoute}
+            data-watch={watch}
           >
-            <PersistentPlayer />
-            <Outlet />
-          </main>
-        </div>
-      </div>
-    </PlaybackProvider>
+            <a className="skip-link" href="#page-content">
+              跳至内容
+            </a>
+            {!publicRoute && (
+              <>
+                <TopBar expanded={expanded} toggleRef={toggle} onToggle={toggleSidebar} />
+                <Sidebar ref={sidebar} expanded={expanded} onNavigate={() => setDrawerOpen(false)} />
+                {drawer && expanded && (
+                  <button
+                    className="menu-backdrop"
+                    type="button"
+                    aria-label="关闭导航遮罩"
+                    tabIndex={-1}
+                    onClick={() => {
+                      setDrawerOpen(false);
+                      toggle.current?.focus();
+                    }}
+                  />
+                )}
+              </>
+            )}
+            <div className="shell-workspace">
+              <main
+                id="page-content"
+                className={`page${watch ? ' watch-layout' : ''}`}
+                tabIndex={-1}
+                inert={drawer && expanded}
+              >
+                <PersistentPlayer />
+                <Outlet />
+              </main>
+            </div>
+          </div>
+        </PlaybackProvider>
+      </DraftProvider>
+    </ToastProvider>
   );
 }

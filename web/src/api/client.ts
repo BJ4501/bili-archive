@@ -9,7 +9,24 @@ export class ApiError extends Error {
   }
 }
 
-type UnauthorizedHandler = () => void;
+type UnauthorizedHandler = (expired: boolean) => void;
+let authenticated = false;
+const sessionKey = 'bili-archive.signed-in';
+try {
+  authenticated = sessionStorage.getItem(sessionKey) === '1';
+} catch {
+  /* 仅在当前页面记录登录状态 */
+}
+export function markAuthenticated(active: boolean) {
+  if (active === authenticated) return;
+  authenticated = active;
+  try {
+    if (active) sessionStorage.setItem(sessionKey, '1');
+    else sessionStorage.removeItem(sessionKey);
+  } catch {
+    /* 浏览器禁用存储时保留内存状态 */
+  }
+}
 type Query = Record<string, string | number | boolean | null | undefined>;
 
 /** 同源 JSON 请求选项；认证失败默认交由全局处理器跳转。 */
@@ -84,10 +101,14 @@ async function send(path: string, options: RequestOptions, accept: string): Prom
   }
 
   if (!response.ok) {
-    if (response.status === 401 && options.redirectOn401 !== false) onUnauthorized();
+    if (response.status === 401 && options.redirectOn401 !== false) {
+      onUnauthorized(authenticated);
+      markAuthenticated(false);
+    }
     throw new ApiError(response.status, errorMessage(response.status, await parseBody(response)));
   }
 
+  if (options.redirectOn401 !== false) markAuthenticated(true);
   return response;
 }
 

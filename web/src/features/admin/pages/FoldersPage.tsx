@@ -1,3 +1,4 @@
+import EmptyState from '@/shared/ui/EmptyState';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import {
@@ -14,9 +15,9 @@ import { useResource } from '@/shared/hooks/useResource';
 import { useAction } from '@/shared/hooks/useAction';
 import { formatDateTime } from '@/shared/lib/format';
 import StatusMessage from '@/shared/ui/StatusMessage';
-import ActionResult from '@/shared/ui/ActionResult';
+
 import ArrowSelect from '@/shared/ui/ArrowSelect';
-import { Badge, Button, Input, emptyClass } from '@/shared/ui/primitives';
+import { Badge, Button, Input } from '@/shared/ui/primitives';
 import { ConfirmDialog } from '@/shared/ui/Dialog';
 import Icon from '@/shared/ui/Icon';
 import FolderEditor from '../components/FolderEditor';
@@ -157,10 +158,10 @@ export default function FoldersPage() {
     typeof effective?.quality_policy === 'string'
       ? '跟随全局（' + qualityPolicyLabel(effective.quality_policy) + '）'
       : '跟随全局设置';
-  const action = useAction();
+  const action = useAction(true);
   const [target, setTarget] = useState<Target | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [job, setJob] = useState<QueuedJob | null>(null);
+
   const [keyword, setKeyword] = useState('');
   const [filter, setFilter] = useState<string>('全部');
   const [sort, setSort] = useState<string>(sorts[0]);
@@ -188,9 +189,8 @@ export default function FoldersPage() {
     setTarget(next);
   }
   function done(message: string, task?: QueuedJob) {
-    setJob(task ?? null);
     setTarget(null);
-    return message;
+    return { message, job: task?.id };
   }
   function refresh() {
     void action.run(async () => {
@@ -198,11 +198,13 @@ export default function FoldersPage() {
       try {
         const next = await listFolders(true);
         setData(next);
-        return done(next.notices.length ? '已更新列表，请查看提示' : '已从 B 站刷新收藏夹列表');
+        return next.notices.length
+          ? { message: '已更新列表，请查看提示', tone: 'warning' }
+          : done('已从 B 站刷新收藏夹列表');
       } finally {
         setRefreshing(false);
       }
-    });
+    }, true);
   }
   function save(folder: AdminFolder, patch: FolderPatch) {
     void action.run(async () => {
@@ -234,7 +236,7 @@ export default function FoldersPage() {
     void action.run(async () => {
       const task = await syncFolder(folder.media_id, full);
       return done('「' + folderName(folder) + '」已加入' + (full ? '全量' : '') + '同步任务', task);
-    });
+    }, !full);
   }
   const editor = { globalSince, busy: action.busy, failure: action.failure, onClose: () => show(null) };
   const busy = action.busy || loading;
@@ -254,7 +256,7 @@ export default function FoldersPage() {
           添加收藏夹
         </Button>
       </AdminHeader>
-      <StatusMessage loading={loading && !data} error={error} />
+      <StatusMessage loading={loading && !data} error={error} onRetry={reload} stale={!!data} skeleton="list" />
       {settings.error && (
         <div role="alert">
           全局设置读取失败，暂时无法编辑收藏夹。<Button onClick={() => void settings.reload()}>重试</Button>
@@ -267,18 +269,7 @@ export default function FoldersPage() {
           ))}
         </ul>
       )}
-      {!target && <ActionResult failure={action.failure} />}
-      {action.message && (
-        <p className="fm-receipt" role="status">
-          {action.message}
-          {job && (
-            <>
-              {' '}
-              <Link to={'/admin/jobs?q=%23' + job.id}>#{job.id}</Link>
-            </>
-          )}
-        </p>
-      )}
+
       {data && (
         <>
           <div className="fm-tools">
@@ -320,7 +311,7 @@ export default function FoldersPage() {
               ))}
             </div>
           ) : (
-            <div className={emptyClass}>
+            <EmptyState icon={folders.length ? 'search' : 'folder'}>
               {folders.length ? (
                 <>
                   <p>没有匹配的收藏夹</p>
@@ -329,9 +320,15 @@ export default function FoldersPage() {
                   </Button>
                 </>
               ) : (
-                '还没有收藏夹，请从 B 站刷新列表或手动添加。'
+                <>
+                  <strong>还没有收藏夹</strong>
+                  <p>从 B 站刷新列表或手动添加收藏夹。</p>
+                  <Button disabled={busy || !effective} onClick={() => show({ kind: 'add' })}>
+                    手动添加
+                  </Button>
+                </>
               )}
-            </div>
+            </EmptyState>
           )}
         </>
       )}

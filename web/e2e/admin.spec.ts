@@ -20,7 +20,7 @@ async function routeApi(
 
 test('stats page shows storage and queue, and mocked alarms', async ({ page, seed }) => {
   await openLoggedIn(page, seed.password, '/admin/stats');
-  await expect(page.getByRole('heading', { name: '统计' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '统计', exact: true })).toBeVisible();
   await expect(page.getByLabel('存储')).toContainText('媒体占用');
   await expect(page.getByRole('table', { name: '队列长度' }).getByRole('row', { name: /P1 下载/ })).toBeVisible();
   await expect(page.getByTestId('circuit-state')).toHaveText('正常');
@@ -71,7 +71,7 @@ test('stats page shows storage and queue, and mocked alarms', async ({ page, see
         },
       }),
   );
-  await page.getByRole('button', { name: '刷新' }).click();
+  await page.getByRole('button', { name: '刷新', exact: true }).click();
   const disk = page.getByRole('alert').filter({ hasText: '磁盘剩余空间不足' });
   await expect(disk).toContainText('低于 5% 或 20GB');
   await expect(disk).toContainText('P1 视频下载已暂停');
@@ -123,7 +123,7 @@ test('account: mode switch, QR login and cookie import', async ({ page, seed }) 
   await expect(modeForm.getByRole('alert')).toHaveText('请输入有效的正整数 UID');
   await modeForm.getByLabel('目标用户 UID').fill('12345');
   await modeForm.getByRole('button', { name: '保存模式' }).click();
-  await expect(modeForm.getByRole('status')).toHaveText('已切换到小号模式');
+  await expect(page.getByRole('status').filter({ hasText: '已切换到小号模式' })).toHaveText('已切换到小号模式');
   await expect(page.getByTestId('account-mode')).toHaveText('小号模式');
   await expect(page.getByLabel('登录状态')).toContainText('小号模式只能拉取公开收藏夹');
   await page.reload();
@@ -253,6 +253,7 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
   await quality.selectOption('max:720p');
   await comments.check();
   await drawer.getByText('取消').click();
+  await page.getByRole('button', { name: '放弃修改' }).click();
   await toggle.click();
   await expect(quality).toHaveValue('');
   await expect(comments).not.toBeChecked();
@@ -268,6 +269,7 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
   await expect(folders.getByLabel('同步 默认收藏夹')).not.toBeChecked();
   await expect(receipt).toHaveText(/^已更新「学习资料」，已加入同步任务 #\d+$/);
   await expect(receipt.getByRole('link')).toHaveAttribute('href', /jobs\?q=%23\d+/);
+  await page.screenshot({ path: test.info().outputPath('receipt.png'), animations: 'disabled' });
   await page.getByRole('button', { name: /已开启\s*1/ }).click();
   await expect(folders.getByRole('listitem')).toHaveCount(1);
   await configure.click();
@@ -346,6 +348,7 @@ test('folders: local list, monitoring, policies, sync, remote refresh and add', 
   await field.fill('1002');
   await expect(addForm.getByRole('alert')).toContainText('已在列表中');
   await addForm.getByText('取消').click();
+  await page.getByRole('button', { name: '放弃修改' }).click();
   await page.getByRole('button', { name: '添加收藏夹', exact: true }).click();
   await expect(field).toHaveValue('');
   await field.fill('https://space.bilibili.com/123/favlist?fid=3003');

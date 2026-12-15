@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import CopyButton from '@/shared/ui/CopyButton';
+
 import { Link } from 'react-router';
 import type { LogEntry } from '@/api/admin';
-import Dialog from '@/shared/ui/Dialog';
-import { Button } from '@/shared/ui/primitives';
+import { Drawer } from '@/shared/ui/Dialog';
+
 import { entryLinks, levelOf } from '../model/logs';
 
 const timestamp = new Intl.DateTimeFormat('zh-CN', {
@@ -25,18 +26,13 @@ export function Level({ name }: { name: string }) {
   );
 }
 export default function LogDetails({ entry, onClose }: { entry: LogEntry; onClose: () => void }) {
-  const [feedback, setFeedback] = useState('');
   const { job, bv } = entryLinks(entry);
-  async function copy(full: boolean) {
-    try {
-      await navigator.clipboard.writeText(full ? JSON.stringify(entry, null, 2) : entry.message);
-      setFeedback(full ? '已复制完整日志' : '已复制正文');
-    } catch {
-      setFeedback('复制失败，请选中文字手动复制');
-    }
-  }
   return (
-    <Dialog title="日志详情" open onClose={onClose}>
+    <Drawer
+      title="日志详情"
+      onClose={onClose}
+      footer={<CopyButton label="复制完整日志" text={JSON.stringify(entry, null, 2)} className="button primary" />}
+    >
       <div className="log-detail">
         <div>
           <Level name={entry.level} />
@@ -45,7 +41,8 @@ export default function LogDetails({ entry, onClose }: { entry: LogEntry; onClos
         <h3>来源</h3>
         <code>{entry.logger}</code>
         <h3>
-          日志内容<button onClick={() => copy(false)}>复制正文</button>
+          日志内容
+          <CopyButton label="复制正文" text={entry.message} />
         </h3>
         <pre>{entry.message}</pre>
         {entry.exc && (
@@ -69,13 +66,7 @@ export default function LogDetails({ entry, onClose }: { entry: LogEntry; onClos
             </div>
           </>
         )}
-        <footer>
-          <span role="status">{feedback}</span>
-          <Button onClick={() => copy(true)} variant="primary">
-            复制完整日志
-          </Button>
-        </footer>
       </div>
-    </Dialog>
+    </Drawer>
   );
 }

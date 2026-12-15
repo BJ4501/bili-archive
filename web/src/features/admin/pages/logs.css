@@ -344,17 +344,8 @@
   border-radius: 20px;
   font-size: 13px;
 }
-.logs-view .ui-dialog {
-  margin: 0 0 0 auto;
-  width: min(540px, 100%);
-  max-width: 100vw;
-  max-height: 100dvh;
-  height: 100dvh;
-  border-radius: 16px 0 0 16px;
-  overscroll-behavior: contain;
-}
-body:has(.logs-view dialog[open]) {
-  overflow: hidden;
+.logs-view {
+  --drawer-width: 540px;
 }
 .log-detail {
   overflow-wrap: anywhere;
@@ -380,14 +371,6 @@ body:has(.logs-view dialog[open]) {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
-}
-.log-detail footer {
-  justify-content: space-between;
-  border-top: 1px solid var(--border);
-  margin-top: 24px;
-  padding-top: 16px;
-  font-size: 13px;
-  color: var(--muted);
 }
 @container logs (max-width:850px) {
   .lg-tabs {
@@ -542,15 +525,5 @@ body:has(.logs-view dialog[open]) {
   }
   .lg-search input {
     font-size: 12px;
-  }
-}
-@media (max-width: 600px) {
-  .logs-view .ui-dialog {
-    width: 100vw;
-    height: fit-content;
-    max-height: 88dvh;
-    margin: auto 0 0;
-    border-radius: 18px 18px 0 0;
-    padding-bottom: calc(20px + env(safe-area-inset-bottom));
   }
 }

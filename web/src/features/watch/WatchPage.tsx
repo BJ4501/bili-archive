@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, useRef } from 'react';
-import { useNavigationType, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useNavigationType, useLocation, useNavigate, useParams } from 'react-router';
 import './watch.css';
 import { getVideo } from '@/api/videos';
 import { useResource } from '@/shared/hooks/useResource';
@@ -27,7 +27,7 @@ export default function WatchPage() {
   const [count, setCount] = useState<number>();
   const requested = useRef<string | null>(null);
   const query = useMemo(() => new URLSearchParams(location.search), [location.search]);
-  const { data: loaded, error, loading } = useResource((signal) => getVideo(bvid, signal), bvid);
+  const { data: loaded, error, loading, reload } = useResource((signal) => getVideo(bvid, signal), bvid);
   const data = loaded?.bvid === bvid ? loaded : null;
   const selection = useMemo(
     () => selectPage(groupPages(data?.pages ?? []), query.get('p') ?? undefined, query.get('cid')),
@@ -81,7 +81,8 @@ export default function WatchPage() {
 
   return (
     <section className="watch-route">
-      <StatusMessage loading={loading} error={error} />
+      <StatusMessage loading={loading} error={error} onRetry={reload} stale={!!data} skeleton="list" />
+      {error && <Link to="/">返回视频库</Link>}
       {data && (
         <article className="watch">
           <div className="watch-heading">

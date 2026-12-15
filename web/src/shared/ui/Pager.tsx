@@ -15,15 +15,16 @@ export default function Pager({
   onGo: (page: number) => void;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
-  const [draft, setDraft] = useState(String(page));
+  const current = Math.min(pages, Math.max(1, page));
+  const [draft, setDraft] = useState(String(current));
   const [error, setError] = useState('');
   const errorId = useId();
   useEffect(() => {
-    setDraft(String(page));
+    setDraft(String(current));
     setError('');
-  }, [page, pages]);
+  }, [current, pages]);
   if (pages <= 1) return null;
-  const current = Math.min(pages, Math.max(1, page));
+
   const numbers =
     pages <= 7
       ? Array.from({ length: pages }, (_, index) => index + 1)
@@ -42,7 +43,7 @@ export default function Pager({
 
   return (
     <nav className="pager" aria-label="分页">
-      <Button className="page-direction" aria-label="上一页" disabled={page <= 1} onClick={() => onGo(page - 1)}>
+      <Button className="page-direction" aria-label="上一页" disabled={current <= 1} onClick={() => onGo(current - 1)}>
         <Icon name="left" />
         <span>上一页</span>
       </Button>
@@ -56,14 +57,19 @@ export default function Pager({
           <Button
             className="page-number"
             aria-label={`第 ${value} 页`}
-            aria-current={page === value ? 'page' : undefined}
+            aria-current={current === value ? 'page' : undefined}
             onClick={() => onGo(value)}
           >
             {value}
           </Button>
         </Fragment>
       ))}
-      <Button className="page-direction" aria-label="下一页" disabled={page >= pages} onClick={() => onGo(page + 1)}>
+      <Button
+        className="page-direction"
+        aria-label="下一页"
+        disabled={current >= pages}
+        onClick={() => onGo(current + 1)}
+      >
         <span>下一页</span>
         <Icon name="right" />
       </Button>

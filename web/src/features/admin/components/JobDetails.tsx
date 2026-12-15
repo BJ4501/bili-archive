@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import CopyButton from '@/shared/ui/CopyButton';
+
 import { Link } from 'react-router';
 import type { Job } from '@/api/admin';
 import { formatDateTime } from '@/shared/lib/format';
 import Icon, { type IconName } from '@/shared/ui/Icon';
-import Dialog from '@/shared/ui/Dialog';
+import { Drawer } from '@/shared/ui/Dialog';
 import { Badge } from '@/shared/ui/primitives';
 import { canRetry, canCancel, priorityLabel, jobStatusLabel, jobTypeLabel, jobErrorSummary } from '../model/jobs';
 
@@ -30,26 +31,6 @@ function JobStatus({ job }: { job: Job }) {
   );
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [result, setResult] = useState('');
-  return (
-    <button
-      className="jq-link"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(text);
-          setResult('已复制');
-        } catch {
-          setResult('请手动复制');
-        }
-      }}
-      aria-live="polite"
-    >
-      {result || label}
-    </button>
-  );
-}
-
 interface ActionProps {
   job: Job;
   busy: boolean;
@@ -61,7 +42,7 @@ function JobAction({ job, busy, onAction }: ActionProps) {
   const retry = canRetry(job.status);
   return (
     <button disabled={busy} className={retry ? 'jq-retry' : 'jq-cancel'} onClick={() => onAction(job)}>
-      {busy ? '处理中' : retry ? '重试' : '取消'}
+      {busy ? '处理中' : retry ? '重试任务' : '取消任务'}
     </button>
   );
 }
@@ -133,7 +114,19 @@ export default function JobDetails({ job, busy, onAction, onClose }: ActionProps
   const bv = videoId(job);
   return (
     <div className="jq-drawer">
-      <Dialog open title={'任务详情 #' + job.id} onClose={onClose}>
+      <Drawer
+        title={'任务详情 #' + job.id}
+        busy={busy}
+        onClose={onClose}
+        footer={
+          <>
+            <button type="button" className="jq-link" onClick={onClose} disabled={busy}>
+              关闭
+            </button>
+            <JobAction job={job} busy={busy} onAction={onAction} />
+          </>
+        }
+      >
         <header>
           <strong>{jobTypeLabel(job.type)}</strong>
           <JobStatus job={job} />
@@ -143,7 +136,7 @@ export default function JobDetails({ job, busy, onAction, onClose }: ActionProps
             <Link to={'/watch/' + bv}>{job.video_title || bv}</Link>
             <div>
               {bv}
-              <CopyButton text={bv} label="复制 BV 号" />
+              <CopyButton className="jq-link" text={bv} label="复制 BV 号" />
             </div>
           </div>
         )}
@@ -169,15 +162,12 @@ export default function JobDetails({ job, busy, onAction, onClose }: ActionProps
           <>
             <header>
               <strong>错误信息</strong>
-              <CopyButton text={job.error} label="复制错误" />
+              <CopyButton className="jq-link" text={job.error} label="复制错误" />
             </header>
             <pre>{job.error}</pre>
           </>
         )}
-        <footer>
-          <JobAction job={job} busy={busy} onAction={onAction} />
-        </footer>
-      </Dialog>
+      </Drawer>
     </div>
   );
 }

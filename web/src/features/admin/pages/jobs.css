@@ -11,8 +11,7 @@
 .jq-table small,
 .jq-priority,
 .jq-time,
-.jq-overview summary,
-.jq-empty {
+.jq-overview summary {
   color: var(--muted);
   font-size: 13px;
 }
@@ -256,7 +255,7 @@
   width: 152px;
 }
 .jq-table :is(td, th):last-child {
-  width: 146px;
+  width: 174px;
   text-align: right;
   padding-right: 20px;
 }
@@ -332,26 +331,8 @@
   color: var(--danger);
   background: var(--danger-soft);
 }
-.jq-empty {
-  text-align: center;
-  padding: 42px 12px;
-  border-top: 1px solid var(--border);
-}
-.jq-empty .icon {
-  margin: auto;
-  width: 30px;
-  height: 30px;
-}
-.jq-empty p {
-  margin: 10px 0 16px;
-}
-.jq-drawer .ui-dialog {
-  margin: 0 0 0 auto;
-  width: min(440px, 100%);
-  height: 100dvh;
-  max-height: 100dvh;
-  border-radius: 16px 0 0 16px;
-  overflow-wrap: anywhere;
+.jq-drawer {
+  --drawer-width: 440px;
 }
 .jq-drawer header,
 .jq-video div {
@@ -388,8 +369,12 @@
   white-space: pre-wrap;
   font-size: 13px;
 }
-.jq-drawer footer {
-  margin-top: 22px;
+.jq-drawer footer .jq-cancel {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+.jq-actions button {
+  white-space: nowrap;
 }
 @container jobs (max-width: 880px) {
   .jq-table :is(td, th):nth-child(5) {
@@ -508,9 +493,6 @@
   }
   .jq-table .jq-error {
     margin-top: 5px;
-  }
-  .jq-drawer .ui-dialog {
-    padding: 18px;
   }
 }
 @container jobs (max-width: 460px) {

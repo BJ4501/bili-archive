@@ -1,3 +1,4 @@
+import CopyButton from '@/shared/ui/CopyButton';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { VideoCard } from '@/api/types';
@@ -12,13 +13,13 @@ import { Button } from '@/shared/ui/primitives';
 
 export default function VideoMenu({ video, onClose }: { video: VideoCard; onClose: () => void }) {
   const [confirm, setConfirm] = useState('');
-  const action = useAction();
+  const action = useAction(true);
   const bv = video.bvid;
   function submit() {
     void action.run(async () => {
       const job = await (confirm === '抢救' ? rescueVideo : downloadVideo)(bv);
       setConfirm('');
-      return (job.created ? '已加入任务队列' : '任务已在队列中') + '（#' + job.id + '）';
+      return { message: job.created ? '已加入任务队列' : '任务已在队列中', job: job.id };
     });
   }
   return (
@@ -63,18 +64,7 @@ export default function VideoMenu({ video, onClose }: { video: VideoCard; onClos
               >
                 <Icon name="right" />B 站原视频
               </a>
-              <button
-                disabled={action.busy}
-                onClick={() =>
-                  action.run(async () => {
-                    await navigator.clipboard.writeText(bv);
-                    return '已复制 BV 号';
-                  })
-                }
-              >
-                <Icon name="list" />
-                复制 BV 号
-              </button>
+              <CopyButton disabled={action.busy} text={bv} label="复制 BV 号" />{' '}
               <button
                 disabled={action.busy}
                 onClick={() => setConfirm(video.archive_status === 'pending' ? '下载' : '重新下载')}
@@ -91,7 +81,7 @@ export default function VideoMenu({ video, onClose }: { video: VideoCard; onClos
             </div>
           </>
         )}
-        <ActionResult failure={action.failure} message={confirm ? null : action.message} />
+        <ActionResult failure={action.failure} />
       </div>
     </Dialog>
   );

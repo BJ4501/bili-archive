@@ -1,6 +1,7 @@
 import ArrowSelect from '@/shared/ui/ArrowSelect';
 import { useState } from 'react';
-import { useBeforeUnload, useLocation, useNavigate, unstable_usePrompt as usePrompt } from 'react-router';
+import { useDraftGuard } from '@/shared/ui/DraftGuard';
+import { useLocation, useNavigate } from 'react-router';
 import { getSettings, putSettings } from '@/api/admin';
 import { useAction } from '@/shared/hooks/useAction';
 import { useResource } from '@/shared/hooks/useResource';
@@ -33,10 +34,10 @@ function describe(field: SettingField, value: FormValue | undefined) {
 }
 
 export default function SettingsPage() {
-  const { data, setData, error, loading } = useResource(getSettings);
+  const { data, setData, error, loading, reload } = useResource(getSettings);
   const { hash } = useLocation();
   const navigate = useNavigate();
-  const action = useAction();
+  const action = useAction(true);
   // 旧的限流锚点仍指向合并后的分组。
   const group =
     SETTING_GROUPS.find((item) => '#settings-' + item.id === (hash === '#settings-2' ? '#settings-1' : hash)) ??
@@ -44,7 +45,7 @@ export default function SettingsPage() {
   const [draft, setDraft] = useState<Record<string, FormValue | null>>({});
   const [review, setReview] = useState(false);
   const [sources, setSources] = useState(false);
-  const [saved, setSaved] = useState(false);
+
   const original = toForm(data?.effective ?? {});
   const env = toForm(data?.env ?? {});
   const form = { ...original };
@@ -59,16 +60,7 @@ export default function SettingsPage() {
   const pending = SETTING_FIELDS.filter(({ key }) => key in changes || key in errors);
   const dirty = pending.length > 0;
   const invalid = Object.keys(errors).length;
-  usePrompt({
-    when: ({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname,
-    message: '离开设置页将丢失未保存的修改，确定离开？',
-  });
-  useBeforeUnload((event) => {
-    if (dirty) {
-      event.preventDefault();
-      event.returnValue = true;
-    }
-  });
+  useDraftGuard(dirty);
   function select(id: string) {
     void navigate('#settings-' + id, { replace: true });
     setReview(false);
@@ -80,7 +72,7 @@ export default function SettingsPage() {
   }
   function update(next: typeof draft) {
     setDraft(next);
-    setSaved(false);
+
     action.setFailure(null);
   }
   function edit(key: string, value: FormValue | null) {
@@ -97,7 +89,7 @@ export default function SettingsPage() {
       setData(await putSettings(changes));
       setDraft({});
       setReview(false);
-      setSaved(true);
+
       return '已保存 ' + pending.length + ' 项设置';
     });
   }
@@ -108,7 +100,6 @@ export default function SettingsPage() {
           <Icon name="settings" />
           设置
         </h1>
-        {saved && <ActionResult message={action.message} />}
       </AdminHeader>
       <div className="st-layout">
         <nav aria-label="设置分组" className="st-nav">
@@ -124,7 +115,7 @@ export default function SettingsPage() {
           })}
         </nav>
         <div className="st-main">
-          <StatusMessage loading={!data && loading} error={error} />
+          <StatusMessage loading={!data && loading} error={error} onRetry={reload} stale={!!data} skeleton="list" />
           <section className="st-panel" aria-label={group.label}>
             <header>
               <h2>{group.label}</h2>{' '}
